@@ -1806,7 +1806,7 @@ dialog.profile {
 }
 .profile > .banner {
 	margin-inline: -24px;
-	aspect-ratio: 3;
+	aspect-ratio: 2.5;
 	background: var(--tone);
 }
 .profile > .banner img {

@@ -421,10 +421,10 @@ export async function openDm(member: Member): Promise<Room> {
 
 // ---------- profiles ----------
 
-/** Sizes in pixels, large enough for sharp screens. The server refuses pictures over 512 x 512 and 1200 x 400. */
+/** Sizes in pixels, large enough for sharp screens. The server refuses pictures over 512 x 512 and 1200 x 480. */
 export const PICTURES = {
 	avatar: { width: 256, height: 256 },
-	banner: { width: 1200, height: 400 },
+	banner: { width: 1200, height: 480 },
 };
 
 export type PictureKind = keyof typeof PICTURES;

@@ -18,7 +18,7 @@ type pictureKind struct {
 
 var (
 	avatars = pictureKind{"avatars", 300_000, 512, 512}
-	banners = pictureKind{"banners", 800_000, 1200, 400}
+	banners = pictureKind{"banners", 800_000, 1200, 480}
 )
 
 type picture struct {
