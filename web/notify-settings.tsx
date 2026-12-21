@@ -224,8 +224,7 @@ function Panel({ room, close }: { room?: Room; close: () => void }) {
 					{toast}
 				</p>
 			)}
-			{!room && <Device />}
-			{off && <p className="hint">{t("notifyOff")}</p>}
+			{(!room || off) && <Device />}
 			{!prefs ? (
 				<p>{t(failed ? "notifyFailed" : "loading")}</p>
 			) : (

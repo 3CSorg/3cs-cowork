@@ -2412,7 +2412,7 @@ dialog.profile {
 	.message .message-tools {
 		position: absolute;
 		z-index: 1;
-		top: -10px;
+		top: 2px;
 		right: 10px;
 		align-self: auto;
 		padding: 2px;
@@ -2725,6 +2725,15 @@ dialog.profile {
 	display: none;
 }
 
+@media (max-width: 350px) {
+	.docs .page-head {
+		column-gap: 0;
+	}
+	.docs .page-head button:not(.square, .import) {
+		padding-inline: 5px;
+		font-size: 0.86rem;
+	}
+}
 @media (prefers-reduced-motion: reduce) {
 	* {
 		animation: none !important;
