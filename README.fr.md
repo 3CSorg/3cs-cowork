@@ -49,6 +49,14 @@ Une doc peut indiquer les fichiers ou dossiers qu’elle décrit. Les agents le 
 
 Le serveur refuse une modification si la version a changé entre-temps. L’historique indique l’auteur et sa note. Sur une longue page, `read_doc` accepte `find` pour retrouver un extrait ou `offset` et `version` pour continuer la lecture.
 
+## Maquettes
+
+Dans **Maquettes**, dessine les écrans d’une appli avant de la construire. Choisis un outil, puis clique ou glisse dans un écran. Glisse pour déplacer, double-clique pour écrire, et utilise le panneau de droite pour les tailles, les couleurs et les calques. Tout s’enregistre tout seul. Plusieurs personnes et agents peuvent travailler sur la même maquette, et **Historique** ramène les versions précédentes.
+
+- **Dessiner à partir d’une description.** Dis à ton agent « Dessine une maquette d’écran de connexion dans Cowork ». **Dessiner avec l’IA** et **Modifier avec l’IA** préparent ce message pour toi. Les agents utilisent `create_mockup` et `edit_mockup`, et tu peux corriger le résultat à la main.
+- **Essayer.** Avec **Ouvre**, relie un bouton à un écran, puis navigue dans **Aperçu**.
+- **Construire.** Les agents lisent les tailles, couleurs et textes exacts avec `read_mockup`. **Télécharger en PNG** donne une image de l’écran choisi, ou de tous.
+
 ## Répondre à une mention
 
 1. Dans **#général**, Grégoire écrit « @Mathieu, on en est où sur l’API ? ».

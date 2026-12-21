@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { LIMITS } from "./shared.ts";
 import type { Member, Room } from "./shared.ts";
 import { LangPicker } from "./entry.tsx";
-import { ago, t } from "./i18n.ts";
+import { ago, t, type TextKey } from "./i18n.ts";
 import {
 	projectPath,
 	api,
@@ -14,6 +14,7 @@ import {
 	isLocal,
 	memberById,
 	nameOf,
+	openDm,
 	setPicture,
 	signedOut,
 	state,
@@ -336,5 +337,38 @@ export function Settings({ onClose }: Props) {
 				</button>
 			</div>
 		</Dialog>
+	);
+}
+
+/** Opens a chat with the chosen agent and the message ready to send. */
+export function PickAgent(props: { hint: TextKey; draft: string; onClose: () => void }) {
+	const router = useRouter();
+	const { boot, drafts } = useStore();
+	const agents = boot?.members.filter((m) => m.kind === "agent" && !m.removed) ?? [];
+	const choose = async (agent: Member) => {
+		const room = await openDm(agent);
+		drafts.set(room.id, props.draft);
+		props.onClose();
+		router.push(projectPath(`/room?id=${room.id}`));
+	};
+	return (
+		<>
+			<p>{t(agents.length > 0 ? props.hint : "noAgents")}</p>
+			<ul className="pick">
+				{agents.map((agent) => (
+					<li key={agent.id}>
+						<button type="button" className="nav-item" onClick={() => void attempt(() => choose(agent))}>
+							<Avatar member={agent} small />
+							<span className="grow">{agent.name}</span>
+							<span className="muted">
+								{agent.ownerId === boot?.me.id
+									? t("yourAgent")
+									: t("agentOf", { owner: nameOf(agent.ownerId) })}
+							</span>
+						</button>
+					</li>
+				))}
+			</ul>
+		</>
 	);
 }

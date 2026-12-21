@@ -223,6 +223,16 @@ var api = map[string]func(*call) (any, error){
 		return c.archiveDoc(c.id(), c.body["archived"] != false)
 	},
 
+	"GET /api/mockups":                    func(c *call) (any, error) { return c.mockups(c.r.URL.Query().Has("archived")), nil },
+	"POST /api/mockups":                   (*call).createdMockup,
+	"GET /api/mockups/{id}":               func(c *call) (any, error) { return c.mockup(c.id()) },
+	"PUT /api/mockups/{id}":               (*call).savedMockup,
+	"GET /api/mockups/{id}/history":       func(c *call) (any, error) { return c.mockupHistory(c.id()) },
+	"GET /api/mockups/{id}/history/{rev}": func(c *call) (any, error) { return c.mockupRevision(c.id(), c.rev()) },
+	"POST /api/mockups/{id}/archive": func(c *call) (any, error) {
+		return c.archiveMockup(c.id(), c.body["archived"] != false)
+	},
+
 	"GET /api/pushes": func(c *call) (any, error) { return c.pushes(c.before(), pageSize, nil), nil },
 	"POST /api/sources": func(c *call) (any, error) {
 		repo, err := text(c.body["repo"], maxTitle, true)

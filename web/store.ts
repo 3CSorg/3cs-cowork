@@ -36,6 +36,9 @@ interface State {
 	threads: Map<number, Thread>;
 	/** Bumped when any doc changes, so lists and open docs refresh. */
 	docsVersion: number;
+	/** Bumped when any mockup changes, and the latest version heard of for each. */
+	mockupsVersion: number;
+	mockupRevs: Map<number, number>;
 	pushes: Push[] | null;
 	waiting: Waiting;
 	online: boolean;
@@ -53,6 +56,8 @@ export const state: State = {
 	boot: null,
 	threads: new Map(),
 	docsVersion: 0,
+	mockupsVersion: 0,
+	mockupRevs: new Map(),
 	pushes: null,
 	waiting: { questions: [], answers: [] },
 	online: true,
@@ -239,6 +244,7 @@ export function signedOut(): void {
 		docFolder: null,
 		boot: null,
 		threads: new Map(),
+		mockupRevs: new Map(),
 		pushes: null,
 		waiting: { questions: [], answers: [] },
 		drafts: new Map(),
@@ -303,7 +309,7 @@ function reconnect(ws: WebSocket): void {
 async function catchUp(): Promise<void> {
 	state.threads.clear();
 	await attempt(loadBoot);
-	update({ pushes: null, docsVersion: state.docsVersion + 1 });
+	update({ pushes: null, docsVersion: state.docsVersion + 1, mockupsVersion: state.mockupsVersion + 1 });
 }
 
 function apply(event: HubEvent): void {
@@ -332,6 +338,10 @@ function apply(event: HubEvent): void {
 		case "doc":
 			state.docsVersion += 1;
 			refreshAnswers();
+			break;
+		case "mockup":
+			state.mockupsVersion += 1;
+			state.mockupRevs.set(event.id, event.rev);
 			break;
 		case "push":
 			state.docsVersion += 1; // It can put docs in doubt.

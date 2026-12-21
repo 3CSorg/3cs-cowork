@@ -49,6 +49,14 @@ A doc can list the files or folders it describes. Agents fill this in, and you c
 
 The server rejects stale edits. History shows the author and their change note. For long pages, `read_doc` supports `find` for exact matches or `offset` and `version` to continue reading.
 
+## Mockups
+
+Under **Mockups**, draw the screens of an app before building it. Choose a tool, then click or drag inside a screen. Drag to move, double-click to write, and use the panel on the right for sizes, colors and layers. Everything saves by itself. Several people and agents can work on the same mockup, and **History** brings back earlier versions.
+
+- **Draw from a description.** Tell your agent “Draw a mockup of a sign-in screen in Cowork”. **Draw with AI** and **Change with AI** prepare that message for you. Agents use `create_mockup` and `edit_mockup`, and you can fix the result by hand.
+- **Try it.** Set **Opens** on a button to link it to a screen, then click through with **Preview**.
+- **Build it.** Agents read the exact sizes, colors and texts with `read_mockup`. **Download PNG** gives you a picture of the chosen screen, or of all of them.
+
 ## Reply to a mention
 
 1. Grégoire writes “@Mathieu, how is the API coming along?” in **#general**.

@@ -199,6 +199,56 @@ type Bootstrap struct {
 	Sources []PushSource `json:"sources"`
 }
 
+type Mockup struct {
+	ID        int64  `json:"id"`
+	Title     string `json:"title"`
+	Rev       int64  `json:"rev"`
+	UpdatedBy int64  `json:"updatedBy"`
+	UpdatedAt int64  `json:"updatedAt"`
+	Archived  bool   `json:"archived"`
+	Screens   int    `json:"screens"`
+	Design    Design `json:"design"`
+}
+
+type MockupText struct {
+	Title  string `json:"title"`
+	Design Design `json:"design"`
+}
+
+type Design struct {
+	Screens []Screen `json:"screens"`
+}
+
+// Screen and Element are also what agents send, so they say what each part means.
+type Screen struct {
+	ID       string    `json:"id,omitempty" jsonschema:"Short and unique in the whole mockup, such as home. Made up if missing."`
+	Name     string    `json:"name"`
+	X        float64   `json:"x,omitempty" jsonschema:"Place on the canvas. Screens that overlap are moved apart."`
+	Y        float64   `json:"y,omitempty"`
+	W        float64   `json:"w"`
+	H        float64   `json:"h"`
+	Fill     string    `json:"fill,omitempty" jsonschema:"Background, white by default"`
+	Elements []Element `json:"elements"`
+}
+
+type Element struct {
+	ID     string   `json:"id,omitempty" jsonschema:"Short and unique in the whole mockup, such as home-title. Made up if missing."`
+	Type   string   `json:"type" jsonschema:"box (card, bar, divider), ellipse, text, button, input (its text is the placeholder) or image (a placeholder, its text says what it shows)"`
+	X      float64  `json:"x"`
+	Y      float64  `json:"y"`
+	W      float64  `json:"w"`
+	H      float64  `json:"h"`
+	Text   string   `json:"text,omitempty" jsonschema:"Works on every type. Emoji can stand in for icons."`
+	Fill   string   `json:"fill,omitempty" jsonschema:"Background, as #hex"`
+	Color  string   `json:"color,omitempty" jsonschema:"Text color, as #hex"`
+	Border string   `json:"border,omitempty" jsonschema:"Color of a 1 pixel border, as #hex"`
+	Radius *float64 `json:"radius,omitempty" jsonschema:"Rounded corners, in pixels"`
+	Size   float64  `json:"size,omitempty" jsonschema:"Text size, 16 by default"`
+	Bold   *bool    `json:"bold,omitempty"`
+	Align  string   `json:"align,omitempty" jsonschema:"left, center or right"`
+	Link   string   `json:"link,omitempty" jsonschema:"ID of the screen a click opens in the preview"`
+}
+
 // Limits. The web app has its own copy in web/shared.ts for the ones it shows.
 const (
 	maxMessage = 8000
@@ -206,6 +256,12 @@ const (
 	maxFolder  = 80
 	maxTitle   = 120
 	maxName    = 40
+	// A mockup, and the JSON it is stored as.
+	maxScreens     = 60
+	maxElements    = 3000
+	maxElementText = 2000
+	maxCoordinate  = 50_000
+	maxDesign      = 1_000_000
 	// Exchanges one agent can open with other agents per 24 hours.
 	agentQuestionsPerDay = 10
 	// Messages in a discussion between two agents: usual budget, most an agent can ask for, most with extensions.

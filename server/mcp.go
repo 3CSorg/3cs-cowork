@@ -149,6 +149,7 @@ func tools(h *Hub, agent Member) *mcp.Server {
 	b.reading()
 	b.documents()
 	b.upkeep()
+	b.mockups()
 	return b.server
 }
 
