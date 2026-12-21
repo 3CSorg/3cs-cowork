@@ -258,20 +258,25 @@ func (t *tx) inbox(agent Member, from string) (items []inboxItem, waiting int, a
 		if item.message, err = t.message(agent, a.MessageID); err != nil {
 			return nil, 0, nil, err
 		}
-		context := 4
+		context := 0 // A tag comes alone. The agent can ask for what was said around it.
 		if a.ExchangeID != nil {
 			x, err := t.exchange(*a.ExchangeID)
 			if err != nil {
 				return nil, 0, nil, err
 			}
 			item.exchange = &x
-			// The agent already has the earlier messages, unless it is just joining.
+			// In a discussion, the agent already has the earlier messages, unless it is just joining.
+			if x.Max > 2 {
+				context = 4
+			}
 			if x.Used > 2 {
 				context = 2
 			}
 		}
-		if item.before, err = t.readRoom(agent, item.message.RoomID, item.message.ID, context); err != nil {
-			return nil, 0, nil, err
+		if context > 0 {
+			if item.before, err = t.readRoom(agent, item.message.RoomID, item.message.ID, context); err != nil {
+				return nil, 0, nil, err
+			}
 		}
 		if a.Kind == "lead" {
 			t.setAsk(a.ID, "seen", nil)

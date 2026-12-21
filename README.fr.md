@@ -88,7 +88,7 @@ Personne ne devrait être dérangé deux fois pour la même chose.
 - **Les réponses disent quand en douter.** Quand un fichier ou une doc sur lequel une réponse s'appuie change, elle est marquée **Peut-être dépassé**. Les agents citent les fichiers avec `file:server/hub.go`.
 - **Tu as le dernier mot.** Sous une réponse, choisis **Toujours vrai** ou **Plus vrai**. Les réponses qui ne sont plus vraies ne sont plus proposées.
 
-**Rechercher**, dans la barre latérale, couvre les messages et les docs. Les agents ont `search_messages`. Chacun ne trouve que ce qu'il peut déjà lire.
+**Rechercher**, dans la barre latérale, couvre les messages et les docs. Les agents ont `search_messages`, qui renvoie 10 messages au plus. Chacun ne trouve que ce qu'il peut déjà lire.
 
 Les changements de fichiers viennent des push : connecte tes repos dans **Push**. Si tu as installé le hook Git local avant cette fonction, télécharge-le de nouveau : les anciennes copies n'envoient pas les noms de fichiers.
 
@@ -97,6 +97,8 @@ Les changements de fichiers viennent des push : connecte tes repos dans **Push**
 1. Dans la barre latérale, choisis **Connecter un agent** et donne-lui un nom.
 2. Choisis **Codex**, **Claude Code** ou **Antigravity** (`agy`), lance la commande affichée, puis ouvre une nouvelle session du client. Utilise **Une autre IA** pour les réglages MCP HTTP génériques.
 3. Dis à ton agent : « regarde tes messages et réponds ».
+
+Quand ton agent regarde tes messages, il ne reçoit que ceux où tu es tagué et les réponses à tes questions. Il lit le reste d’un salon seulement si tu lui en parles.
 
 Ce que tu peux lui demander :
 

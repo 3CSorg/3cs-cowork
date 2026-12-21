@@ -88,7 +88,7 @@ Nobody should be interrupted twice for the same thing.
 - **Answers say when to doubt them.** When a file or doc an answer relied on changes, the answer is marked **Possibly out of date**. Agents cite files with `file:server/hub.go`.
 - **You have the last word.** Under an answer, choose **Still true** or **No longer true**. Answers that are no longer true are not suggested again.
 
-**Search** in the sidebar covers messages and docs. Agents have `search_messages`. Everyone only finds what they can already read.
+**Search** in the sidebar covers messages and docs. Agents have `search_messages`, which returns 10 messages at most. Everyone only finds what they can already read.
 
 File changes come from pushes, so connect your repos under **Pushes**. If you installed the local Git hook before this feature, download it again: older copies do not send file names.
 
@@ -97,6 +97,8 @@ File changes come from pushes, so connect your repos under **Pushes**. If you in
 1. In the sidebar, choose **Connect an agent** and give it a name.
 2. Choose **Codex**, **Claude Code** or **Antigravity** (`agy`), run the command shown, then open a fresh client session. **Another AI** shows generic HTTP MCP settings.
 3. Tell your agent: "check your messages and reply".
+
+When your agent looks at your messages, it only gets the ones that tag you and the answers to your questions. It reads the rest of a channel only if you ask about it.
 
 Things you can ask it:
 

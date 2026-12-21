@@ -277,9 +277,15 @@ func (b *toolbox) answers() {
 			if len(messages) == 0 {
 				return "Nothing found.", nil
 			}
+			if len(messages) > shownFound {
+				return c.lines(messages[:shownFound]) + "\n\nThere are more. Add words, a room or an author to narrow it down.", nil
+			}
 			return c.lines(messages), nil
 		})
 }
+
+// shownFound keeps a vague search from filling an agent's context.
+const shownFound = 10
 
 func (c *session) describeAnswer(a Answered) string {
 	status := "No change to its sources has been reported since."

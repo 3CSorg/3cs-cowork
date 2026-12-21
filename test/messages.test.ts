@@ -71,7 +71,7 @@ describe("editing and deleting messages", () => {
 		await greg.call("DELETE", `/messages/${first.id}`);
 		expect(await waiting()).toBe(0);
 		expect((await bot.tool("check_messages")).text).toBe("Nothing is waiting for you.");
-		expect((await bot.tool("read_room", { room: "#general" })).text).toContain("(deleted)");
+		expect((await bot.tool("read_room", { room: "#general", all: true })).text).toContain("(deleted)");
 
 		const second = await greg.say(room, "@adam which database do we use now?");
 		await bot.tool("answer", { question_id: second.asks[0].id, body: "Postgres database" });
@@ -139,7 +139,7 @@ describe("files", () => {
 		const download = await greg.raw("GET", `/files/${page.id}`);
 		expect(download.headers.get("content-disposition")).toContain("attachment");
 		expect(download.headers.get("content-security-policy")).toContain("sandbox");
-		expect((await bot.tool("read_room", { room: "#general" })).text).toContain("photo.png (1 KB)");
+		expect((await bot.tool("read_room", { room: "#general", all: true })).text).toContain("photo.png (1 KB)");
 
 		// A file is sent once, and a message with files needs no text.
 		const again = await greg.raw("POST", `/rooms/${room}/messages`, { body: "x", files });

@@ -159,7 +159,7 @@ func (b *toolbox) talking() {
 	type checkInput struct {
 		From string `json:"from,omitempty" jsonschema:"Sender name or handle, e.g. Grégoire or @gregoire. Leaves other senders' items untouched."`
 	}
-	add(b, "check_messages", "Check my messages", sprintf("Find questions for your owner in channels and your own private requests, with context. To reply to someone by name, filter by from, then use answer. Returns up to %d at a time.", perCheck),
+	add(b, "check_messages", "Check my messages", sprintf("The messages that tag your owner, and requests sent to you. This is all you need when your user asks what they received: do not read rooms as well. You cannot see private chats between people. To reply to someone by name, filter by from, then use answer. Returns up to %d at a time.", perCheck),
 		writes, nil, func(c *session, in checkInput) (string, error) {
 			items, waiting, answers, err := c.inbox(c.agent, strings.TrimSpace(in.From))
 			if err != nil {
@@ -186,6 +186,9 @@ func (b *toolbox) talking() {
 			}
 			if waiting > 0 {
 				parts = append(parts, sprintf("%d more waiting. Ask your user before fetching them.", waiting))
+			}
+			if slices.ContainsFunc(items, func(i inboxItem) bool { return i.exchange == nil && len(i.before) == 0 }) {
+				parts = append(parts, "If one makes no sense alone, read_room(room, before: its message number, limit: 4, all: true) shows what came just before.")
 			}
 			return strings.Join(parts, "\n\n"), nil
 		})
@@ -350,9 +353,10 @@ func (b *toolbox) reading() {
 		Room   string `json:"room" jsonschema:"\"#channel\", or \"@handle\" for your private chat with them"`
 		Limit  int    `json:"limit,omitempty"`
 		Before int64  `json:"before,omitempty" jsonschema:"Only messages older than this message number"`
+		All    bool   `json:"all,omitempty" jsonschema:"In a channel: true reads everyone's messages, not only those that concern your owner. Only when your user asks about the conversation itself, or a tag makes no sense without what came just before it. Then set before and a small limit."`
 	}
-	add(b, "read_room", "Read a room", "Reads recent messages in a channel or in one of your private chats.",
-		reads, limits{"limit": byDefault(20, between(1, 50))}, func(c *session, in readInput) (string, error) {
+	add(b, "read_room", "Read a room", "Reads one of your private chats, or the messages of a channel that tag your owner or answer them. To find a subject, use search_messages instead.",
+		reads, limits{"limit": byDefault(10, between(1, 30))}, func(c *session, in readInput) (string, error) {
 			room, err := c.roomBy(in.Room)
 			if err != nil {
 				return "", err
@@ -360,7 +364,14 @@ func (b *toolbox) reading() {
 			if in.Before == 0 {
 				in.Before = newest
 			}
-			messages, err := c.readRoom(c.agent, room.ID, in.Before, in.Limit)
+			read, onlyTags := c.readRoom, room.Kind == "channel" && !in.All
+			if onlyTags {
+				read = c.readTags
+			}
+			messages, err := read(c.agent, room.ID, in.Before, in.Limit)
+			if len(messages) == 0 && onlyTags {
+				return "No message here tags your owner.", err
+			}
 			if len(messages) == 0 {
 				return "No messages.", err
 			}

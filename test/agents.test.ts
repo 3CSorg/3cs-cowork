@@ -88,7 +88,7 @@ describe("one question, one answer", () => {
 });
 
 describe("people and other people's agents", () => {
-	it("lets anyone mention a friend's agent, which gets the context", async () => {
+	it("lets anyone mention a friend's agent, which reads what came before only if it needs to", async () => {
 		const { greg, mathieubot } = await twoPeople();
 		const general = await greg.channel();
 		await greg.say(general.id, "The tabs come back in the wrong order");
@@ -96,7 +96,9 @@ describe("people and other people's agents", () => {
 		expect(asked.asks).toMatchObject([{ kind: "question", status: "open", agentId: mathieubot.member.id }]);
 		const inbox = await mathieubot.tool("check_messages");
 		expect(inbox.text).toContain("> @mathieubot any idea?");
-		expect(inbox.text).toContain("wrong order");
+		expect(inbox.text.includes("wrong order")).toBe(false);
+		const before = { room: "#general", before: asked.id, limit: 4, all: true };
+		expect((await mathieubot.tool("read_room", before)).text).toContain("wrong order");
 	});
 
 	it("delivers a lead once, without asking for an answer", async () => {

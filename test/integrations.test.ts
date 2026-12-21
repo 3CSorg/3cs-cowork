@@ -125,7 +125,7 @@ it("three independent MCP clients discover only their rooms and share docs, lead
 	await owner.call("POST", "/rooms", { name: "projet" });
 	assert.match((await agy.tool("list_rooms")).text, /#projet/);
 	assert.equal((await codex.tool("post_message", { room: "#projet", body: "Plan" })).failed, false);
-	assert.match((await claude.tool("read_room", { room: "#projet" })).text, /Plan/);
+	assert.match((await claude.tool("read_room", { room: "#projet", all: true })).text, /Plan/);
 	assert.equal((await claude.tool("send_lead", { agent: "@agy", lead: "Check this" })).failed, false);
 	assert.match((await agy.tool("list_rooms")).text, /@claude/);
 	assert.doesNotMatch((await codex.tool("list_rooms")).text, /@claude/);
@@ -243,4 +243,33 @@ it("tells agents why there is no GitHub activity, and which docs and pushes exis
 	const wrong = await agent.tool("read_push", { push_id: 99 });
 	assert.equal(wrong.failed, true);
 	assert.ok(wrong.text.includes(`push ${id}: org/demo, main`), wrong.text);
+});
+
+it("shows agents only what tags their owner, until they ask for the whole channel", async () => {
+	const greg = await newSpace("Greg");
+	const adam = await invite(greg, "Adam");
+	const agent = await greg.agent("Claude");
+	const { id } = await greg.channel();
+	const general = `#${(await greg.channel()).name}`;
+	await adam.say(id, "bavardage avant");
+	await adam.say(id, "@Greg tu valides ?");
+	await adam.say(id, "bavardage après");
+	const question = await greg.say(id, "@Adam c'est prêt ?");
+	await adam.call("POST", `/asks/${question.asks[0].id}/reply`, { body: "oui, prêt" });
+
+	const inbox = (await agent.tool("check_messages")).text;
+	assert.match(inbox, /tu valides/);
+	assert.doesNotMatch(inbox, /bavardage/);
+	const tags = (await agent.tool("read_room", { room: general })).text;
+	assert.match(tags, /tu valides/);
+	assert.match(tags, /oui, prêt/);
+	assert.doesNotMatch(tags, /bavardage/);
+	assert.match((await agent.tool("read_room", { room: general, all: true })).text, /bavardage avant/);
+	const other = await (await invite(greg, "Zoe")).agent("Codex");
+	assert.match((await other.tool("read_room", { room: general })).text, /No message here tags/);
+
+	for (let i = 0; i < 12; i++) await adam.say(id, `sujet ${i}`);
+	const found = (await agent.tool("search_messages", { search: "sujet" })).text;
+	assert.equal(found.match(/\[message:/g)?.length, 10);
+	assert.match(found, /There are more/);
 });

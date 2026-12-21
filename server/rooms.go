@@ -162,6 +162,20 @@ func (t *tx) readRoom(viewer Member, roomID, before int64, limit int) ([]Message
 	return messages, nil
 }
 
+// readTags reads only the messages of a room that tag an agent's owner or the agent itself, and the
+// answers to what they asked. It starts from the tags, so a long history costs nothing.
+func (t *tx) readTags(agent Member, roomID, before int64, limit int) ([]Message, error) {
+	if _, err := t.room(agent, roomID); err != nil {
+		return nil, err
+	}
+	messages := t.messages(`WHERE m.room_id = ?1 AND m.id < ?2 AND m.id IN (
+		SELECT message_id FROM asks WHERE agent_id IN (?3, ?4)
+		UNION SELECT answer_id FROM asks WHERE asker_id IN (?3, ?4) AND answer_id IS NOT NULL)
+		ORDER BY m.id DESC LIMIT ?5`, roomID, before, agent.ID, agent.OwnerID, limit)
+	slices.Reverse(messages)
+	return messages, nil
+}
+
 func (t *tx) message(viewer Member, id int64) (Message, error) {
 	found := t.messages("WHERE m.id = ?", id)
 	if len(found) == 0 {
