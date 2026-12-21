@@ -5,20 +5,202 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LIMITS } from "../hub/src/shared.ts";
 import type { Doc, DocRevision, DocSummary } from "../hub/src/shared.ts";
-import { ago, fullDate, t } from "./i18n.ts";
+import { ago, fullDate, t, errorText } from "./i18n.ts";
 import { Markdown } from "./markdown.tsx";
-import { ApiError, type DocDraft, api, attempt, nameOf, state, update, useStore } from "./store.ts";
-import { Empty, Icon } from "./ui.tsx";
+import {
+	projectPath,
+	ApiError,
+	type DocDraft,
+	api,
+	attempt,
+	nameOf,
+	showToast,
+	state,
+	update,
+	useStore,
+} from "./store.ts";
+import { Empty, Icon, Dialog, Field } from "./ui.tsx";
+
+function useFolders() {
+	const { docsVersion } = useStore();
+	const [folders, setFolders] = useState<string[]>([]);
+	useEffect(() => {
+		let current = true;
+		void attempt(async () => {
+			const names = await api<string[]>("GET", "/docs/folders");
+			if (current) setFolders(names);
+		});
+		return () => {
+			current = false;
+		};
+	}, [docsVersion]);
+	return folders;
+}
+
+function FolderField({ value, onChange }: { value: string; onChange: (s: string) => void }) {
+	const names = useFolders();
+	return (
+		<label className="field">
+			<span className="label">{t("docFolder")}</span>
+			<input
+				name="folder"
+				list="folder-names"
+				maxLength={LIMITS.folder}
+				value={value}
+				onChange={(e) => onChange(e.target.value)}
+				placeholder={t("folderHint")}
+				autoComplete="off"
+			/>
+			<datalist id="folder-names">
+				{names.map((name) => (
+					<option key={name} value={name} />
+				))}
+			</datalist>
+		</label>
+	);
+}
+
+function AddDocs({
+	importing,
+	close,
+	complete,
+}: {
+	importing: boolean;
+	close: () => void;
+	complete: (folder: string, id?: number) => void;
+}) {
+	const [folder, setFolder] = useState(state.docFolder ?? "");
+	const [title, setTitle] = useState("");
+	const [files, setFiles] = useState<File[]>([]);
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState("");
+	const [progress, setProgress] = useState(0);
+	const submit = async () => {
+		if (busy) return;
+		setBusy(true);
+		setError("");
+		const group = folder.trim();
+		try {
+			if (!importing) {
+				const doc = await api<Doc>("POST", "/docs", { title, body: "", folder: group });
+				state.docDrafts.set(doc.id, { title: doc.title, body: "", rev: doc.rev, folder: doc.folder });
+				complete(group, doc.id);
+				return;
+			}
+			let count = 0;
+			for (const [index, file] of files.entries()) {
+				const name = file.name.replace(/\.(md|markdown)$/i, "").trim();
+				if (
+					!/\.(md|markdown)$/i.test(file.name) ||
+					!name ||
+					name.length > LIMITS.title ||
+					file.size > LIMITS.doc * 4
+				)
+					throw new Error(file.name);
+				let body: string;
+				try {
+					body = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+				} catch {
+					throw new Error(file.name);
+				}
+				if (body.length > LIMITS.doc || body.includes("\0")) throw new Error(file.name);
+				try {
+					await api("POST", "/docs", { title: name, body, folder: group });
+					count++;
+				} catch (err) {
+					if (!(err instanceof ApiError && err.code === "doc_exists")) throw err;
+				}
+				setProgress(index + 1);
+			}
+			complete(group);
+			showToast(t("importResult", { added: count, skipped: files.length - count }));
+		} catch (err) {
+			setError(
+				err instanceof ApiError
+					? errorText(err.code)
+					: t("importError", { file: err instanceof Error ? err.message : "?" }),
+			);
+		} finally {
+			setBusy(false);
+		}
+	};
+	return (
+		<Dialog
+			title={t(importing ? "importMarkdown" : "newDoc")}
+			onClose={() => {
+				if (!busy) close();
+			}}
+		>
+			<form
+				onSubmit={(e) => {
+					e.preventDefault();
+					void submit();
+				}}
+			>
+				<fieldset className="docs-fields" disabled={busy}>
+					{!importing && (
+						<Field
+							name="title"
+							label="docTitle"
+							value={title}
+							onInput={setTitle}
+							maxLength={LIMITS.title}
+							autoFocus
+						/>
+					)}
+					<FolderField value={folder} onChange={setFolder} />
+					{importing && (
+						<>
+							<label className="field">
+								<span className="label">{t("mdFiles")}</span>
+								<input
+									type="file"
+									accept=".md,.markdown"
+									multiple
+									required
+									onChange={(e) => {
+										setFiles(Array.from(e.target.files ?? []));
+										setError("");
+										setProgress(0);
+									}}
+								/>
+							</label>
+							<ul className="import-list">
+								{files.map((f, i) => (
+									<li className="row" key={i}>
+										<Icon name="doc" />
+										<span className="grow">{f.name}</span>
+									</li>
+								))}
+							</ul>
+							<p className="hint">{t("importHint")}</p>
+						</>
+					)}
+					{error && (
+						<p role="alert" className="danger">
+							{error}
+						</p>
+					)}
+					<div className="actions">
+						<button className="quiet" type="button" onClick={close}>
+							{t("cancel")}
+						</button>
+						<button type="submit" className="primary" disabled={importing ? !files.length : !title.trim()}>
+							{busy && importing ? `${progress} / ${files.length}` : t(importing ? "importDocs" : "newDoc")}
+						</button>
+					</div>
+				</fieldset>
+			</form>
+		</Dialog>
+	);
+}
 
 export function DocsView() {
 	const router = useRouter();
-	const createDoc = () =>
-		void attempt(async () => {
-			const doc = await api<Doc>("POST", "/docs", { title: t("untitled"), body: "" });
-			state.docDrafts.set(doc.id, { title: doc.title, body: "", rev: doc.rev });
-			router.push(`/docs?id=${doc.id}`);
-		});
-	const { docsVersion } = useStore();
+	const [dialog, setDialog] = useState<"new" | "import" | null>(null);
+	const folders = useFolders();
+	const { docsVersion, docFolder: folder } = useStore();
+
 	const [query, setQuery] = useState("");
 	const [archived, setArchived] = useState(false);
 	const [docs, setDocs] = useState<Array<DocSummary> | null>(null);
@@ -29,6 +211,7 @@ export function DocsView() {
 			() =>
 				void attempt(async () => {
 					const params = new URLSearchParams({ q: query });
+					if (folder !== null) params.set("folder", folder);
 					if (archived) {
 						params.set("archived", "1");
 					}
@@ -43,19 +226,36 @@ export function DocsView() {
 			current = false;
 			clearTimeout(timer);
 		};
-	}, [query, archived, docsVersion]);
+	}, [query, archived, docsVersion, folder]);
 
 	return (
 		<div className="page">
 			<header className="page-head row">
 				<h1 className="grow">{t("docs")}</h1>
-				<button type="button" className="primary" onClick={createDoc}>
+				<button type="button" onClick={() => setDialog("import")}>
+					{t("importMarkdown")}
+				</button>
+				<button type="button" className="primary" onClick={() => setDialog("new")}>
 					{t("newDoc")}
 				</button>
 			</header>
 			<div className="scroll">
 				<div className="column">
 					<div className="doc-tools">
+						<select
+							className="folder-filter"
+							aria-label={t("docFolder")}
+							value={folder ?? "*"}
+							onChange={(e) => update({ docFolder: e.target.value === "*" ? null : e.target.value.slice(1) })}
+						>
+							<option value="*">{t("allFolders")}</option>
+							<option value=":">{t("unassigned")}</option>
+							{[...new Set([...folders, ...(folder ? [folder] : [])])].map((p) => (
+								<option key={p} value={":" + p}>
+									{p}
+								</option>
+							))}
+						</select>
 						<label className="search">
 							<Icon name="search" />
 							<input
@@ -76,7 +276,7 @@ export function DocsView() {
 						</label>
 					</div>
 					{docs?.length === 0 &&
-						(query || archived ? (
+						(query || archived || folder !== null ? (
 							<Empty title={t("noResults")} />
 						) : (
 							<Empty title={t("noDocs")} hint={t("noDocsHint")} />
@@ -84,8 +284,12 @@ export function DocsView() {
 					<ul className="doc-list">
 						{docs?.map((doc) => (
 							<li key={doc.id}>
-								<Link href={`/docs?id=${doc.id}`}>
-									<span className="strong">{doc.title}</span>
+								<Link href={projectPath(`/docs?id=${doc.id}`)}>
+									<span className="row">
+										<Icon name="doc" />
+										<span className="strong grow">{doc.title}</span>
+										{doc.folder && <span className="folder-tag">{doc.folder}</span>}
+									</span>
 									<span className="muted">
 										{t("editedBy", { name: nameOf(doc.updatedBy), time: ago(doc.updatedAt) })}
 									</span>
@@ -95,6 +299,19 @@ export function DocsView() {
 					</ul>
 				</div>
 			</div>
+			{dialog && (
+				<AddDocs
+					importing={dialog === "import"}
+					close={() => setDialog(null)}
+					complete={(folder, id) => {
+						setDialog(null);
+						setQuery("");
+						setArchived(false);
+						update({ docFolder: folder || null, docsVersion: state.docsVersion + 1 });
+						if (id) router.push(projectPath("/docs?id=" + id));
+					}}
+				/>
+			)}
 		</div>
 	);
 }
@@ -112,7 +329,7 @@ export function DocView({ id }: { id: number }) {
 		update();
 	};
 	const [history, setHistory] = useState<Array<DocRevision> | null>(null);
-	const [old, setOld] = useState<{ rev: number; title: string; body: string } | null>(null);
+	const [old, setOld] = useState<DocDraft | null>(null);
 
 	const load = async () => {
 		try {
@@ -131,7 +348,10 @@ export function DocView({ id }: { id: number }) {
 	};
 	useEffect(() => void attempt(load), [id, docsVersion]);
 
-	const changed = draft !== null && doc !== null && (draft.title !== doc.title || draft.body !== doc.body);
+	const changed =
+		draft !== null &&
+		doc !== null &&
+		(draft.title !== doc.title || draft.body !== doc.body || draft.folder !== doc.folder);
 	if (missing) {
 		return <Empty title={t("noResults")} />;
 	}
@@ -145,6 +365,7 @@ export function DocView({ id }: { id: number }) {
 				baseRev: next.rev,
 				title: next.title,
 				body: next.body,
+				folder: next.folder,
 			}),
 		);
 		setDraft(null);
@@ -161,7 +382,7 @@ export function DocView({ id }: { id: number }) {
 					className="quiet square"
 					aria-label={t("allDocs")}
 					title={t("allDocs")}
-					onClick={() => router.push("/docs")}
+					onClick={() => router.push(projectPath("/docs"))}
 				>
 					<Icon name="back" />
 				</button>
@@ -195,7 +416,7 @@ export function DocView({ id }: { id: number }) {
 								void attempt(async () => {
 									await api("POST", `/docs/${id}/archive`, { archived: !doc.archived });
 									if (!doc.archived) {
-										router.push("/docs");
+										router.push(projectPath("/docs"));
 									}
 								})
 							}
@@ -222,7 +443,7 @@ export function DocView({ id }: { id: number }) {
 							className="primary"
 							onClick={() => {
 								setOld(null);
-								setDraft({ title: doc.title, body: doc.body, rev: doc.rev });
+								setDraft({ title: doc.title, body: doc.body, rev: doc.rev, folder: doc.folder });
 							}}
 						>
 							{t("edit")}
@@ -238,7 +459,9 @@ export function DocView({ id }: { id: number }) {
 								<p className="grow">{t("docConflict")}</p>
 								<button
 									type="button"
-									onClick={() => setDraft({ title: doc.title, body: doc.body, rev: doc.rev })}
+									onClick={() =>
+										setDraft({ title: doc.title, body: doc.body, rev: doc.rev, folder: doc.folder })
+									}
 								>
 									{t("loadLatest")}
 								</button>
@@ -264,6 +487,7 @@ export function DocView({ id }: { id: number }) {
 									aria-label={t("docTitle")}
 									onChange={(event) => setDraft({ ...draft, title: event.currentTarget.value })}
 								/>
+								<FolderField value={draft.folder} onChange={(folder) => setDraft({ ...draft, folder })} />
 								<textarea
 									className="doc-body"
 									value={draft.body}
@@ -275,7 +499,25 @@ export function DocView({ id }: { id: number }) {
 							</>
 						) : (
 							<>
-								<h1 className="doc-title">{shown.title}</h1>
+								<div className="row">
+									<h1 className="doc-title grow">{shown.title}</h1>
+									{shown.folder && <span className="folder-tag">{shown.folder}</span>}
+									<button
+										className="quiet doc-export"
+										type="button"
+										onClick={() => {
+											const a = document.createElement("a");
+											a.href = URL.createObjectURL(
+												new Blob([shown.body], { type: "text/markdown;charset=utf-8" }),
+											);
+											a.download = shown.title.replace(/[\\/:*?"<>|]/g, "-") + ".md";
+											a.click();
+											setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+										}}
+									>
+										{t("downloadDoc")}
+									</button>
+								</div>
 								{shown.body ? <Markdown source={shown.body} /> : <p className="muted">{t("emptyDoc")}</p>}
 							</>
 						)}
@@ -294,11 +536,11 @@ export function DocView({ id }: { id: number }) {
 												if (revision.rev === doc.rev) {
 													return setOld(null);
 												}
-												const found = await api<{ title: string; body: string }>(
+												const found = await api<{ title: string; body: string; folder?: string }>(
 													"GET",
 													`/docs/${id}/history/${revision.rev}`,
 												);
-												setOld({ rev: revision.rev, ...found });
+												setOld({ rev: revision.rev, ...found, folder: found.folder ?? "" });
 											})
 										}
 									>

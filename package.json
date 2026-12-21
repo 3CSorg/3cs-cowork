@@ -4,11 +4,13 @@
 	"type": "module",
 	"scripts": {
 		"start": "npm run build:web && cd hub && cf dev",
-		"dev": "mkdir -p out && node scripts/dev.mjs",
+		"dev": "node scripts/dev.mjs",
+		"github": "node scripts/github.mjs",
 		"build:web": "next build && node scripts/headers.mjs",
-		"deploy": "npm run build:web && cd hub && node --env-file-if-exists=.env.production ../node_modules/.bin/cf deploy --mode production",
+		"deploy": "npm run build:web && cd hub && node --env-file-if-exists=.env.production ../node_modules/cf/bin/cf deploy --mode production",
 		"test": "node scripts/test.mjs",
-		"check": "(cd hub && cf workers types && tsc) && next typegen && tsc && prettier --check .",
+		"check:hub": "cd hub && cf workers types && tsc",
+		"check": "npm run check:hub && next typegen && tsc && prettier --check .",
 		"format": "prettier --write ."
 	},
 	"dependencies": {
@@ -29,6 +31,7 @@
 		"node": "^22.19.0 || ^24.11.0 || >=26.0.0"
 	},
 	"prettier": {
+		"endOfLine": "auto",
 		"useTabs": true,
 		"printWidth": 110
 	},

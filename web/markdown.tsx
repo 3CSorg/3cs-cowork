@@ -11,9 +11,9 @@ const marked = new Marked({
 		{
 			name: "mention",
 			level: "inline",
-			start: (src) => src.search(/(?<![\w@/.])@[a-z0-9]/i),
+			start: (src) => src.search(/(?<![\w@/.])@[\p{L}0-9]/u),
 			tokenizer(src) {
-				const match = /^@([a-z0-9][a-z0-9-]*)/i.exec(src);
+				const match = /^@([\p{L}0-9][\p{L}\p{M}0-9-]*)/u.exec(src);
 				return match ? { type: "mention", raw: match[0], text: match[0] } : undefined;
 			},
 			renderer: (token) => `<span class="mention">${String(token.text)}</span>`,

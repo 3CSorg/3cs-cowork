@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import type { Lang } from "../hub/src/shared.ts";
 import { LIMITS } from "../hub/src/shared.ts";
 import { currentLang, t } from "./i18n.ts";
@@ -50,12 +50,16 @@ function Frame(props: { title: string; hint: string; children: ReactNode }) {
 
 async function enter(path: string, body: Record<string, string>): Promise<void> {
 	const { key } = await api<{ key?: string }>("POST", path, { ...body, lang: currentLang() });
+	// A fresh account must see its key even when sign-up started on another project's deep link.
+	if (key) {
+		sessionStorage.removeItem("cowork-project");
+		window.history.replaceState(null, "", "/");
+	}
 	update({ newKey: key ?? null });
 	await start();
 }
 
 export function Entry() {
-	const router = useRouter();
 	const invited = usePathname() === "/join";
 	const [space = "", code = ""] = location.hash.slice(1).split(".");
 	const [login, setLogin] = useState(false);
@@ -64,14 +68,13 @@ export function Entry() {
 	const [setupCode, setSetupCode] = useState("");
 	const [key, setKey] = useState("");
 
-	if (invited) {
+	if (invited && !login) {
 		return (
 			<Frame title={t("joinTitle")} hint={t("joinHint")}>
 				<Form
 					submit="join"
 					action={async () => {
 						await enter("/join", { space, code, name });
-						router.replace("/");
 					}}
 				>
 					<Field
@@ -83,6 +86,9 @@ export function Entry() {
 						autoFocus
 					/>
 				</Form>
+				<button type="button" className="link" onClick={() => setLogin(true)}>
+					{t("haveKey")}
+				</button>
 			</Frame>
 		);
 	}
@@ -93,7 +99,7 @@ export function Entry() {
 					<Field label="personalKey" name="key" value={key} onInput={setKey} secret autoFocus />
 				</Form>
 				<button type="button" className="link" onClick={() => setLogin(false)}>
-					{t("noKey")}
+					{t(invited ? "joinTitle" : "noKey")}
 				</button>
 			</Frame>
 		);

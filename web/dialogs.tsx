@@ -6,7 +6,17 @@ import { LIMITS } from "../hub/src/shared.ts";
 import type { Member, Room } from "../hub/src/shared.ts";
 import { LangPicker } from "./entry.tsx";
 import { ago, t } from "./i18n.ts";
-import { api, attempt, addRoom, isLocal, memberById, nameOf, signedOut, state } from "./store.ts";
+import {
+	projectPath,
+	api,
+	attempt,
+	addRoom,
+	isLocal,
+	memberById,
+	nameOf,
+	signedOut,
+	state,
+} from "./store.ts";
 import { Avatar, CopyBlock, Dialog, Field, Form } from "./ui.tsx";
 
 interface Props {
@@ -26,7 +36,7 @@ export function NewChannel({ onClose }: Props) {
 					const room = await api<Room>("POST", "/rooms", { name, topic });
 					onClose();
 					addRoom(room);
-					router.push(`/room?id=${room.id}`);
+					router.push(projectPath(`/room?id=${room.id}`));
 				}}
 			>
 				<Field
@@ -76,20 +86,55 @@ export function Invite({ onClose }: Props) {
 
 /** How to connect an AI with its key. Shown right after the key is made, and never again. */
 function ConnectSteps({ agentKey }: { agentKey: string }) {
+	const [client, setClient] = useState<"codex" | "claudeCode" | "agy" | "otherAi">("codex");
 	const url = `${location.origin}/mcp`;
-	const command = `claude mcp add --scope user --transport http cowork ${url} --header "Authorization: Bearer ${agentKey}"`;
+	const header = `"Authorization: Bearer ${agentKey}"`;
 	const config = {
 		mcpServers: { cowork: { type: "http", url, headers: { Authorization: `Bearer ${agentKey}` } } },
 	};
 	return (
 		<>
 			<p className="note">{t("agentKeyHint")}</p>
-			<h3>{t("claudeCode")}</h3>
-			<p>{t("claudeCodeHint")}</p>
-			<CopyBlock value={command} />
-			<h3>{t("otherAi")}</h3>
-			<p>{t("otherAiHint")}</p>
-			<CopyBlock value={JSON.stringify(config, null, 2)} />
+			<div className="segmented clients" role="group" aria-label="MCP">
+				{(["codex", "claudeCode", "agy", "otherAi"] as const).map((id) => (
+					<button type="button" key={id} aria-pressed={client === id} onClick={() => setClient(id)}>
+						{t(id)}
+					</button>
+				))}
+			</div>
+			{client === "codex" && (
+				<>
+					<p>{t("codexHint")}</p>
+					<CopyBlock
+						label="PowerShell"
+						value={`$env:COWORK_CODEX_KEY = '${agentKey}'\ncodex mcp add cowork --url ${url} --bearer-token-env-var COWORK_CODEX_KEY`}
+					/>
+					<CopyBlock
+						label="Bash / Zsh"
+						value={`export COWORK_CODEX_KEY='${agentKey}'\ncodex mcp add cowork --url ${url} --bearer-token-env-var COWORK_CODEX_KEY`}
+					/>
+				</>
+			)}
+			{client === "claudeCode" && (
+				<>
+					<p>{t("claudeCodeHint")}</p>
+					<CopyBlock
+						value={`claude mcp add --scope local --transport http cowork ${url} --header ${header}`}
+					/>
+				</>
+			)}
+			{client === "agy" && (
+				<>
+					<p>{t("agyHint")}</p>
+					<CopyBlock value={`agy mcp add --type http --header ${header} cowork ${url}`} />
+				</>
+			)}
+			{client === "otherAi" && (
+				<>
+					<p>{t("otherAiHint")}</p>
+					<CopyBlock value={JSON.stringify(config, null, 2)} />
+				</>
+			)}
 			<p>{t("thenSay")}</p>
 		</>
 	);

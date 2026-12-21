@@ -1,19 +1,26 @@
 // Starts a hub with its own empty storage, runs the tests against it, then cleans up.
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { once } from "node:events";
+import { startServer, stopServer } from "./process.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const PORT = 8799;
+const probe = createServer().listen(0, "localhost");
+await once(probe, "listening");
+const PORT = probe.address().port;
+await new Promise((resolve) => probe.close(resolve));
 const HUB = `http://localhost:${PORT}`;
 const storage = mkdtempSync(join(tmpdir(), "cowork-test-"));
-mkdirSync("out", { recursive: true });
 
 let log = "";
-const hub = spawn("npx", ["cf", "dev", "--", "--port", String(PORT), "--persist-to", storage], {
-	cwd: "hub",
-	detached: true, // so that everything it starts can be stopped together
-});
+const hub = startServer(
+	"hub",
+	"cf/bin/cf",
+	["dev", "--", "--port", String(PORT), "--persist-to", storage],
+	"pipe",
+);
 for (const stream of [hub.stdout, hub.stderr]) stream.on("data", (data) => (log += data));
 
 async function ready() {
@@ -27,20 +34,20 @@ async function ready() {
 }
 
 let code = 1;
+const cleanup = () => {
+	stopServer(hub);
+	rmSync(storage, { recursive: true, force: true, maxRetries: 5 });
+};
+process.once("exit", cleanup);
+process.once("SIGINT", () => process.exit(130));
+process.once("SIGTERM", () => process.exit(143));
 try {
 	await ready();
 	const files = process.argv.slice(2);
 	const args = ["--test", ...(files.length > 0 ? files : ["test/*.test.ts"])];
-	const tests = spawn("node", args, { stdio: "inherit", env: { ...process.env, HUB } });
+	const tests = spawn(process.execPath, args, { stdio: "inherit", env: { ...process.env, HUB } });
 	code = await new Promise((resolve) => tests.on("exit", resolve));
 } catch (error) {
 	console.error(error.message);
-} finally {
-	try {
-		process.kill(-hub.pid);
-	} catch {
-		// It already stopped.
-	}
-	rmSync(storage, { recursive: true, force: true });
 }
 process.exit(code ?? 1);

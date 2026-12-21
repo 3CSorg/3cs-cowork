@@ -5,9 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Member, Room } from "../hub/src/shared.ts";
+import { Projects } from "./projects.tsx";
 import { AddAgent, Invite, NewChannel, Settings } from "./dialogs.tsx";
 import { t } from "./i18n.ts";
-import { attempt, openDm, partner, roomTitle, useStore } from "./store.ts";
+import { projectPath, attempt, openDm, partner, roomTitle, useStore } from "./store.ts";
 import { usePlace } from "./place.ts";
 import { Avatar, Icon } from "./ui.tsx";
 
@@ -17,7 +18,7 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 	const { boot } = useStore();
 	const router = useRouter();
 	const path = usePlace();
-	const [dialog, setDialog] = useState<"channel" | "agent" | "invite" | "settings" | null>(null);
+	const [dialog, setDialog] = useState<"projects" | "channel" | "agent" | "invite" | "settings" | null>(null);
 	if (!boot) {
 		return null;
 	}
@@ -29,17 +30,31 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 	const people = active
 		.filter((m) => m.kind === "human")
 		.sort((a, b) => Number(b.id === boot.me.id) - Number(a.id === boot.me.id));
+	const agents = active.filter((m) => m.kind === "agent");
 
 	const open = (member: Member) =>
 		void attempt(async () => {
 			const room = await openDm(member);
-			router.push(`/room?id=${room.id}`);
+			router.push(projectPath(`/room?id=${room.id}`));
 			onNavigate();
 		});
 
 	return (
 		<nav className="sidebar">
-			<p className="space-name">{boot.space.name}</p>
+			<button
+				type="button"
+				className="space-name row"
+				aria-label={t("projects") + " · " + boot.space.name}
+				aria-haspopup="dialog"
+				onClick={() => setDialog("projects")}
+			>
+				<span className="grow">
+					<small>{t("projects")}</small>
+					{boot.space.name}
+				</span>
+				<Icon name="chevron" />
+			</button>
+			{dialog === "projects" && <Projects onClose={close} />}
 			<div className="nav-scroll">
 				<div className="nav-group">
 					<Item current={path} onVisit={onNavigate} to="/docs">
@@ -71,21 +86,20 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 				<div className="nav-group">
 					<GroupTitle text={t("people")} action={t("invite")} onAction={() => setDialog("invite")} />
 					{people.map((person) => (
-						<div key={person.id}>
-							<Person member={person} current={path} onOpen={open} />
-							{active
-								.filter((m) => m.ownerId === person.id)
-								.map((agent) => (
-									<Person key={agent.id} member={agent} current={path} onOpen={open} />
-								))}
-							{person.id === boot.me.id && (
-								<button type="button" className="nav-item nested muted" onClick={() => setDialog("agent")}>
-									<Icon name="plus" />
-									{t("addAgent")}
-								</button>
-							)}
-						</div>
+						<Person key={person.id} member={person} current={path} onOpen={open} />
 					))}
+					{agents.length > 0 && (
+						<details>
+							<summary className="agent-toggle">{t("directAgents")}</summary>
+							{agents.map((agent) => (
+								<Person key={agent.id} member={agent} current={path} onOpen={open} />
+							))}
+						</details>
+					)}
+					<button type="button" className="nav-item nested muted" onClick={() => setDialog("agent")}>
+						<Icon name="plus" />
+						{t("addAgent")}
+					</button>
 				</div>
 				{between.length > 0 && (
 					<div className="nav-group">
@@ -127,7 +141,7 @@ interface ItemProps {
 function Item(props: ItemProps) {
 	return (
 		<Link
-			href={props.to}
+			href={projectPath(props.to)}
 			className={`nav-item ${props.new ? "unread" : ""}`}
 			aria-current={props.current === props.to ? "page" : undefined}
 			onNavigate={props.onVisit}
@@ -154,9 +168,12 @@ function Person(props: { member: Member; current: string; onOpen: (member: Membe
 			onClick={() => props.onOpen(member)}
 		>
 			<Avatar member={member} small />
-			<span className="grow">{member.name}</span>
+			<span className="grow">
+				{member.name}
+				{member.ownerId && " · " + boot?.members.find((m) => m.id === member.ownerId)?.name}
+			</span>
 			{isMe && <span className="muted">{t("you")}</span>}
-			{member.waiting > 0 && (
+			{member.waiting > 0 && (isMe || member.ownerId === boot?.me.id) && (
 				<span className="count" title={t("waitingCount", { n: member.waiting })}>
 					{member.waiting}
 					<span className="sr-only"> {t("waitingCount", { n: member.waiting })}</span>

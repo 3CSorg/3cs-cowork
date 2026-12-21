@@ -3,8 +3,8 @@
 # Setup is shown in the app, under Pushes > Connect a repo.
 # It never blocks or delays a push by more than 3 seconds.
 
-url=$(git config cowork.url)
-secret=$(git config cowork.secret)
+url=$(git config --local cowork.url)
+secret=$(git config --local cowork.secret)
 [ -n "$url" ] && [ -n "$secret" ] || exit 0
 
 sep=$(printf '\037')

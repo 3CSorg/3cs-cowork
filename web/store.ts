@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { Bootstrap, HubEvent, Lang, Member, Message, Push, Room } from "../hub/src/shared.ts";
+import type { Project, Bootstrap, HubEvent, Lang, Member, Message, Push, Room } from "../hub/src/shared.ts";
 import { detectLang, errorText, setLang } from "./i18n.ts";
 
 export class ApiError extends Error {
@@ -20,6 +20,7 @@ interface Thread {
 
 /** An unsaved edit of a doc. */
 export interface DocDraft {
+	folder: string;
 	title: string;
 	body: string;
 	/** The version the edit started from. */
@@ -27,6 +28,7 @@ export interface DocDraft {
 }
 
 interface State {
+	docFolder: string | null;
 	status: "loading" | "signedOut" | "ready";
 	boot: Bootstrap | null;
 	threads: Map<number, Thread>;
@@ -43,6 +45,7 @@ interface State {
 }
 
 export const state: State = {
+	docFolder: null,
 	status: "loading",
 	boot: null,
 	threads: new Map(),
@@ -87,9 +90,15 @@ export function isLocal(): boolean {
 // ---------- requests ----------
 
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-	const init: RequestInit = { method };
+	const headers = new Headers();
+	const project =
+		state.boot?.space.id ??
+		new URLSearchParams(location.search).get("project") ??
+		sessionStorage.getItem("cowork-project");
+	if (project && /^[a-z2-9]{12}$/.test(project)) headers.set("x-project", project);
+	const init: RequestInit = { method, headers };
 	if (method !== "GET") {
-		init.headers = { "content-type": "application/json" };
+		headers.set("content-type", "application/json");
 		init.body = JSON.stringify(body ?? {});
 	}
 	let response: Response;
@@ -101,6 +110,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 	const data = (await response.json().catch(() => ({}))) as T & { error?: string };
 	if (!response.ok) {
 		if (response.status === 401 && state.status === "ready") signedOut();
+		if (response.status === 403 && path === "/me" && state.status === "ready") location.replace("/");
 		throw new ApiError(data.error ?? "server_error");
 	}
 	return data;
@@ -128,6 +138,18 @@ export async function attempt(action: () => Promise<unknown>): Promise<boolean> 
 
 // ---------- session ----------
 
+/** Numeric room and doc IDs are local to the project. Include the project in copied links. */
+export function projectPath(path: string): string {
+	const id = state.boot?.space.id;
+	return id ? path + (path.includes("?") ? "&" : "?") + "project=" + id : path;
+}
+
+/** Each tab pins reads, writes and its socket to the same project. A fresh page
+ * discards the previous project's caches, component state and pending requests. */
+export function openProject(id: string): void {
+	location.replace("/?project=" + encodeURIComponent(id));
+}
+
 let started = false;
 
 /** Called once by the app shell. */
@@ -136,14 +158,26 @@ export function init(): void {
 	started = true;
 	detectLang();
 	addEventListener("beforeunload", (event) => {
-		if (state.docDrafts.size > 0) event.preventDefault();
+		if (state.docDrafts.size > 0 || [...state.drafts.values()].some((d) => d.trim())) event.preventDefault();
 	});
 	void start();
 }
 
 export async function start(): Promise<void> {
 	try {
-		await loadBoot();
+		try {
+			await loadBoot();
+		} catch (err) {
+			if (!(err instanceof ApiError && err.code === "forbidden")) throw err;
+			const [first] = await api<Project[]>("GET", "/projects");
+			if (!first) return signedOut();
+			sessionStorage.setItem("cowork-project", first.id);
+			if (location.pathname !== "/join") {
+				openProject(first.id);
+				return;
+			}
+			await loadBoot();
+		}
 		update({ status: "ready" });
 		listen();
 	} catch (error) {
@@ -154,16 +188,21 @@ export async function start(): Promise<void> {
 
 async function loadBoot(): Promise<void> {
 	const boot = await api<Bootstrap>("GET", "/me");
+	sessionStorage.setItem("cowork-project", boot.space.id);
 	setLang(boot.me.lang);
 	update({ boot });
 }
 
 export function signedOut(): void {
+	sessionStorage.removeItem("cowork-project");
 	const closing = socket;
 	socket = null;
 	closing?.close();
 	update({
 		status: "signedOut",
+		newKey: null,
+		toast: null,
+		docFolder: null,
 		boot: null,
 		threads: new Map(),
 		pushes: null,
@@ -189,7 +228,9 @@ let retry = 0;
 const SOCKET_ORIGIN = process.env.NEXT_PUBLIC_HUB_ORIGIN;
 
 function listen(): void {
-	const ws = new WebSocket(`${(SOCKET_ORIGIN ?? location.origin).replace(/^http/, "ws")}/api/ws`);
+	const ws = new WebSocket(
+		`${(SOCKET_ORIGIN ?? location.origin).replace(/^http/, "ws")}/api/ws?project=${state.boot!.space.id}`,
+	);
 	socket = ws;
 	ws.onopen = () => {
 		const missed = retry > 0;
@@ -197,9 +238,13 @@ function listen(): void {
 		update({ online: true });
 		if (missed) void catchUp();
 	};
-	ws.onmessage = (event) => apply(JSON.parse(String(event.data)) as HubEvent);
-	ws.onclose = () => {
-		if (socket === ws) reconnect(ws);
+	ws.onmessage = (event) => {
+		if (socket === ws) apply(JSON.parse(String(event.data)) as HubEvent);
+	};
+	ws.onclose = (event) => {
+		if (socket !== ws) return;
+		if (event.code === 4002) return signedOut();
+		reconnect(ws);
 	};
 }
 
