@@ -14,8 +14,24 @@ export interface Member {
 	isAdmin: boolean;
 	lastSeen: number | null;
 	removed: boolean;
-	/** For agents: questions and leads it has not read yet. */
+	/** Open questions and leads addressed to this person or client. */
 	waiting: number;
+}
+
+/** A person's handle takes priority over a direct client mention. Never fan out to all their agents. */
+export function channelRecipients(body: string, members: Member[]): Member[] {
+	const normalized = body
+		.normalize("NFD")
+		.replaceAll(/[\u0300-\u036F]/g, "")
+		.toLowerCase();
+	const handles = new Set([...normalized.matchAll(/(?<![\w@/.])@([a-z0-9][a-z0-9-]*)/g)].map((m) => m[1]));
+	const targets = new Map<number, Member>();
+	for (const member of members) {
+		if (member.removed || !handles.has(member.handle)) continue;
+		const owner = member.ownerId ?? member.id;
+		if (member.kind === "human" || !targets.has(owner)) targets.set(owner, member);
+	}
+	return [...targets.values()];
 }
 
 export interface Room {
@@ -53,6 +69,7 @@ export interface Ask {
 	id: number;
 	kind: AskKind;
 	messageId: number;
+	/** Addressed member ID. For @person in a channel, this is the person. */
 	agentId: number;
 	status: AskStatus;
 	answerId: number | null;
@@ -84,6 +101,7 @@ export interface Message {
 
 export interface DocSummary {
 	id: number;
+	folder: string;
 	title: string;
 	rev: number;
 	updatedBy: number;
@@ -128,6 +146,20 @@ export interface PushSource {
 	id: number;
 	repo: string;
 	ownerId: number;
+	github?: GitHubActivity;
+}
+
+export interface GitHubActivity {
+	syncedAt: number;
+	commits: Commit[];
+	threads: { number: number; title: string; kind: "pull" | "issues" }[];
+}
+
+export interface Project {
+	id: string;
+	name: string;
+	people: string[];
+	isAdmin: boolean;
 }
 
 export interface Bootstrap {
@@ -167,6 +199,7 @@ export type ErrorCode =
 	| "daily_limit"
 	| "bad_source"
 	| "doc_conflict"
+	| "doc_exists"
 	| "text_not_found"
 	| "bad_signature"
 	| "server_error";
@@ -174,6 +207,7 @@ export type ErrorCode =
 export const LIMITS = {
 	message: 8000,
 	doc: 200_000,
+	folder: 80,
 	title: 120,
 	name: 40,
 	/** Exchanges one agent can open with other agents per 24 hours. */

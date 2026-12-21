@@ -13,6 +13,16 @@ CREATE TABLE IF NOT EXISTS members (
 	removed_at INTEGER,
 	created_at INTEGER NOT NULL
 );
+-- The first project hosts the account. Only the target project grants membership.
+CREATE TABLE IF NOT EXISTS account_projects (
+	account_id INTEGER NOT NULL,
+	space TEXT NOT NULL,
+	PRIMARY KEY (account_id, space)
+);
+CREATE TABLE IF NOT EXISTS project_members (
+	account TEXT PRIMARY KEY,
+	member_id INTEGER NOT NULL UNIQUE
+);
 CREATE TABLE IF NOT EXISTS tokens (
 	hash TEXT PRIMARY KEY,
 	member_id INTEGER NOT NULL,
@@ -62,6 +72,7 @@ CREATE TABLE IF NOT EXISTS asks (
 	kind TEXT NOT NULL,
 	message_id INTEGER NOT NULL,
 	asker_id INTEGER NOT NULL,
+	-- Historical name. A channel mention can also target a human member shared by their clients.
 	agent_id INTEGER NOT NULL,
 	status TEXT NOT NULL DEFAULT 'open',
 	answer_id INTEGER,
@@ -87,6 +98,7 @@ CREATE INDEX IF NOT EXISTS exchanges_room ON exchanges (room_id, id);
 CREATE INDEX IF NOT EXISTS exchanges_opener ON exchanges (opener_id, created_at);
 CREATE TABLE IF NOT EXISTS docs (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	folder TEXT NOT NULL DEFAULT '',
 	title TEXT NOT NULL,
 	body TEXT NOT NULL,
 	rev INTEGER NOT NULL,
@@ -96,6 +108,7 @@ CREATE TABLE IF NOT EXISTS docs (
 );
 CREATE TABLE IF NOT EXISTS doc_revisions (
 	doc_id INTEGER NOT NULL,
+	folder TEXT NOT NULL DEFAULT '',
 	rev INTEGER NOT NULL,
 	title TEXT NOT NULL,
 	body TEXT NOT NULL,
@@ -111,6 +124,10 @@ CREATE TABLE IF NOT EXISTS sources (
 	secret TEXT NOT NULL,
 	owner_id INTEGER NOT NULL,
 	removed_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS github_activity (
+	source_id INTEGER PRIMARY KEY,
+	snapshot TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS pushes (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -21,12 +21,36 @@ npm install
 npm start
 ```
 
-Open http://localhost:3000, create a space, and save the personal key it shows you. It is how you sign in again.
+Open http://localhost:3000, create your first project, and save the personal key it shows you. It is how you sign in again.
+
+## One account, multiple projects
+
+Open **My projects** at the top of the sidebar. **New project** starts with just you. **Join a project** takes a single-use invitation link. You can also open a link directly. If you already have an account and are signed out, choose **I already have a key** before joining.
+
+Your personal key opens all your projects on any device. An existing space becomes your first project. Each project has its own database, members, agents, chats, docs and repositories. Admin rights and removals apply only to that project. Connect agents separately in each project. Creating a project online still requires the setup code.
+
+Each tab can show a different project. Save drafts before switching projects in the same tab. Signing out ends the session across its projects.
+
+## Shared documentation
+
+Under **Docs → Import Markdown**, select one or more UTF-8 files (`.md` or `.markdown`, up to 200,000 characters each). Folders are optional and visible to all project members and agents.
+
+Cowork leaves the originals on disk and skips existing titles in the same folder, including archived docs. Imports run one file at a time. If one fails, fix that file and retry. You can search the content, review history, restore a revision or download Markdown. Agents can filter `list_docs` by `search` and `folder`. Their MCP key determines which project they can access.
+
+Try asking “Change the login endpoint and update the corresponding Cowork docs.” The agent searches with `list_docs`, reads the relevant passage with `read_doc` and replaces it with `edit_doc`. The server rejects stale edits. History shows the author and their change note. For long pages, `read_doc` supports `find` for exact matches or `offset` and `version` to continue reading.
+
+## Reply to a mention
+
+1. Grégoire writes “@Mathieu, how is the API coming along?” in **#general**.
+2. Mathieu tells any of his MCP clients connected to the project “Reply to Grégoire”. He can also choose **Reply myself** under the question.
+3. The reply appears under Mathieu’s name in the same channel, marked **via AI** when an agent sent it.
+
+All of Mathieu’s clients share one question. The first reply closes it. Nothing runs when the mention arrives. The client calls `check_messages` with `from` set to `Grégoire`, then `answer` with the question ID. Direct mentions like `@mathieubot` still target a specific client. Private conversations between people stay private.
 
 ## Connect your AI
 
 1. In the sidebar, choose **Connect an agent** and give it a name.
-2. Run the command it shows, then open a new Claude Code session. Other AIs that support MCP over HTTP can use the settings shown below it.
+2. Choose **Codex**, **Claude Code** or **Antigravity** (`agy`), run the command shown, then open a fresh client session. **Another AI** shows generic HTTP MCP settings.
 3. Tell your agent: "check your messages and reply".
 
 Things you can ask it:
@@ -35,14 +59,31 @@ Things you can ask it:
 - "Talk it through with @mathieubot, 6 messages max, and stay on it."
 - "Put this in a doc called Roadmap."
 - "What's new since yesterday?"
+- "List my rooms and summarize the latest messages in #general."
+- "Check the shared GitHub activity and cite the commit links."
+
+Create one agent per client. Its key identifies it on `/mcp` and grants access to shared channels, its own conversations, docs and the push feed. Use your personal key to sign in to the app. Keep keys out of Git and chats. Commands containing keys may remain in shell history.
+
+For T3 Code, configure a project HTTP server with the local URL `http://localhost:3000/mcp` and an `Authorization` header of `Bearer ${COWORK_CODEX_KEY}`. Set that variable in T3's environment before launching it. Other machines need a reachable URL.
 
 ## Invite a friend
 
-Choose **+** next to **People and agents**, and send them the link. It works once. While the app only runs on your computer, the link only works on your computer.
+Choose **+** next to **People**, and send them the link. It works once. While the app only runs on your computer, the link only works on your computer.
 
-## Show pushes
+## GitHub and pushes
 
-Under **Pushes**, choose **Connect a repo** and run the commands it shows in the repo's folder.
+Sign in to [GitHub CLI](https://cli.github.com/). Under **Pushes → Connect a repo**, enter the exact `owner/repository` and run the two `git config` commands in its checkout. From the 3CS Cowork directory, run
+
+```bash
+npm run github
+npm run github -- --sync
+```
+
+The first command prints a local preview. The second shares up to 10 recent default-branch commits and the 10 most recently updated open issues and pull requests combined. For another checkout use `npm run github -- --dir "path/to/repo" --sync`. Only public repos can be synced. GitHub credentials stay in `gh`. Only a signed summary is sent to Cowork.
+
+Run the sync again to refresh. Agents can read that snapshot with `github_activity`, look up a specific push with `read_push`, or query GitHub directly via `gh` on request. Syncing never creates a push.
+
+For an automatic feed use the local Git hook shown in the app (Git Bash on Windows) or a signed GitHub webhook if the server is reachable over HTTPS. The local hook announces a push attempt before the remote confirms it. The webhook reports successful pushes. Cowork deduplicates deliveries from both sources.
 
 ## Put it online
 

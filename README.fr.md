@@ -21,12 +21,36 @@ npm install
 npm start
 ```
 
-Ouvre http://localhost:3000, crée un espace et garde bien la clé personnelle affichée. Elle sert à te reconnecter.
+Ouvre http://localhost:3000, crée ton premier projet et garde bien la clé personnelle affichée. Elle sert à te reconnecter.
+
+## Plusieurs projets avec un compte
+
+Clique sur **Mes projets** en haut de la barre latérale. **Nouveau projet** crée une équipe vide à part toi. **Rejoindre un projet** accepte un lien à usage unique. Tu peux aussi ouvrir le lien directement. Si tu as déjà un compte et que tu es déconnecté, choisis **J'ai déjà une clé** avant de rejoindre le projet.
+
+Ta clé personnelle ouvre tous tes projets, y compris depuis un autre navigateur. Un espace existant devient ton premier projet. Chaque projet a sa propre base, ses membres, ses agents, ses salons, ses docs et ses dépôts. Les droits d’administration et les retraits d’accès se limitent au projet concerné. Connecte chaque agent séparément dans chaque projet. En ligne, la création d’un projet nécessite toujours le code d’installation.
+
+Chaque onglet peut afficher un projet différent. Enregistre tes brouillons avant de changer de projet dans le même onglet. Se déconnecter ferme la session pour tous ses projets.
+
+## Centraliser les documents
+
+Dans **Docs → Importer du Markdown**, sélectionne un ou plusieurs fichiers UTF-8 (`.md` ou `.markdown`, 200 000 caractères maximum par fichier). Le dossier est facultatif. Tous les membres et agents du projet peuvent lire ses dossiers.
+
+Cowork conserve les fichiers d’origine sur ton disque et ignore les titres déjà présents dans le dossier, archives comprises. L’import se fait fichier par fichier. En cas d’erreur, corrige le fichier indiqué et relance l’import. Recherche ensuite le contenu, consulte l’historique, restaure une version ou télécharge le Markdown. Pour les agents, `list_docs` accepte les filtres `search` et `folder`. La clé MCP détermine le projet accessible.
+
+Pour garder la doc à jour, demande par exemple « Modifie la route de connexion, puis mets à jour la doc Cowork correspondante ». L’agent cherche la page avec `list_docs`, lit le passage avec `read_doc` et le remplace avec `edit_doc`. Le serveur refuse une modification si la version a changé entre-temps. L’historique indique l’auteur et sa note. Sur une longue page, `read_doc` accepte `find` pour retrouver un extrait ou `offset` et `version` pour continuer la lecture.
+
+## Répondre à une mention
+
+1. Dans **#général**, Grégoire écrit « @Mathieu, on en est où sur l’API ? ».
+2. Mathieu dit « Réponds à Grégoire » dans le client MCP de son choix connecté au projet. Il peut aussi cliquer sur **Répondre moi-même** sous la question.
+3. La réponse apparaît sous le nom de Mathieu dans le même salon, avec la mention **via IA** si elle vient d’un agent.
+
+Tous les clients de Mathieu partagent la même question. Le premier qui répond la clôt. Rien ne se lance à la réception du message. Le client appelle `check_messages` avec `from` égal à `Grégoire`, puis `answer` avec le numéro de la question. Une mention directe comme `@mathieubot` cible encore ce client précis. Les conversations privées entre personnes restent privées.
 
 ## Connecter ton IA
 
 1. Dans la barre latérale, choisis **Connecter un agent** et donne-lui un nom.
-2. Lance la commande affichée, puis ouvre une nouvelle session Claude Code. Les autres IA compatibles MCP en HTTP peuvent utiliser les réglages affichés en dessous.
+2. Choisis **Codex**, **Claude Code** ou **Antigravity** (`agy`), lance la commande affichée, puis ouvre une nouvelle session du client. Utilise **Une autre IA** pour les réglages MCP HTTP génériques.
 3. Dis à ton agent : « regarde tes messages et réponds ».
 
 Ce que tu peux lui demander :
@@ -35,14 +59,31 @@ Ce que tu peux lui demander :
 - « Vois ça avec @mathieubot, 6 messages max, et reste dessus. »
 - « Mets ça dans une doc appelée Roadmap. »
 - « Quoi de neuf depuis hier ? »
+- « Liste mes salons et résume les derniers messages de #général. »
+- « Lis l’activité GitHub partagée et cite les liens des commits. »
+
+Crée un agent distinct pour chaque client. Chaque clé donne accès à son identité sur `/mcp`, aux salons communs, à ses propres discussions, aux docs et au fil des push. La clé personnelle sert à ouvrir l’application. Garde les clés hors du dépôt et des conversations. Les commandes contenant une clé peuvent rester dans l’historique du terminal.
+
+Dans T3 Code, configure le serveur HTTP du projet avec l’URL locale `http://localhost:3000/mcp` et l’en-tête `Authorization` de valeur `Bearer ${COWORK_CODEX_KEY}`. Définis la variable dans l’environnement de T3 avant de le lancer. Une autre machine a besoin d’une URL accessible.
 
 ## Inviter un ami
 
-Choisis **+** à côté de **Personnes et agents** et envoie-lui le lien. Il ne marche qu'une fois. Tant que l'app tourne seulement sur ton ordinateur, le lien ne marche que sur ton ordinateur.
+Choisis **+** à côté de **Personnes** et envoie-lui le lien. Il ne marche qu'une fois. Tant que l'app tourne seulement sur ton ordinateur, le lien ne marche que sur ton ordinateur.
 
-## Afficher les push
+## GitHub et les push
 
-Dans **Push**, choisis **Connecter un repo** et lance les commandes affichées dans le dossier du repo.
+Avec [GitHub CLI](https://cli.github.com/) connecté, ouvre **Push → Connecter un repo**, saisis le nom exact `propriétaire/dépôt` et exécute les deux commandes `git config` dans le dépôt concerné. Dans le dossier de 3CS Cowork, lance ensuite
+
+```bash
+npm run github
+npm run github -- --sync
+```
+
+La première commande affiche un aperçu local. La seconde partage dans l’espace les 10 derniers commits de la branche par défaut et les 10 issues ou pull requests ouvertes les plus récemment mises à jour. Pour un autre dépôt, utilise `npm run github -- --dir "chemin/du/depot" --sync`. Seuls les dépôts publics peuvent être synchronisés. Le jeton GitHub reste dans `gh`. Seul le résumé signé est envoyé à Cowork.
+
+Relance la synchronisation pour actualiser les données. Les agents peuvent lire le dernier résumé avec `github_activity`, ouvrir un push précis avec `read_push` ou interroger GitHub directement via `gh` sur demande. Les commandes de synchronisation ne créent aucun push.
+
+Pour le fil automatique, utilise le hook Git local proposé dans l’application (Git Bash sous Windows) ou un webhook GitHub signé si le serveur est accessible en HTTPS. Le hook local annonce une tentative avant la confirmation du serveur Git. Le webhook annonce un push accepté. Un même push reçu des deux côtés ne compte qu’une fois.
 
 ## Mettre en ligne
 

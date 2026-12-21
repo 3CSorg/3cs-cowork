@@ -68,6 +68,7 @@ async function route(request: Request): Promise<Response> {
 			if (!space) {
 				throw new HubError("unauthorized", 401);
 			}
+			if (url.pathname === "/api/projects" && request.method === "POST") await checkSetupCode(request, url);
 			const response = await forward(request, space, session);
 			if (url.pathname !== "/api/logout" || !response.ok) {
 				return response;
@@ -79,6 +80,8 @@ async function route(request: Request): Promise<Response> {
 
 function forward(request: Request, space: string, key: string): Promise<Response> {
 	const headers = new Headers(request.headers);
+	// Only an authenticated account hub may delegate a request to another project.
+	headers.delete("x-cowork-account");
 	headers.set("x-space", space);
 	headers.set("x-key", key);
 	return exports.Hub.getByName(space).fetch(new Request(request, { headers }));

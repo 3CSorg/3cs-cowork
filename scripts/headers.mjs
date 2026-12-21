@@ -3,6 +3,10 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 
+// A checkout made before .gitattributes may still contain Windows line endings.
+const hook = "out/push-hook.sh";
+writeFileSync(hook, readFileSync(hook, "utf8").replaceAll("\r\n", "\n"));
+
 const pages = readdirSync("out", { recursive: true }).filter((file) => file.endsWith(".html"));
 const rules = ["/*", "  X-Content-Type-Options: nosniff", "  Referrer-Policy: no-referrer"];
 for (const page of pages) {

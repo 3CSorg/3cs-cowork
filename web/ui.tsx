@@ -8,6 +8,7 @@ import type { TextKey } from "./i18n.ts";
 import { attempt } from "./store.ts";
 
 const ICONS = {
+	chevron: "M3 6l5 5 5-5",
 	plus: "M8 3v10M3 8h10",
 	doc: "M4 2.5h5L12.5 6v7.5h-8.500zM9 2.500V6h3.500M6 9h4M6 11h4",
 	push: "M8 13V4M4.500 7.500 8 4l3.500 3.500",

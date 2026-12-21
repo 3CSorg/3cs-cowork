@@ -2,12 +2,13 @@
 
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { LIMITS } from "../hub/src/shared.ts";
+import { LIMITS, channelRecipients } from "../hub/src/shared.ts";
 import type { Ask, Member, Message, Room, Source } from "../hub/src/shared.ts";
 import { AddAgent, MemberInfo } from "./dialogs.tsx";
 import { ago, clock, currentLang, dayLabel, fullDate, t } from "./i18n.ts";
 import { Markdown } from "./markdown.tsx";
 import {
+	projectPath,
 	addMessages,
 	api,
 	attempt,
@@ -22,7 +23,7 @@ import {
 	update,
 	useStore,
 } from "./store.ts";
-import { Avatar, Empty, Icon } from "./ui.tsx";
+import { Avatar, Dialog, Empty, Form, Icon } from "./ui.tsx";
 
 export function RoomView({ id, target }: { id: number; target: number | null }) {
 	const { boot, threads } = useStore();
@@ -242,6 +243,9 @@ function MessageItem(props: {
 }) {
 	const { message, previous } = props;
 	const author = memberById(message.authorId);
+	const channel = state.boot?.rooms.find((r) => r.id === message.roomId)?.kind === "channel";
+	const owner = channel && author?.ownerId ? memberById(author.ownerId) : undefined;
+	const identity = owner ?? author;
 	const newDay = !previous || !sameDay(previous.createdAt, message.createdAt);
 	const isNew = previous && previous.id <= props.firstUnread && message.id > props.firstUnread;
 	const grouped =
@@ -260,15 +264,25 @@ function MessageItem(props: {
 			{newDay && <p className="day">{dayLabel(message.createdAt)}</p>}
 			{isNew && <p className="new-line">{t("newMessages")}</p>}
 			<article id={`m-${message.id}`} className={`message ${message.kind} ${grouped ? "grouped" : ""}`}>
-				{grouped ? <span className="gutter" /> : <Avatar member={author} />}
+				{grouped ? <span className="gutter" /> : <Avatar member={identity} />}
 				<div className="message-main">
 					{!grouped && (
 						<p className="byline">
-							<button type="button" className="author" onClick={() => props.onAuthor(message.authorId)}>
-								{author?.name ?? "?"}
+							<button
+								type="button"
+								className="author"
+								onClick={() => props.onAuthor(identity?.id ?? message.authorId)}
+							>
+								{identity?.name ?? "?"}
 							</button>
-							{author?.kind === "agent" && (
-								<span className="muted">{t("agentOf", { owner: nameOf(author.ownerId) })}</span>
+							{owner ? (
+								<span className="tag" title={author?.name}>
+									{t("viaAI")}
+								</span>
+							) : (
+								author?.kind === "agent" && (
+									<span className="muted">{t("agentOf", { owner: nameOf(author.ownerId) })}</span>
+								)
 							)}
 							{author?.removed && <span className="muted">{t("removed")}</span>}
 							<time dateTime={new Date(message.createdAt).toISOString()} title={fullDate(message.createdAt)}>
@@ -303,7 +317,12 @@ function MessageItem(props: {
 }
 
 function AskLine({ ask, message }: { ask: Ask; message: Message }) {
-	const name = nameOf(ask.agentId);
+	const [replying, setReplying] = useState(false);
+	const [body, setBody] = useState("");
+	const channel = state.boot?.rooms.find((r) => r.id === message.roomId)?.kind === "channel";
+	const target = memberById(ask.agentId);
+	const recipient = target?.ownerId ?? ask.agentId;
+	const name = nameOf(channel ? recipient : ask.agentId);
 	const me = state.boot?.me.id;
 	const open = ask.status === "open";
 	const text = {
@@ -319,26 +338,69 @@ function AskLine({ ask, message }: { ask: Ask; message: Message }) {
 	const mayCancel =
 		open &&
 		ask.exchangeId === null &&
-		[message.authorId, memberById(message.authorId)?.ownerId, memberById(ask.agentId)?.ownerId].includes(me);
+		[message.authorId, memberById(message.authorId)?.ownerId, recipient].includes(me);
+	const mine = channel && recipient === me && ask.kind === "question";
+	const close = () => setReplying(false);
 	return (
-		<p className={`ask ${ask.status} ${ask.kind}`}>
-			{ask.answerId ? (
-				<button type="button" className="link" onClick={() => void jump(message.roomId, ask.answerId ?? 0)}>
-					{text}
-				</button>
-			) : (
-				<span>{text}</span>
+		<>
+			<p className={`ask ${ask.status} ${ask.kind}`}>
+				{ask.answerId ? (
+					<button type="button" className="link" onClick={() => void jump(message.roomId, ask.answerId ?? 0)}>
+						{text}
+					</button>
+				) : (
+					<span>{text}</span>
+				)}
+				{mine && open && (
+					<button type="button" className="link" onClick={() => setReplying(true)}>
+						{t("replyPersonally")}
+					</button>
+				)}
+				{mayCancel && (
+					<button
+						type="button"
+						className="link muted"
+						onClick={() => void attempt(() => api("POST", `/asks/${ask.id}/cancel`))}
+					>
+						{t("withdraw")}
+					</button>
+				)}
+			</p>
+			{mine &&
+				open &&
+				target?.kind === "human" &&
+				state.boot?.members.some((m) => m.ownerId === me && !m.removed) && (
+					<p className="hint">{t("askClient", { name: nameOf(message.authorId) })}</p>
+				)}
+			{replying && (
+				<Dialog title={t("replyPersonally")} onClose={close}>
+					<p className="muted">{message.body}</p>
+					{open ? (
+						<Form
+							submit="send"
+							onCancel={close}
+							action={async () => {
+								const reply = await api<Message>("POST", `/asks/${ask.id}/reply`, { body });
+								addMessages(message.roomId, [reply]);
+								close();
+							}}
+						>
+							<textarea
+								autoFocus
+								rows={4}
+								aria-label={t("replyPersonally")}
+								required
+								value={body}
+								maxLength={LIMITS.message}
+								onChange={(event) => setBody(event.target.value)}
+							/>
+						</Form>
+					) : (
+						<p>{text}</p>
+					)}
+				</Dialog>
 			)}
-			{mayCancel && (
-				<button
-					type="button"
-					className="link muted"
-					onClick={() => void attempt(() => api("POST", `/asks/${ask.id}/cancel`))}
-				>
-					{t("withdraw")}
-				</button>
-			)}
-		</p>
+		</>
 	);
 }
 
@@ -352,7 +414,7 @@ function Sources({ sources }: { sources: Source[] }) {
 							{source.label.replace("https://", "")}
 						</a>
 					) : (
-						<Link href={sourcePath(source)}>{source.label}</Link>
+						<Link href={projectPath(sourcePath(source))}>{source.label}</Link>
 					)}
 				</li>
 			))}
@@ -391,8 +453,6 @@ async function jump(roomId: number, messageId: number): Promise<void> {
 
 // ---------- writing ----------
 
-const MENTION = /(?<![\w@/.])@([a-z0-9][a-z0-9-]*)/gi;
-
 function Composer({ room }: { room: Room }) {
 	const { boot, drafts } = useStore();
 	const body = drafts.get(room.id) ?? "";
@@ -426,19 +486,26 @@ function Composer({ room }: { room: Room }) {
 		setChoice(0);
 	};
 
-	const present = (boot?.members ?? []).filter(
-		(m) => !m.removed && m.id !== boot?.me.id && (room.kind === "channel" || room.memberIds.includes(m.id)),
-	);
-	const mentioned = new Set([...body.matchAll(MENTION)].map((m) => m[1]?.toLowerCase()));
-	const named = present.filter((m) => m.kind === "agent" && mentioned.has(m.handle));
-	const addressed = named.length > 0 ? named : other?.kind === "agent" ? [other] : [];
+	const present = (boot?.members ?? []).filter((m) => !m.removed);
+	const addressed =
+		room.kind === "channel"
+			? channelRecipients(body, boot?.members ?? [])
+			: other?.kind === "agent"
+				? [other]
+				: [];
 
-	const typed = /(?<![\w@/.])@([a-z0-9-]*)$/i.exec(body.slice(0, caret));
+	const typed = /(?<![\w@/.])@([\p{L}0-9-]*)$/u.exec(body.slice(0, caret));
 	const query = typed?.[1]?.toLowerCase() ?? "";
 	const suggestions =
 		typed && room.kind === "channel" && dismissed !== typed[0]
 			? present
-					.filter((m) => m.handle.startsWith(query) || m.name.toLowerCase().startsWith(query))
+					.filter(
+						(m) =>
+							m.kind === "human" &&
+							(m.id !== boot?.me.id || present.some((a) => a.ownerId === m.id)) &&
+							(m.handle.startsWith(query) || m.name.toLowerCase().startsWith(query)),
+					)
+					.sort((a, b) => Number(a.id === boot?.me.id) - Number(b.id === boot?.me.id))
 					.slice(0, 6)
 			: [];
 	// Without this, typing @ in a new space would do nothing and look broken.
@@ -505,8 +572,8 @@ function Composer({ room }: { room: Room }) {
 
 	const names = new Intl.ListFormat(currentLang()).format(addressed.map((a) => a.name));
 	const questionHint =
-		addressed.length > 1
-			? "questionHintMany"
+		room.kind === "channel"
+			? "channelQuestionHint"
 			: addressed[0]?.ownerId === boot?.me.id
 				? "questionHintMine"
 				: "questionHint";

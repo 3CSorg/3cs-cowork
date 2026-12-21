@@ -1,9 +1,10 @@
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, exports } from "cloudflare:workers";
+import { parseActivity } from "./github.ts";
 import { handleMcp } from "./mcp.ts";
 import { parseGitHub, parseHook } from "./push.ts";
 import type { ParsedPush } from "./push.ts";
 import { SCHEMA } from "./schema.ts";
-import { LIMITS } from "./shared.ts";
+import { LIMITS, channelRecipients } from "./shared.ts";
 import type {
 	Ask,
 	AskKind,
@@ -20,10 +21,21 @@ import type {
 	Message,
 	Push,
 	PushSource,
+	Project,
 	Room,
 	Source,
 } from "./shared.ts";
-import { HubError, errorResponse, newKey, randomId, sha256, slug, text, validSignature } from "./util.ts";
+import {
+	HubError,
+	SPACE_ID,
+	errorResponse,
+	newKey,
+	randomId,
+	sha256,
+	slug,
+	text,
+	validSignature,
+} from "./util.ts";
 
 type Row = Record<string, SqlStorageValue>;
 
@@ -31,7 +43,6 @@ const DAY = 24 * 60 * 60 * 1000;
 const PAGE = 50;
 const MEMBERS = `SELECT m.*, (SELECT COUNT(*) FROM asks a WHERE a.agent_id = m.id AND a.status = 'open') AS waiting
 	FROM members m`;
-const MENTION = /(?<![\w@/.])@([a-z0-9][a-z0-9-]*)/gi;
 
 export interface NewMessage {
 	roomId: number;
@@ -59,6 +70,19 @@ export class Hub extends DurableObject<Env> {
 		super(ctx, env);
 		this.sql = ctx.storage.sql;
 		this.sql.exec(SCHEMA);
+		// Existing spaces predate folder labels. Keep their docs and history unclassified.
+		for (const table of ["docs", "doc_revisions"]) {
+			const columns = this.sql
+				.exec(`PRAGMA table_info(${table})`)
+				.toArray()
+				.map((c) => c.name);
+			if (!columns.includes("folder")) {
+				if (columns.includes("project"))
+					this.sql.exec(`ALTER TABLE ${table} RENAME COLUMN project TO folder`);
+				else this.sql.exec(`ALTER TABLE ${table} ADD COLUMN folder TEXT NOT NULL DEFAULT ''`);
+			}
+		}
+		this.sql.exec("CREATE INDEX IF NOT EXISTS docs_folder_title ON docs(folder, title COLLATE NOCASE)");
 	}
 
 	// ---------- requests ----------
@@ -98,11 +122,110 @@ export class Hub extends DurableObject<Env> {
 			return Response.json({ session: await this.issue(spaceId, me.id, "session") });
 		}
 
-		const me = await this.authenticate(key, "session");
-		if (at === "GET /ws") {
-			return this.openSocket(request, me);
+		const account = request.headers.get("x-cowork-account");
+		if (account) {
+			if (at === "POST /projects" || at === "POST /projects/join") {
+				const data = await readJson(request);
+				if (!this.linkedMember(account)) {
+					if (at === "POST /projects") await this.createSpace(spaceId, data, account);
+					else await this.join(spaceId, data, account);
+				}
+				return Response.json({ id: spaceId });
+			}
+			const member = this.linkedMember(account);
+			if (!member) throw new HubError("forbidden", 403);
+			if (at === "GET /ws") return this.openSocket(request, member, request.headers.get("x-socket-session")!);
+			return this.api(at, url, member, request, spaceId, "");
 		}
+
+		const me = await this.authenticate(key, "session");
+		if (at === "POST /key" || at === "POST /logout") return this.api(at, url, me, request, spaceId, key);
+		const principal = spaceId + ":" + me.id;
+		if (at === "GET /projects") {
+			const projects = await Promise.all(
+				this.projectIds(me.id).map(async (id) => {
+					const summary = await exports.Hub.getByName(id).projectSummary(principal);
+					return summary ? { id, ...summary } : null;
+				}),
+			);
+			if (!me.removed) projects.unshift({ id: spaceId, ...this.summary(me) });
+			return Response.json(projects.filter(Boolean));
+		}
+		if (at === "POST /projects" || at === "POST /projects/join") {
+			const data = await readJson(request);
+			const id = at === "POST /projects" ? randomId(12) : data.space;
+			if (typeof id !== "string" || !SPACE_ID.test(id)) throw new HubError("bad_invite", 403);
+			if (id === spaceId) {
+				if (me.removed) throw new HubError("forbidden", 403);
+				return Response.json({ id });
+			}
+			const response = await this.delegate(
+				new Request(request.url, {
+					method: "POST",
+					body: JSON.stringify({ ...data, name: data.name ?? me.name }),
+				}),
+				id,
+				principal,
+			);
+			if (response.ok)
+				this.sql.exec("INSERT OR IGNORE INTO account_projects(account_id,space) VALUES (?,?)", me.id, id);
+			return response;
+		}
+		const target = request.headers.get("x-project") ?? url.searchParams.get("project");
+		if (target && target !== spaceId) {
+			if (
+				!this.sql
+					.exec("SELECT 1 FROM account_projects WHERE account_id=? AND space=?", me.id, target)
+					.toArray().length
+			)
+				throw new HubError("forbidden", 403);
+			return this.delegate(request, target, principal);
+		}
+		if (me.removed) throw new HubError("forbidden", 403);
+		if (at === "GET /ws") return this.openSocket(request, me, await sha256(key));
 		return this.api(at, url, me, request, spaceId, key);
+	}
+
+	private projectIds(id: number): string[] {
+		return this.sql
+			.exec("SELECT space FROM account_projects WHERE account_id=? ORDER BY rowid", id)
+			.toArray()
+			.map((r) => String(r.space));
+	}
+
+	private async delegate(request: Request, space: string, account: string) {
+		const headers = new Headers(request.headers);
+		if (new URL(request.url).pathname === "/api/ws")
+			headers.set("x-socket-session", await sha256(headers.get("x-key")!));
+		headers.delete("x-key");
+		headers.delete("cookie");
+		headers.set("x-space", space);
+		headers.set("x-cowork-account", account);
+		return exports.Hub.getByName(space).fetch(new Request(request, { headers }));
+	}
+
+	private linkedMember(account: string) {
+		const row = this.sql
+			.exec(
+				MEMBERS + " JOIN project_members p ON m.id=p.member_id WHERE p.account=? AND m.removed_at IS NULL",
+				account,
+			)
+			.toArray()[0];
+		return row ? toMember(row) : null;
+	}
+
+	private summary(me: Member): Omit<Project, "id"> {
+		const people = this.sql
+			.exec("SELECT name FROM members WHERE kind='human' AND removed_at IS NULL ORDER BY id")
+			.toArray()
+			.map((r) => String(r.name));
+		return { name: this.meta("name") ?? "", people, isAdmin: me.isAdmin };
+	}
+
+	/** Internal RPC. Check membership again before disclosing even a project name. */
+	projectSummary(account: string): Omit<Project, "id"> | null {
+		const member = this.linkedMember(account);
+		return member ? this.summary(member) : null;
 	}
 
 	private async api(
@@ -123,9 +246,13 @@ export class Hub extends DurableObject<Env> {
 			case "PATCH /me":
 				this.sql.exec("UPDATE members SET lang = ? WHERE id = ?", asLang(body.lang), me.id);
 				return ok();
-			case "POST /logout":
-				this.sql.exec("DELETE FROM tokens WHERE hash = ?", await sha256(key));
+			case "POST /logout": {
+				const hash = await sha256(key);
+				this.sql.exec("DELETE FROM tokens WHERE hash = ?", hash);
+				this.closeSession(hash);
+				await Promise.all(this.projectIds(me.id).map((id) => exports.Hub.getByName(id).closeSession(hash)));
 				return ok();
+			}
 
 			case "GET /rooms/:id/messages":
 				return Response.json(this.readRoom(me, id, before, PAGE));
@@ -148,6 +275,8 @@ export class Hub extends DurableObject<Env> {
 			case "POST /asks/:id/cancel":
 				this.cancelAsk(me, id);
 				return ok();
+			case "POST /asks/:id/reply":
+				return Response.json(this.replyInPerson(me, id, text(body.body, LIMITS.message)));
 
 			case "POST /exchanges/:id/extend":
 				this.extendExchange(me, id);
@@ -171,11 +300,27 @@ export class Hub extends DurableObject<Env> {
 
 			case "GET /docs":
 				return Response.json(
-					this.listDocs(url.searchParams.get("q") ?? "", url.searchParams.has("archived")),
+					this.listDocs(
+						url.searchParams.get("q") ?? "",
+						url.searchParams.has("archived"),
+						url.searchParams.get("folder"),
+					),
+				);
+			case "GET /docs/folders":
+				return Response.json(
+					this.sql
+						.exec("SELECT DISTINCT folder FROM docs WHERE folder <> '' ORDER BY folder COLLATE NOCASE")
+						.toArray()
+						.map((row) => row.folder),
 				);
 			case "POST /docs":
 				return Response.json(
-					this.createDoc(me, text(body.title, LIMITS.title), text(body.body, LIMITS.doc, false)),
+					this.createDoc(
+						me,
+						text(body.title, LIMITS.title),
+						markdownBody(body.body),
+						text(body.folder, LIMITS.folder, false),
+					),
 				);
 			case "GET /docs/:id":
 				return Response.json(this.readDoc(id));
@@ -183,7 +328,8 @@ export class Hub extends DurableObject<Env> {
 				return Response.json(
 					this.saveDoc(me, id, Number(body.baseRev), {
 						title: text(body.title, LIMITS.title),
-						body: text(body.body, LIMITS.doc, false),
+						body: markdownBody(body.body),
+						folder: body.folder === undefined ? undefined : text(body.folder, LIMITS.folder, false),
 						note: "",
 					}),
 				);
@@ -213,7 +359,8 @@ export class Hub extends DurableObject<Env> {
 		const row = this.sql
 			.exec(
 				`${MEMBERS} JOIN tokens t ON t.member_id = m.id
-				 WHERE t.hash = ? AND t.kind = ? AND m.removed_at IS NULL`,
+				 WHERE t.hash = ? AND t.kind = ? AND (m.removed_at IS NULL OR
+				 (m.kind='human' AND EXISTS (SELECT 1 FROM account_projects WHERE account_id=m.id)))`,
 				hash,
 				kind,
 			)
@@ -245,11 +392,15 @@ export class Hub extends DurableObject<Env> {
 		isAdmin?: boolean;
 		lang?: Lang;
 	}): number {
-		const handle = slug(fields.name);
+		let handle = slug(fields.name);
 		if (!handle) {
 			throw new HubError("name_required");
 		}
-		if (this.sql.exec("SELECT 1 FROM members WHERE handle = ?", handle).toArray().length > 0) {
+		const taken = (value: string) =>
+			this.sql.exec("SELECT 1 FROM members WHERE handle = ?", value).toArray().length > 0;
+		// Different people often name their client "Claude" or "Codex".
+		if (fields.ownerId && taken(handle)) handle = this.member(fields.ownerId).handle + "-" + handle;
+		if (taken(handle)) {
 			throw new HubError("name_taken", 409, `The name @${handle} is taken.`);
 		}
 		return Number(
@@ -270,7 +421,11 @@ export class Hub extends DurableObject<Env> {
 		);
 	}
 
-	private async createSpace(spaceId: string, body: Record<string, unknown>): Promise<Response> {
+	private async createSpace(
+		spaceId: string,
+		body: Record<string, unknown>,
+		account?: string,
+	): Promise<Response> {
 		if (this.meta("name") !== null) {
 			throw new HubError("forbidden", 403);
 		}
@@ -284,14 +439,19 @@ export class Hub extends DurableObject<Env> {
 		});
 		this.sql.exec("INSERT INTO meta (key, value) VALUES ('name', ?)", spaceName);
 		this.insertRoom("channel", lang === "fr" ? "général" : "general", "", null);
+		if (account) {
+			this.sql.exec("INSERT OR REPLACE INTO project_members(account,member_id) VALUES(?,?)", account, id);
+			return ok();
+		}
 		return Response.json({
 			session: await this.issue(spaceId, id, "session"),
 			key: await this.issue(spaceId, id, "key"),
 		});
 	}
 
-	private async join(spaceId: string, body: Record<string, unknown>): Promise<Response> {
+	private async join(spaceId: string, body: Record<string, unknown>, account?: string): Promise<Response> {
 		const hash = await sha256(text(body.code, 100));
+		if (account && this.linkedMember(account)) return ok();
 		const name = text(body.name, LIMITS.name);
 		const invite = this.sql
 			.exec("SELECT 1 FROM invites WHERE hash = ? AND expires_at > ?", hash, Date.now())
@@ -302,6 +462,10 @@ export class Hub extends DurableObject<Env> {
 		const id = this.addMember({ kind: "human", name, lang: asLang(body.lang) });
 		this.sql.exec("DELETE FROM invites WHERE hash = ?", hash);
 		this.announceMembers();
+		if (account) {
+			this.sql.exec("INSERT OR REPLACE INTO project_members(account,member_id) VALUES(?,?)", account, id);
+			return ok();
+		}
 		return Response.json({
 			session: await this.issue(spaceId, id, "session"),
 			key: await this.issue(spaceId, id, "key"),
@@ -363,7 +527,9 @@ export class Hub extends DurableObject<Env> {
 		];
 		for (const memberId of ids) {
 			this.sql.exec("UPDATE members SET removed_at = ? WHERE id = ?", Date.now(), memberId);
-			this.sql.exec("DELETE FROM tokens WHERE member_id = ?", memberId);
+			// Removing this project must not sign a person out of their other projects.
+			if (!this.projectIds(memberId).length)
+				this.sql.exec("DELETE FROM tokens WHERE member_id = ?", memberId);
 			this.sql.exec("DELETE FROM invites WHERE created_by = ?", memberId);
 			this.sql.exec("UPDATE asks SET status = 'cancelled' WHERE agent_id = ? AND status = 'open'", memberId);
 			this.sql.exec(
@@ -402,7 +568,8 @@ export class Hub extends DurableObject<Env> {
 	}
 
 	memberByHandle(handle: string): Member {
-		const name = handle.trim().replace(/^@/, "").toLowerCase();
+		const raw = handle.trim().replace(/^@/, "").toLowerCase();
+		const name = /^[a-z0-9-]+$/.test(raw) ? raw : slug(raw);
 		const row = this.sql.exec(`${MEMBERS} WHERE m.handle = ? AND m.removed_at IS NULL`, name).toArray()[0];
 		if (!row) {
 			throw new HubError("not_found", 404, `Nobody here is called @${name}.`);
@@ -646,7 +813,7 @@ export class Hub extends DurableObject<Env> {
 		return message;
 	}
 
-	/** A person writes. Agents they mention, or the agent in a DM, get a question or a lead that waits for them. */
+	/** A channel mention goes to the person. Direct agent chats stay private to that client. */
 	private say(me: Member, input: NewMessage): Message {
 		const room = this.room(me, input.roomId);
 		if (input.replyTo) {
@@ -659,22 +826,18 @@ export class Hub extends DurableObject<Env> {
 			body: input.body,
 			replyTo: input.replyTo ?? null,
 		});
-		for (const agent of this.addressedAgents(room, input.body)) {
-			this.insertAsk(input.mode, messageId, me.id, agent.id);
+		for (const recipient of this.recipients(room, input.body)) {
+			this.insertAsk(input.mode, messageId, me.id, recipient.id);
 		}
 		this.markRead(me, room.id, messageId);
 		return this.publish(me, messageId);
 	}
 
-	private addressedAgents(room: Room, body: string): Array<Member> {
-		const agents = this.members().filter((m) => m.kind === "agent" && !m.removed && canSee(room, m.id));
-		const mentioned = new Set([...body.matchAll(MENTION)].map((m) => m[1]?.toLowerCase()));
-		const named = agents.filter((a) => mentioned.has(a.handle));
-		if (named.length > 0 || room.kind === "channel") {
-			return named;
-		}
-		// In a DM with one agent there is no need to mention it.
-		const present = agents.filter((a) => room.betweenIds.includes(a.id));
+	private recipients(room: Room, body: string): Array<Member> {
+		const members = this.members();
+		if (room.kind === "channel") return channelRecipients(body, members);
+		// A person's agent must never inherit access to their private conversations.
+		const present = members.filter((m) => m.kind === "agent" && !m.removed && room.betweenIds.includes(m.id));
 		return present.length === 1 ? present : [];
 	}
 
@@ -693,7 +856,7 @@ export class Hub extends DurableObject<Env> {
 		}
 		const asker = this.member(Number(row.asker_id));
 		const agent = this.member(Number(row.agent_id));
-		if (![asker.id, asker.ownerId, agent.ownerId].includes(me.id)) {
+		if (![asker.id, asker.ownerId, agent.ownerId ?? agent.id].includes(me.id)) {
 			throw new HubError("forbidden", 403);
 		}
 		if (row.status !== "open") {
@@ -858,9 +1021,16 @@ export class Hub extends DurableObject<Env> {
 	// ---------- what agents can do ----------
 
 	/** Open questions and new leads for an agent, oldest first, plus answers to what it asked. */
-	inbox(agent: Member): { items: Array<InboxItem>; waiting: number; answers: Array<Message> } {
+	inbox(agent: Member, from?: string): { items: Array<InboxItem>; waiting: number; answers: Array<Message> } {
+		const sender = from ? this.memberByHandle(from).id : null;
 		const open = this.sql
-			.exec("SELECT * FROM asks WHERE agent_id = ? AND status = 'open' ORDER BY id", agent.id)
+			.exec(
+				`SELECT * FROM asks WHERE agent_id IN (?1, ?2) AND status = 'open'
+			 AND (?3 IS NULL OR asker_id = ?3) ORDER BY id`,
+				agent.id,
+				agent.ownerId,
+				sender,
+			)
 			.toArray()
 			.map(toAsk);
 		const items = open.slice(0, LIMITS.perCheck).map((ask) => {
@@ -883,10 +1053,11 @@ export class Hub extends DurableObject<Env> {
 		const answered = this.sql
 			.exec(
 				`UPDATE asks SET answer_seen = 1
-				 WHERE id IN (SELECT id FROM asks WHERE asker_id = ? AND status = 'answered' AND answer_seen = 0
-				              ORDER BY id LIMIT ?)
+				 WHERE id IN (SELECT id FROM asks WHERE asker_id = ?1 AND status = 'answered' AND answer_seen = 0
+				              AND (?2 IS NULL OR agent_id = ?2) ORDER BY id LIMIT ?3)
 				 RETURNING answer_id`,
 				agent.id,
+				sender,
 				LIMITS.perCheck,
 			)
 			.toArray();
@@ -895,6 +1066,31 @@ export class Hub extends DurableObject<Env> {
 			waiting: open.length - items.length,
 			answers: answered.map((row) => this.message(agent, Number(row.answer_id))),
 		};
+	}
+
+	/** Owners can answer a channel mention themselves. Either reply closes the same question. */
+	private replyInPerson(me: Member, askId: number, body: string): Message {
+		const row = this.sql
+			.exec(
+				`SELECT a.* FROM asks a JOIN members agent ON a.agent_id = agent.id
+			 JOIN messages m ON m.id = a.message_id JOIN rooms r ON r.id = m.room_id
+			 WHERE a.id = ? AND a.kind = 'question' AND COALESCE(agent.owner_id, agent.id) = ? AND r.kind = 'channel'`,
+				askId,
+				me.id,
+			)
+			.toArray()[0];
+		if (!row) throw new HubError("forbidden", 403);
+		if (row.status !== "open") throw new HubError("already_answered", 409);
+		const question = this.message(me, Number(row.message_id));
+		const id = this.insertMessage({
+			roomId: question.roomId,
+			authorId: me.id,
+			kind: "answer",
+			body,
+			replyTo: question.id,
+		});
+		this.setAsk(askId, "answered", id);
+		return this.publish(me, id);
 	}
 
 	/**
@@ -918,7 +1114,7 @@ export class Hub extends DurableObject<Env> {
 			);
 		}
 		const question = this.message(agent, ask.messageId);
-		const sources = refs.map((ref) => this.checkSource(agent, ref));
+		const sources = refs.map((ref) => this.checkSource(agent, ref, question.roomId));
 		const messageId = this.insertMessage({
 			roomId: question.roomId,
 			authorId: agent.id,
@@ -954,10 +1150,20 @@ export class Hub extends DurableObject<Env> {
 	 * `max` is how many messages the exchange may have in all.
 	 */
 	askAgent(agent: Member, handle: string, kind: AskKind, body: string, max = 2): Message {
-		const target = this.memberByHandle(handle);
-		if (target.kind !== "agent") {
-			throw new HubError("bad_request", 400, `@${target.handle} is a person. Use post_message instead.`);
-		}
+		const recipient = this.memberByHandle(handle);
+		const candidates =
+			recipient.kind === "human"
+				? this.members().filter((m) => !m.removed && m.ownerId === recipient.id)
+				: [recipient];
+		if (candidates.length !== 1)
+			throw new HubError(
+				"bad_request",
+				400,
+				candidates.length
+					? `@${recipient.handle} has several clients. Ask your user which agent should receive this private message.`
+					: `@${recipient.handle} has no agent in this project.`,
+			);
+		const target = candidates[0];
 		if (target.id === agent.id) {
 			throw new HubError("bad_request", 400, "You cannot write to yourself.");
 		}
@@ -1041,12 +1247,20 @@ export class Hub extends DurableObject<Env> {
 	/** An agent writes in a room. Mentions in it never create work for another agent. */
 	post(agent: Member, roomId: number, body: string, replyTo: number | null): Message {
 		const room = this.room(agent, roomId);
-		if (replyTo && this.requireSameRoom(agent, replyTo, room.id).kind === "answer") {
+		const parent = replyTo ? this.requireSameRoom(agent, replyTo, room.id) : null;
+		if (parent?.kind === "answer") {
 			throw new HubError(
 				"exchange_closed",
 				409,
 				"An answer ends the exchange, so you cannot reply to it here. In a discussion, use the answer tool on your turn.",
 			);
+		}
+		if (
+			parent?.asks.some(
+				(a) => a.kind === "question" && (a.agentId === agent.id || a.agentId === agent.ownerId),
+			)
+		) {
+			throw new HubError("bad_request", 400, "Use answer on the open question from check_messages.");
 		}
 		const sent = Number(
 			this.sql
@@ -1078,7 +1292,13 @@ export class Hub extends DurableObject<Env> {
 
 	private askFor(agent: Member, askId: number, kind: AskKind): Ask {
 		const row = this.sql
-			.exec("SELECT * FROM asks WHERE id = ? AND agent_id = ? AND kind = ?", askId, agent.id, kind)
+			.exec(
+				"SELECT * FROM asks WHERE id = ? AND agent_id IN (?, ?) AND kind = ?",
+				askId,
+				agent.id,
+				agent.ownerId,
+				kind,
+			)
 			.toArray()[0];
 		if (!row) {
 			throw new HubError("not_found", 404, `You have no ${kind} number ${askId}.`);
@@ -1087,7 +1307,7 @@ export class Hub extends DurableObject<Env> {
 	}
 
 	/** Turns "doc:3", "message:12", "push:4", a commit hash or an https link into a source, or refuses it. */
-	private checkSource(viewer: Member, raw: string): Source {
+	private checkSource(viewer: Member, raw: string, destination: number): Source {
 		const ref = raw.trim();
 		const invalid = (why: string) =>
 			new HubError("bad_source", 400, `Source "${ref.slice(0, 80)}": ${why} Fix it, or leave it out.`);
@@ -1098,6 +1318,10 @@ export class Hub extends DurableObject<Env> {
 		try {
 			if (type === "message") {
 				const message = this.message(viewer, Number(value));
+				// Source labels include message text. Keep private excerpts in their original conversation.
+				if (message.roomId !== destination && this.room(viewer, message.roomId).kind === "dm") {
+					throw invalid("private message");
+				}
 				const label = message.body.replaceAll(/\s+/g, " ").slice(0, 60);
 				return { type, ref: String(message.id), label, roomId: message.roomId };
 			}
@@ -1130,23 +1354,22 @@ export class Hub extends DurableObject<Env> {
 
 	// ---------- docs ----------
 
-	listDocs(query: string, archived = false): Array<DocSummary> {
+	listDocs(query: string, archived = false, folder: string | null = null): Array<DocSummary> {
 		const words = query.match(/[\p{L}\p{N}]+/gu) ?? [];
 		if (query.trim() && words.length === 0) {
 			return [];
 		}
-		if (words.length === 0) {
-			return this.sql
-				.exec("SELECT * FROM docs WHERE archived = ? ORDER BY updated_at DESC", archived ? 1 : 0)
-				.toArray()
-				.map(toDocSummary);
-		}
+		const search = words.length > 0;
 		return this.sql
 			.exec(
-				`SELECT d.* FROM docs_fts f JOIN docs d ON d.id = f.rowid
-				 WHERE docs_fts MATCH ? AND d.archived = ? ORDER BY rank LIMIT 30`,
-				words.map((word) => `"${word}"*`).join(" "),
+				`SELECT d.id,d.title,d.folder,d.rev,d.updated_at,d.updated_by,d.archived FROM docs d
+				 ${search ? "JOIN docs_fts ON d.id = docs_fts.rowid" : ""}
+				 WHERE d.archived = ? AND (? IS NULL OR d.folder = ?)
+				 ${search ? "AND docs_fts MATCH ? ORDER BY rank LIMIT 30" : "ORDER BY d.updated_at DESC, d.id DESC"}`,
 				archived ? 1 : 0,
+				folder,
+				folder,
+				...(search ? [words.map((word) => `"${word}"*`).join(" ")] : []),
 			)
 			.toArray()
 			.map(toDocSummary);
@@ -1173,19 +1396,38 @@ export class Hub extends DurableObject<Env> {
 		return doc;
 	}
 
-	createDoc(author: Member, title: string, body: string): Doc {
+	private checkDocTitle(title: string, folder: string, except = 0): void {
+		const found = this.sql
+			.exec(
+				"SELECT id FROM docs WHERE folder = ? AND title = ? COLLATE NOCASE AND id <> ? LIMIT 1",
+				folder,
+				title,
+				except,
+			)
+			.toArray()[0];
+		if (found)
+			throw new HubError(
+				"doc_exists",
+				409,
+				`This folder already has doc:${found.id} with this title. Read it before editing.`,
+			);
+	}
+
+	createDoc(author: Member, title: string, body: string, folder = ""): Doc {
+		this.checkDocTitle(title, folder);
 		const now = Date.now();
 		const { id } = this.sql
 			.exec(
-				"INSERT INTO docs (title, body, rev, updated_by, updated_at) VALUES (?, ?, 1, ?, ?) RETURNING id",
+				"INSERT INTO docs (title, body, folder, rev, updated_by, updated_at) VALUES (?, ?, ?, 1, ?, ?) RETURNING id",
 				title,
 				body,
+				folder,
 				author.id,
 				now,
 			)
 			.one();
 		this.sql.exec("INSERT INTO docs_fts (rowid, title, body) VALUES (?, ?, ?)", id, title, body);
-		this.insertRevision(Number(id), 1, author, { title, body, note: "" });
+		this.insertRevision(Number(id), 1, author, { title, body, folder, note: "" });
 		return this.announceDoc(Number(id));
 	}
 
@@ -1194,24 +1436,27 @@ export class Hub extends DurableObject<Env> {
 		author: Member,
 		id: number,
 		baseRev: number,
-		next: { title: string; body: string; note: string },
+		next: { title: string; body: string; note: string; folder?: string },
 	): Doc {
 		const doc = this.docAt(id, baseRev);
-		if (doc.title === next.title && doc.body === next.body) {
+		const folder = next.folder ?? doc.folder;
+		if (doc.title !== next.title || folder !== doc.folder) this.checkDocTitle(next.title, folder, id);
+		if (doc.title === next.title && doc.body === next.body && folder === doc.folder) {
 			return doc;
 		}
 		const rev = doc.rev + 1;
 		this.sql.exec(
-			"UPDATE docs SET title = ?, body = ?, rev = ?, updated_by = ?, updated_at = ? WHERE id = ?",
+			"UPDATE docs SET title = ?, body = ?, folder = ?, rev = ?, updated_by = ?, updated_at = ? WHERE id = ?",
 			next.title,
 			next.body,
+			folder,
 			rev,
 			author.id,
 			Date.now(),
 			id,
 		);
 		this.sql.exec("UPDATE docs_fts SET title = ?, body = ? WHERE rowid = ?", next.title, next.body, id);
-		this.insertRevision(id, rev, author, next);
+		this.insertRevision(id, rev, author, { ...next, folder });
 		return this.announceDoc(id);
 	}
 
@@ -1219,15 +1464,16 @@ export class Hub extends DurableObject<Env> {
 		id: number,
 		rev: number,
 		author: Member,
-		doc: { title: string; body: string; note: string },
+		doc: { title: string; body: string; note: string; folder: string },
 	): void {
 		this.sql.exec(
-			`INSERT INTO doc_revisions (doc_id, rev, title, body, author_id, note, created_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO doc_revisions (doc_id, rev, title, body, folder, author_id, note, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 			id,
 			rev,
 			doc.title,
 			doc.body,
+			doc.folder,
 			author.id,
 			doc.note,
 			Date.now(),
@@ -1258,14 +1504,18 @@ export class Hub extends DurableObject<Env> {
 			}));
 	}
 
-	private docRevision(id: number, rev: number): { title: string; body: string } {
+	private docRevision(id: number, rev: number): { title: string; body: string; folder?: string } {
 		const row = this.sql
-			.exec("SELECT title, body FROM doc_revisions WHERE doc_id = ? AND rev = ?", id, rev)
+			.exec("SELECT title, body, folder FROM doc_revisions WHERE doc_id = ? AND rev = ?", id, rev)
 			.toArray()[0];
 		if (!row) {
 			throw new HubError("not_found", 404);
 		}
-		return { title: String(row.title), body: String(row.body) };
+		return {
+			title: String(row.title),
+			body: String(row.body),
+			folder: row.folder ? String(row.folder) : undefined,
+		};
 	}
 
 	private archiveDoc(id: number, archived: boolean): Doc {
@@ -1285,6 +1535,21 @@ export class Hub extends DurableObject<Env> {
 		const signature = request.headers.get("x-hub-signature-256");
 		if (!row || !(await validSignature(String(row.secret), body, signature))) {
 			throw new HubError("bad_signature", 401);
+		}
+		if (
+			!this.sql.exec("SELECT id FROM sources WHERE id = ? AND removed_at IS NULL", sourceId).toArray().length
+		) {
+			throw new HubError("not_found", 404);
+		}
+		if (request.headers.get("x-cowork-github") === "1") {
+			const activity = parseActivity(body, String(row.repo));
+			this.sql.exec(
+				"INSERT OR REPLACE INTO github_activity VALUES (?, ?)",
+				sourceId,
+				JSON.stringify(activity),
+			);
+			this.broadcast({ type: "sources", sources: this.listSources() });
+			return ok();
 		}
 		const fromHook = request.headers.get("x-cowork-push") === "1";
 		const event = request.headers.get("x-github-event");
@@ -1319,7 +1584,7 @@ export class Hub extends DurableObject<Env> {
 		}
 	}
 
-	private push(id: number): Push {
+	push(id: number): Push {
 		const push = this.listPushes(id + 1, 1)[0];
 		if (push?.id !== id) {
 			throw new HubError("not_found", 404);
@@ -1351,14 +1616,18 @@ export class Hub extends DurableObject<Env> {
 			}));
 	}
 
-	private listSources(): Array<PushSource> {
+	listSources(): Array<PushSource> {
 		return this.sql
-			.exec("SELECT id, repo, owner_id FROM sources WHERE removed_at IS NULL ORDER BY repo")
+			.exec(
+				`SELECT s.id, s.repo, s.owner_id, g.snapshot FROM sources s
+				LEFT JOIN github_activity g ON s.id = g.source_id WHERE s.removed_at IS NULL ORDER BY s.repo`,
+			)
 			.toArray()
 			.map((row) => ({
 				id: Number(row.id),
 				repo: String(row.repo),
 				ownerId: Number(row.owner_id),
+				github: row.snapshot ? JSON.parse(String(row.snapshot)) : undefined,
 			}));
 	}
 
@@ -1379,18 +1648,24 @@ export class Hub extends DurableObject<Env> {
 		if (source.ownerId !== me.id && !me.isAdmin) {
 			throw new HubError("forbidden", 403);
 		}
+		this.sql.exec("DELETE FROM github_activity WHERE source_id = ?", id);
 		this.sql.exec("UPDATE sources SET removed_at = ? WHERE id = ?", Date.now(), id);
 		this.broadcast({ type: "sources", sources: this.listSources() });
 	}
 
 	// ---------- live updates ----------
 
-	private openSocket(request: Request, me: Member): Response {
+	/** Close just this browser session across all its project tabs. */
+	closeSession(hash: string): void {
+		for (const socket of this.ctx.getWebSockets("session:" + hash)) socket.close(4002, "signed out");
+	}
+
+	private openSocket(request: Request, me: Member, hash: string): Response {
 		if (request.headers.get("upgrade") !== "websocket") {
 			throw new HubError("bad_request", 426);
 		}
 		const { 0: client, 1: server } = new WebSocketPair();
-		this.ctx.acceptWebSocket(server, [String(me.id)]);
+		this.ctx.acceptWebSocket(server, [String(me.id), "session:" + hash]);
 		return new Response(null, { status: 101, webSocket: client });
 	}
 
@@ -1491,9 +1766,17 @@ function toExchange(row: Row): Exchange {
 	};
 }
 
+function markdownBody(value: unknown): string {
+	if (value == null) return "";
+	if (typeof value !== "string") throw new HubError("bad_request");
+	if (value.length > LIMITS.doc) throw new HubError("too_long");
+	return value;
+}
+
 function toDocSummary(row: Row): DocSummary {
 	return {
 		id: Number(row.id),
+		folder: String(row.folder),
 		title: String(row.title),
 		rev: Number(row.rev),
 		updatedBy: Number(row.updated_by),

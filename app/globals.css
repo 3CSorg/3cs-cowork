@@ -189,6 +189,14 @@ textarea {
 	border-radius: 7px;
 	background: none;
 }
+.segmented.clients {
+	flex-wrap: wrap;
+	margin: 16px 0 10px;
+}
+.clients button {
+	font-size: 0.9rem;
+	padding-inline: 8px;
+}
 .segmented [aria-pressed="true"] {
 	background: var(--raised);
 	font-weight: 600;
@@ -298,11 +306,49 @@ textarea {
 	background: var(--side);
 }
 .space-name {
-	padding: 0 10px 10px;
+	padding: 7px 10px;
+	background: var(--card);
+	margin-bottom: 12px;
+	text-align: start;
+	font-size: 1.04rem;
+}
+.space-name .grow {
 	overflow: hidden;
-	font-size: 1.1rem;
 	text-overflow: ellipsis;
-	white-space: nowrap;
+}
+.space-name small {
+	display: block;
+	color: var(--muted);
+	font-size: 0.77rem;
+	font-weight: 500;
+}
+.project-list {
+	display: grid;
+	gap: 8px;
+	margin-block: 16px;
+}
+.project-list button {
+	display: grid;
+	gap: 3px;
+	width: 100%;
+	text-align: start;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	padding: 10px 14px;
+}
+.project-list button[aria-current="true"] {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+.project-list small {
+	color: var(--accent);
+	font-weight: 600;
+}
+.project-list .muted {
+	font-size: 0.9rem;
+}
+.project-list + .actions {
+	flex-wrap: wrap;
 }
 .nav-scroll {
 	overflow: auto;
@@ -356,6 +402,12 @@ textarea {
 }
 .nav-item.nested {
 	padding-inline-start: 30px;
+}
+.agent-toggle {
+	padding: 7px 10px;
+	color: var(--muted);
+	font-size: 0.9rem;
+	cursor: pointer;
 }
 .nav-item.unread {
 	font-weight: 650;
@@ -726,6 +778,66 @@ textarea {
 }
 
 /* ---------- docs ---------- */
+.folder-filter {
+	min-width: 140px;
+	max-width: min(230px, 100%);
+	padding: 9px 12px;
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	background: var(--raised);
+	font: inherit;
+	color: inherit;
+}
+.folder-tag {
+	display: inline-block;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	padding: 3px 9px;
+	color: var(--text);
+	background: var(--accent-soft);
+	font-size: 0.83rem;
+	font-weight: 500;
+	border-radius: 6px;
+}
+.docs-fields {
+	border: 0;
+	padding: 0;
+	margin: 0;
+	min-width: 0;
+}
+.docs-fields input[type="file"]::file-selector-button {
+	font: inherit;
+	padding: 5px 10px;
+	color: var(--text);
+	background: var(--side);
+	border: 1px solid var(--border);
+	border-radius: 7px;
+	margin-right: 10px;
+	cursor: pointer;
+}
+.import-list {
+	max-height: 22vh;
+	overflow: auto;
+	margin-block: 10px;
+}
+.import-list li {
+	padding: 5px 0;
+	overflow-wrap: anywhere;
+}
+.doc-list .strong {
+	overflow-wrap: anywhere;
+}
+.doc-list .row .icon,
+.import-list .icon {
+	color: var(--accent);
+}
+.doc-list .muted {
+	margin-left: 24px;
+}
+.doc-export {
+	color: var(--accent);
+	font-size: 0.9rem;
+}
 
 .doc-tools {
 	display: flex;
