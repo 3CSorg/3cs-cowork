@@ -199,3 +199,23 @@ CREATE TABLE IF NOT EXISTS doc_checks (
 	member_id INTEGER NOT NULL,
 	created_at INTEGER NOT NULL
 );
+-- Interface mockups. The design is JSON: see Design in types.go.
+CREATE TABLE IF NOT EXISTS mockups (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	title TEXT NOT NULL,
+	design TEXT NOT NULL,
+	rev INTEGER NOT NULL,
+	updated_by INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS mockup_revisions (
+	mockup_id INTEGER NOT NULL,
+	rev INTEGER NOT NULL,
+	title TEXT NOT NULL,
+	design TEXT NOT NULL,
+	author_id INTEGER NOT NULL,
+	note TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (mockup_id, rev)
+);

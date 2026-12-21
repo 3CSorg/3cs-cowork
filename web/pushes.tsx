@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { LIMITS } from "./shared.ts";
-import type { Member, Push, PushSource, Room } from "./shared.ts";
+import type { Push, PushSource } from "./shared.ts";
 import { ago, fullDate, t } from "./i18n.ts";
-import { projectPath, api, attempt, isLocal, nameOf, openDm, update, useStore } from "./store.ts";
-import { Avatar, CopyBlock, Dialog, Empty, Field, Form } from "./ui.tsx";
+import { api, attempt, isLocal, nameOf, update, useStore } from "./store.ts";
+import { PickAgent } from "./dialogs.tsx";
+import { CopyBlock, Dialog, Empty, Field, Form } from "./ui.tsx";
 
 const PAGE = 50;
 
@@ -220,35 +220,14 @@ function ConnectRepo({ onClose }: { onClose: () => void }) {
 	);
 }
 
-/** Opens a chat with the chosen agent and the question ready to send. */
 function AskSummary({ push, onClose }: { push: Push; onClose: () => void }) {
-	const router = useRouter();
-	const { boot, drafts } = useStore();
-	const agents = boot?.members.filter((m) => m.kind === "agent" && !m.removed) ?? [];
-	const choose = async (agent: Member) => {
-		const room = await openDm(agent);
-		drafts.set(room.id, t("summaryDraft", { id: push.id, repo: push.repo, branch: push.branch }));
-		onClose();
-		router.push(projectPath(`/room?id=${room.id}`));
-	};
 	return (
 		<Dialog title={t("askSummary")} onClose={onClose}>
-			<p>{agents.length > 0 ? t("askSummaryHint") : t("noAgents")}</p>
-			<ul className="pick">
-				{agents.map((agent) => (
-					<li key={agent.id}>
-						<button type="button" className="nav-item" onClick={() => void attempt(() => choose(agent))}>
-							<Avatar member={agent} small />
-							<span className="grow">{agent.name}</span>
-							<span className="muted">
-								{agent.ownerId === boot?.me.id
-									? t("yourAgent")
-									: t("agentOf", { owner: nameOf(agent.ownerId) })}
-							</span>
-						</button>
-					</li>
-				))}
-			</ul>
+			<PickAgent
+				hint="askSummaryHint"
+				draft={t("summaryDraft", { id: push.id, repo: push.repo, branch: push.branch })}
+				onClose={onClose}
+			/>
 		</Dialog>
 	);
 }

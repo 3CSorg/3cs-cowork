@@ -71,6 +71,10 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 						<Icon name="doc" />
 						<span className="grow">{t("docs")}</span>
 					</Item>
+					<Item current={path} onVisit={onNavigate} to="/mockups">
+						<Icon name="mockup" />
+						<span className="grow">{t("mockups")}</span>
+					</Item>
 					<Item current={path} onVisit={onNavigate} to="/pushes">
 						<Icon name="push" />
 						<span className="grow">{t("pushes")}</span>

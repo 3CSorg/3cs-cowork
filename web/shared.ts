@@ -171,6 +171,57 @@ export interface DocRevision {
 	createdAt: number;
 }
 
+export type ShapeType = "box" | "ellipse" | "text" | "button" | "input" | "image";
+
+/** One element of a screen. What is left out follows its type: see `look` in design.ts. */
+export interface Shape {
+	id: string;
+	type: ShapeType;
+	/** From the top left corner of its screen. */
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	text?: string;
+	fill?: string;
+	color?: string;
+	border?: string;
+	radius?: number;
+	size?: number;
+	bold?: boolean;
+	align?: "left" | "center" | "right";
+	/** The screen a click opens in the preview. */
+	link?: string;
+}
+
+export interface MockupScreen {
+	id: string;
+	name: string;
+	x?: number;
+	y?: number;
+	w: number;
+	h: number;
+	fill?: string;
+	/** The last one is on top. */
+	elements: Array<Shape>;
+}
+
+export interface Design {
+	screens: Array<MockupScreen>;
+}
+
+export interface Mockup {
+	id: number;
+	title: string;
+	rev: number;
+	updatedBy: number;
+	updatedAt: number;
+	archived: boolean;
+	/** How many it has. In lists, `design` only holds the first one. */
+	screens: number;
+	design: Design;
+}
+
 export interface Commit {
 	sha: string;
 	author: string;
@@ -226,6 +277,7 @@ export type HubEvent =
 	| { type: "members"; members: Array<Member> }
 	| { type: "room"; room: Room }
 	| { type: "doc"; doc: DocSummary }
+	| { type: "mockup"; id: number; rev: number }
 	| { type: "push"; push: Push }
 	| { type: "sources"; sources: Array<PushSource> };
 

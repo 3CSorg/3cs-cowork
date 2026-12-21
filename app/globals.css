@@ -1086,6 +1086,368 @@ textarea {
 	background: var(--accent-soft);
 }
 
+/* ---------- mockups ---------- */
+
+.column.wide {
+	max-width: 1080px;
+}
+.mockup-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+	gap: 16px;
+}
+.mockup-list a {
+	display: grid;
+	gap: 2px;
+	padding: 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--raised);
+	color: inherit;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+.mockup-list a:hover {
+	border-color: var(--accent);
+}
+.cover {
+	display: grid;
+	height: 170px;
+	margin-bottom: 8px;
+	place-items: center;
+	border-radius: 8px;
+	background: var(--side);
+}
+.thumbnail,
+.stage {
+	overflow: hidden;
+	border-radius: 4px;
+	box-shadow: 0 1px 4px rgb(40 25 10 / 22%);
+}
+.screen {
+	position: absolute;
+	overflow: hidden;
+}
+:is(.thumbnail, .stage) > .screen {
+	position: relative;
+	transform-origin: 0 0;
+}
+.shape {
+	position: absolute;
+	display: flex;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+.shape.text {
+	overflow: visible;
+}
+.shape span {
+	min-width: 0;
+	max-width: 100%;
+}
+.shape svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	fill: none;
+	stroke: #0000001f;
+	stroke-width: 1px;
+}
+.shape svg path {
+	vector-effect: non-scaling-stroke;
+}
+
+.describe {
+	margin-bottom: var(--gap);
+}
+.mockup-title {
+	width: 220px !important;
+	border-color: transparent !important;
+	background: none !important;
+	font-family: var(--round);
+	font-weight: 650;
+}
+.mockup-title:hover {
+	border-color: var(--border) !important;
+}
+.old-version {
+	border-radius: 0;
+}
+.mockup-layout {
+	position: relative;
+	display: flex;
+	min-height: 0;
+	flex: 1;
+}
+.canvas {
+	position: relative;
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	background: var(--bg);
+	cursor: default;
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+}
+.canvas.drawing {
+	cursor: crosshair;
+}
+.world {
+	position: absolute;
+	width: 0;
+	height: 0;
+	transform-origin: 0 0;
+}
+.world .screen {
+	box-shadow: 0 2px 14px rgb(40 25 10 / 14%);
+}
+/* So an element stays visible on its way to another screen. */
+.dragging .screen {
+	overflow: visible;
+}
+.screen-name {
+	position: absolute;
+	padding: 2px 4px;
+	overflow: hidden;
+	color: var(--muted);
+	font-size: 0.8rem;
+	text-overflow: ellipsis;
+	translate: 0 -100%;
+	white-space: nowrap;
+}
+.screen-name.picked {
+	color: var(--accent);
+	font-weight: 600;
+}
+.outline {
+	position: absolute;
+	outline: 1.5px solid var(--accent);
+	pointer-events: none;
+}
+.outline i {
+	position: absolute;
+	width: 9px;
+	height: 9px;
+	margin: -4.5px;
+	border: 1.5px solid var(--accent);
+	border-radius: 2px;
+	background: #fff;
+	pointer-events: auto;
+}
+/* Easier to grab than it looks. */
+.outline i::after {
+	position: absolute;
+	inset: -5px;
+	content: "";
+}
+.outline :is(.nw, .n, .ne) {
+	top: 0;
+}
+.outline :is(.sw, .s, .se) {
+	top: 100%;
+}
+.outline :is(.w, .e) {
+	top: 50%;
+}
+.outline :is(.nw, .w, .sw) {
+	left: 0;
+}
+.outline :is(.ne, .e, .se) {
+	left: 100%;
+}
+.outline :is(.n, .s) {
+	left: 50%;
+}
+.outline :is(.nw, .se) {
+	cursor: nwse-resize;
+}
+.outline :is(.ne, .sw) {
+	cursor: nesw-resize;
+}
+.outline :is(.n, .s) {
+	cursor: ns-resize;
+}
+.outline :is(.e, .w) {
+	cursor: ew-resize;
+}
+.guide {
+	position: absolute;
+	background: #e0457b;
+	pointer-events: none;
+}
+.marquee {
+	position: absolute;
+	border: 1px solid var(--accent);
+	background: color-mix(in srgb, var(--accent) 12%, transparent);
+	pointer-events: none;
+}
+.canvas .write-on {
+	position: absolute;
+	min-width: 60px;
+	min-height: 1.5em;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	line-height: 1.35;
+	resize: none;
+	user-select: text;
+	-webkit-user-select: text;
+}
+.tools,
+.zoom {
+	position: absolute;
+	z-index: 1;
+	bottom: 14px;
+	display: flex;
+	align-items: center;
+	padding: 4px;
+	border: 1px solid var(--border);
+	border-radius: 13px;
+	background: var(--raised);
+	box-shadow: 0 4px 16px rgb(40 25 10 / 14%);
+}
+.tools {
+	left: 14px;
+	gap: 2px;
+}
+.tools [aria-pressed="true"] {
+	background: var(--accent);
+	color: var(--on-accent);
+}
+.zoom {
+	right: 284px;
+	font-size: 0.85rem;
+}
+.zoom span {
+	min-width: 42px;
+	text-align: center;
+}
+.panel {
+	width: 270px;
+	flex: none;
+	padding: 14px;
+	overflow: auto;
+	border-inline-start: 1px solid var(--border);
+	background: var(--side);
+	font-size: 0.9rem;
+}
+.mockup-layout .history {
+	width: 270px;
+	flex: none;
+}
+.properties {
+	display: grid;
+	gap: 10px;
+	margin-bottom: 16px;
+	padding-bottom: 16px;
+	border-bottom: 1px solid var(--border);
+}
+.properties .segmented {
+	justify-self: start;
+}
+.properties .segmented button {
+	padding-inline: 9px;
+}
+.tight {
+	gap: 2px;
+}
+.flip {
+	rotate: 180deg;
+}
+.pair {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+}
+.prop {
+	display: grid;
+	min-width: 0;
+	gap: 2px;
+}
+.prop > span {
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+.prop :is(input:not([type="color"]), textarea, select) {
+	width: 100%;
+	padding: 5px 8px;
+	border: 1px solid var(--border);
+	border-radius: 7px;
+	background: var(--raised);
+	font: inherit;
+	color: inherit;
+}
+.prop textarea {
+	resize: vertical;
+}
+.prop.color {
+	grid-template-columns: 34px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 2px 8px;
+}
+.prop.color > span {
+	grid-column: 1 / -1;
+}
+.prop input[type="color"] {
+	width: 34px;
+	height: 30px;
+	padding: 2px;
+	border-radius: 7px;
+	cursor: pointer;
+}
+.prop input.none {
+	opacity: 0.4;
+}
+.layers h2 {
+	margin-bottom: 4px;
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+.layers .nav-item {
+	min-height: 30px;
+}
+.layers .nav-item.nested {
+	padding-inline-start: 26px;
+}
+.layers [aria-pressed="true"] {
+	background: var(--accent-soft);
+	font-weight: 600;
+}
+dialog.preview {
+	width: 100vw;
+	max-width: none;
+	height: 100dvh;
+	max-height: none;
+	padding: 12px 16px;
+	overflow: auto;
+	border: 0;
+	border-radius: 0;
+	background: var(--bg);
+}
+.preview header {
+	flex-wrap: nowrap;
+	margin-bottom: 12px;
+}
+.stage {
+	position: relative;
+	margin: 0 auto;
+}
+.hotspot,
+.hotspot:hover:not(:disabled) {
+	position: absolute;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+}
+.hotspot:hover:not(:disabled) {
+	background: rgb(127 127 127 / 14%);
+}
+
 /* ---------- pushes ---------- */
 
 .repos {
@@ -1291,6 +1653,46 @@ dialog h3 {
 	.history {
 		position: absolute;
 		inset: 60px 0 0 auto;
+	}
+	/* The canvas gets the width, and the panel only shows for what is picked. */
+	.mockup .page-head {
+		flex-wrap: nowrap;
+		overflow: auto;
+	}
+	.mockup .page-head > * {
+		flex: none;
+	}
+	.mockup-title {
+		width: 150px !important;
+	}
+	.mockup-layout {
+		flex-direction: column;
+	}
+	.panel {
+		width: 100%;
+		max-height: 38%;
+		order: 3;
+		border-top: 1px solid var(--border);
+	}
+	.panel.idle {
+		display: none;
+	}
+	.mockup-layout .history {
+		inset: 0 0 0 auto;
+		z-index: 2;
+	}
+	.tools {
+		position: static;
+		order: 2;
+		overflow: auto;
+		border-width: 1px 0 0;
+		border-radius: 0;
+		box-shadow: none;
+	}
+	.zoom {
+		top: 10px;
+		right: 10px;
+		bottom: auto;
 	}
 	/* iOS zooms into fields with smaller text. */
 	input:not([type="checkbox"]),
