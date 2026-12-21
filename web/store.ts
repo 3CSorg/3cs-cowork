@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { Project, Bootstrap, HubEvent, Lang, Member, Message, Push, Room, Waiting } from "./shared.ts";
 import type { Upload } from "./files.tsx";
+import { canvasData } from "./compress.ts";
 import type { Crop } from "./crop.ts";
 import type { Bar, BarName } from "./bars.tsx";
 import { detectLang, errorText, setLang, t } from "./i18n.ts";
@@ -443,7 +444,7 @@ export async function openPicture(file: File): Promise<ImageBitmap> {
 /** Fills the canvas with the chosen part of the picture. */
 export function drawCrop(canvas: HTMLCanvasElement, source: ImageBitmap, crop: Crop): void {
 	const pen = canvas.getContext("2d")!;
-	pen.fillStyle = "white"; // JPEG has no transparency.
+	pen.fillStyle = "white"; // Profile pictures have no transparency.
 	pen.fillRect(0, 0, canvas.width, canvas.height);
 	pen.imageSmoothingQuality = "high";
 	pen.drawImage(source, crop.left, crop.top, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
@@ -458,8 +459,7 @@ export async function setPicture(
 ): Promise<void> {
 	const canvas = Object.assign(document.createElement("canvas"), PICTURES[kind]);
 	drawCrop(canvas, source, crop);
-	const image = canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
-	await api("PUT", `/members/${member.id}/${kind}`, { image });
+	await api("PUT", `/members/${member.id}/${kind}`, { image: canvasData(canvas) });
 }
 
 export function pictureUrl(member: Member | undefined, kind: PictureKind = "avatar"): string | null {

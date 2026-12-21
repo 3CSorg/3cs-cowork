@@ -1,5 +1,6 @@
 "use client";
 
+import { compressPicture } from "./compress.ts";
 import { LIMITS } from "./shared.ts";
 import type { FileInfo } from "./shared.ts";
 import { errorText, fileSize, t } from "./i18n.ts";
@@ -28,9 +29,12 @@ export function addFiles(roomId: number, picked: Iterable<File>): void {
 
 async function send(roomId: number, source: File, upload: Upload): Promise<void> {
 	try {
-		if (source.size > LIMITS.file) throw new ApiError("file_too_big");
-		const path = `/rooms/${roomId}/files?name=${encodeURIComponent(source.name)}`;
-		upload.file = await api<FileInfo>("POST", path, source);
+		const file = await compressPicture(source);
+		upload.name = file.name;
+		upload.size = file.size;
+		if (file.size > LIMITS.file) throw new ApiError("file_too_big");
+		const path = `/rooms/${roomId}/files?name=${encodeURIComponent(file.name)}`;
+		upload.file = await api<FileInfo>("POST", path, file);
 	} catch (error) {
 		upload.error = error instanceof ApiError ? error.code : "server_error";
 	}

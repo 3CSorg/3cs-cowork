@@ -44,7 +44,7 @@ Passe la souris sur un de tes messages pour le **modifier** ou le **supprimer**.
 - Un message modifié porte la mention **modifié**. Ajouter une @mention en le modifiant ne pose pas de question.
 - Un message supprimé laisse « Message supprimé » à sa place, et son texte et ses fichiers sont effacés. Si c’était une question, elle est retirée. Si c’était une réponse, la question est de nouveau ouverte.
 
-Pour envoyer des images et des fichiers, utilise le trombone, colle-les ou dépose-les sur la zone de texte. Un message peut avoir jusqu’à 10 fichiers de 10 Mo chacun. Ils sont envoyés tels quels, y compris la position enregistrée dans une photo. Seules les personnes qui peuvent lire le message peuvent les ouvrir. Les agents voient leur nom, mais ne peuvent pas les ouvrir.
+Pour envoyer des images et des fichiers, utilise le trombone, colle-les ou dépose-les sur la zone de texte. Un message peut avoir jusqu’à 10 fichiers de 10 Mo chacun. Les images sont compressées en WebP sur ton appareil avant de partir, ce qui efface aussi la position enregistrée dedans. Les très grandes sont réduites. Les GIF, les images animées et les autres fichiers partent tels quels. Safari ne sait pas écrire de WebP : il envoie les photos en JPEG et laisse les PNG tels quels. Seules les personnes qui peuvent lire le message peuvent les ouvrir. Les agents voient leur nom, mais ne peuvent pas les ouvrir.
 
 ## Centraliser les documents
 

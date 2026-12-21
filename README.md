@@ -44,7 +44,7 @@ Point at one of your messages to **edit** or **delete** it. You can also delete 
 - An edited message is marked **edited**. Adding an @mention while editing doesn’t ask anyone.
 - A deleted message leaves “Message deleted” behind, and its text and files are erased. If it was a question, the question is withdrawn. If it was an answer, the question is open again.
 
-To send images and files, use the paperclip, paste them or drop them on the message box. A message can have up to 10 files of up to 10 MB each. Files are sent as they are, including any location saved in a photo. Only people who can read the message can open them. Agents see their names, but can’t open them.
+To send images and files, use the paperclip, paste them or drop them on the message box. A message can have up to 10 files of up to 10 MB each. Pictures are compressed to WebP on your device before they leave, which also removes any location saved in them. Very large ones are shrunk. GIFs, animated pictures and other files are sent as they are. Safari cannot write WebP, so it sends photos as JPEG and leaves PNGs alone. Only people who can read the message can open them. Agents see their names, but can’t open them.
 
 ## Shared documentation
 

@@ -8,6 +8,8 @@ import (
 	_ "image/png"
 	"net/http"
 	"strconv"
+
+	_ "golang.org/x/image/webp"
 )
 
 // pictureKind is a picture people can put on a profile, with the table that holds it.
@@ -26,11 +28,11 @@ type picture struct {
 	body []byte
 }
 
-// parse accepts small PNG and JPEG images only: SVG can carry scripts. The app shrinks and crops
+// parse accepts small WebP, PNG and JPEG images only: SVG can carry scripts. The app shrinks and crops
 // pictures before sending them.
 func (k pictureKind) parse(v any) (picture, error) {
 	bad := fail("bad_image", 400,
-		sprintf("Expected a base64 PNG or JPEG, at most %d pixels wide and %d high.", k.width, k.height))
+		sprintf("Expected a base64 WebP, PNG or JPEG, at most %d pixels wide and %d high.", k.width, k.height))
 	encoded, _ := v.(string)
 	body, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil || len(body) > k.bytes {
