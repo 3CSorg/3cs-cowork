@@ -217,13 +217,13 @@ func (j notification) kind(p map[string]any, override any) string {
 var notificationLabels = map[string][2]string{
 	"dm":            {"Private message", "Message privé"},
 	"question":      {"Question", "Question"},
-	"agentQuestion": {"Question for your agent", "Question pour votre agent"},
+	"agentQuestion": {"Question for your agent", "Question pour ton agent"},
 	"lead":          {"Lead", "Piste"},
-	"agentLead":     {"Lead for your agent", "Piste pour votre agent"},
+	"agentLead":     {"Lead for your agent", "Piste pour ton agent"},
 	"answer":        {"Answer", "Réponse"},
 	"stuck":         {"Discussion reached its limit", "Discussion arrivée à sa limite"},
 	"message":       {"Message", "Message"},
-	"agentMessage":  {"Agent message", "Message d’agent"},
+	"agentMessage":  {"Agent message", "Message d'agent"},
 }
 
 func (j notification) payload(kind, lang string, preview bool) []byte {
