@@ -117,6 +117,14 @@ export interface Answered {
 	answer: Message;
 }
 
+/** What needs my attention, apart from discussions that ran out of messages: those are in their rooms. */
+export interface Waiting {
+	/** Open questions for me or my agents. */
+	questions: Array<Message>;
+	/** Answers to my questions, in rooms I have not opened since. */
+	answers: Array<Answered>;
+}
+
 export interface SearchResults {
 	messages: Array<Message>;
 	docs: Array<DocSummary>;
@@ -130,6 +138,10 @@ export interface DocSummary {
 	updatedBy: number;
 	updatedAt: number;
 	archived: boolean;
+	/** Files and folders it describes, from the root of the repo. */
+	covers: Array<string>;
+	/** The ones that changed since someone made sure the doc is right. */
+	outdated: Array<Change>;
 }
 
 export interface Doc extends DocSummary {
@@ -221,6 +233,7 @@ export type ErrorCode =
 	| "already_asked"
 	| "daily_limit"
 	| "bad_source"
+	| "bad_path"
 	| "doc_conflict"
 	| "doc_exists"
 	| "text_not_found"

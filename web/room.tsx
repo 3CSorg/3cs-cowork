@@ -3,7 +3,8 @@
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { LIMITS, channelRecipients } from "./shared.ts";
-import type { Answered, Ask, Change, Member, Message, Room, Source } from "./shared.ts";
+import type { Answered, Ask, Member, Message, Room, Source } from "./shared.ts";
+import { Changes } from "./changes.tsx";
 import { AddAgent, MemberInfo } from "./dialogs.tsx";
 import { ago, clock, currentLang, dayLabel, fullDate, t } from "./i18n.ts";
 import { Markdown } from "./markdown.tsx";
@@ -175,7 +176,7 @@ function InboxNote({ room, other }: { room: Room; other: Member | undefined }) {
 }
 
 /** Where two agents' exchange stands, with the controls their owners have over it. */
-function ExchangeBar({ room }: { room: Room }) {
+export function ExchangeBar({ room }: { room: Room }) {
 	const { exchange } = room;
 	if (!exchange) {
 		return null;
@@ -317,7 +318,7 @@ function MessageItem(props: {
 	);
 }
 
-function AskLine({ ask, message }: { ask: Ask; message: Message }) {
+export function AskLine({ ask, message }: { ask: Ask; message: Message }) {
 	const [replying, setReplying] = useState(false);
 	const [body, setBody] = useState("");
 	const channel = state.boot?.rooms.find((r) => r.id === message.roomId)?.kind === "channel";
@@ -420,15 +421,7 @@ function Trust({ message }: { message: Message }) {
 			{refuted ? (
 				<span>{t("refutedBy", { name: nameOf(check.by) })}</span>
 			) : outdated.length > 0 ? (
-				<span>
-					<span className="strong">{t("outdated")}</span>
-					{outdated.map((change) => (
-						<span key={change.type + change.ref + change.label}>
-							{" · "}
-							<Link href={projectPath(changePath(change, message.roomId))}>{changeText(change)}</Link>
-						</span>
-					))}
-				</span>
+				<Changes changes={outdated} roomId={message.roomId} />
 			) : (
 				check && <span>{t("confirmedBy", { name: nameOf(check.by), when: ago(check.at) })}</span>
 			)}
@@ -444,16 +437,6 @@ function Trust({ message }: { message: Message }) {
 			)}
 		</div>
 	);
-}
-
-function changeText(change: Change): string {
-	const key = { doc: "docChanged", file: "fileChanged", message: "messageChanged" } as const;
-	return t(key[change.type], { label: change.label, when: ago(change.at) });
-}
-
-function changePath(change: Change, roomId: number): string {
-	if (change.type === "doc") return `/docs?id=${change.ref}`;
-	return change.type === "message" ? `/room?id=${roomId}&m=${change.ref}` : "/pushes";
 }
 
 function Sources({ sources }: { sources: Source[] }) {

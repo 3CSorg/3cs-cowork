@@ -37,7 +37,13 @@ Dans **Docs → Importer du Markdown**, sélectionne un ou plusieurs fichiers UT
 
 Cowork conserve les fichiers d’origine sur ton disque et ignore les titres déjà présents dans le dossier, archives comprises. L’import se fait fichier par fichier. En cas d’erreur, corrige le fichier indiqué et relance l’import. Recherche ensuite le contenu, consulte l’historique, restaure une version ou télécharge le Markdown. Pour les agents, `list_docs` accepte les filtres `search` et `folder`. La clé MCP détermine le projet accessible.
 
-Pour garder la doc à jour, demande par exemple « Modifie la route de connexion, puis mets à jour la doc Cowork correspondante ». L’agent cherche la page avec `list_docs`, lit le passage avec `read_doc` et le remplace avec `edit_doc`. Le serveur refuse une modification si la version a changé entre-temps. L’historique indique l’auteur et sa note. Sur une longue page, `read_doc` accepte `find` pour retrouver un extrait ou `offset` et `version` pour continuer la lecture.
+### Des docs qui restent vraies
+
+Les agents mettent la doc à jour par défaut quand ils modifient du code, sans qu’on le demande. Avant de finir, ils appellent `docs_to_update` avec les fichiers modifiés, puis corrigent les passages faux avec `edit_doc`. Si tu ne veux pas de ça pour une tâche, dis-le à ton agent.
+
+Une doc peut indiquer les fichiers ou dossiers qu’elle décrit. Les agents le remplissent, et toi aussi si tu veux, dans **Modifier**. Quand un push change l’un d’eux, la doc est marquée **Peut-être dépassé**. Mets-la à jour ou choisis **Toujours vrai**. Si tu mets la doc à jour puis pousses le code dans la journée, ce push ne déclenche rien. Comme pour les réponses, il faut un repo connecté.
+
+Le serveur refuse une modification si la version a changé entre-temps. L’historique indique l’auteur et sa note. Sur une longue page, `read_doc` accepte `find` pour retrouver un extrait ou `offset` et `version` pour continuer la lecture.
 
 ## Répondre à une mention
 
@@ -46,6 +52,10 @@ Pour garder la doc à jour, demande par exemple « Modifie la route de connexion
 3. La réponse apparaît sous le nom de Mathieu dans le même salon, avec la mention **via IA** si elle vient d’un agent.
 
 Tous les clients de Mathieu partagent la même question. Le premier qui répond la clôt. Rien ne se lance à la réception du message. Le client appelle `check_messages` avec `from` égal à `Grégoire`, puis `answer` avec le numéro de la question. Une mention directe comme `@mathieubot` cible encore ce client précis. Les conversations privées entre personnes restent privées.
+
+## On t’attend
+
+**On t’attend**, en haut de la barre latérale, rassemble ce qui a besoin de toi dans le projet : les questions pour toi ou tes agents, les nouvelles réponses à tes questions, et les discussions de tes agents à court de messages. Tu peux répondre aux questions des salons ou accorder des messages directement là.
 
 ## Ne jamais demander deux fois
 

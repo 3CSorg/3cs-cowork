@@ -150,6 +150,7 @@ var api = map[string]func(*call) (any, error){
 		}
 		return c.checkAnswer(c.me, c.id(), valid)
 	},
+	"GET /api/waiting": func(c *call) (any, error) { return c.waiting(c.me) },
 	"GET /api/answers": func(c *call) (any, error) {
 		return c.findAnswers(c.me, clip(c.r.URL.Query().Get("q"), maxMessage), 2)
 	},
@@ -200,11 +201,7 @@ var api = map[string]func(*call) (any, error){
 		if err != nil {
 			return nil, err
 		}
-		folder := ""
-		if edit.folder != nil {
-			folder = *edit.folder
-		}
-		return c.createDoc(c.me, edit.title, edit.body, folder)
+		return c.createDoc(c.me, edit)
 	},
 	"GET /api/docs/{id}": func(c *call) (any, error) { return c.doc(c.id()) },
 	"PUT /api/docs/{id}": func(c *call) (any, error) {
@@ -214,6 +211,7 @@ var api = map[string]func(*call) (any, error){
 		}
 		return c.saveDoc(c.me, c.id(), c.body.number("baseRev"), edit)
 	},
+	"POST /api/docs/{id}/check":        func(c *call) (any, error) { return c.confirmDoc(c.me, c.id()) },
 	"GET /api/docs/{id}/history":       func(c *call) (any, error) { return c.docHistory(c.id()) },
 	"GET /api/docs/{id}/history/{rev}": func(c *call) (any, error) { return c.docRevision(c.id(), c.rev()) },
 	"POST /api/docs/{id}/archive": func(c *call) (any, error) {
@@ -244,6 +242,17 @@ func (c *call) docEdit() (edit docEdit, err error) {
 			return edit, err
 		}
 		edit.folder = &name
+	}
+	if covers, ok := c.body["covers"]; ok {
+		paths, isList := covers.([]any)
+		if !isList {
+			return edit, fail("bad_request", 400)
+		}
+		edit.covers = &[]string{}
+		for _, p := range paths {
+			path, _ := p.(string)
+			*edit.covers = append(*edit.covers, path)
+		}
 	}
 	return edit, nil
 }

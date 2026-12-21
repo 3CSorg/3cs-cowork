@@ -1,8 +1,7 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
-import type { Answered, Message, Push, PushSource, SearchResults } from "../web/shared.ts";
-import { type Agent, type Person, invite, newSpace, numberAfter, request } from "./helpers.ts";
+import type { Answered, Message, SearchResults } from "../web/shared.ts";
+import { type Agent, type Person, invite, newSpace, numberAfter, pusher } from "./helpers.ts";
 
 const PORT = "Which port does the staging database use?";
 
@@ -31,27 +30,6 @@ async function answered(
 	const sent = await bot.tool("answer", { question_id: asks[0].id, body, sources });
 	assert.equal(sent.failed, false, sent.text);
 	return (await greg.read(room)).at(-1)!;
-}
-
-/** A push from the local hook, touching these files. */
-async function pusher(owner: Person) {
-	const { space } = await owner.me();
-	const repo = "org/demo";
-	const { source, secret } = await owner.call<{ source: PushSource; secret: string }>("POST", "/sources", {
-		repo,
-	});
-	let n = 0;
-	return async (...files: string[]) => {
-		const sha = String(++n).repeat(40);
-		const body = [`main\n${sha}\nGreg\n1\n${sha}\x1fGreg\x1fChange`, ...files.map((f) => `\x1f${f}`)].join(
-			"\n",
-		);
-		const signature = "sha256=" + createHmac("sha256", secret).update(body).digest("hex");
-		const headers = { "x-cowork-push": "1", "x-hub-signature-256": signature };
-		const path = `/hooks/${space.id}/${source.id}`;
-		assert.equal((await request(path, { method: "POST", body, headers })).status, 200);
-		return (await owner.call<Push[]>("GET", "/pushes"))[0].id;
-	};
 }
 
 it("finds a past answer in other words, and holds back a question that is already answered", async () => {

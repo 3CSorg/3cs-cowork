@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { Project, Bootstrap, HubEvent, Lang, Member, Message, Push, Room } from "./shared.ts";
+import type { Project, Bootstrap, HubEvent, Lang, Member, Message, Push, Room, Waiting } from "./shared.ts";
 import { detectLang, errorText, setLang } from "./i18n.ts";
 
 export class ApiError extends Error {
@@ -23,6 +23,8 @@ export interface DocDraft {
 	folder: string;
 	title: string;
 	body: string;
+	/** One path per line. Old versions have none: restoring one keeps the current list. */
+	covers?: string;
 	/** The version the edit started from. */
 	rev: number;
 }
@@ -35,6 +37,7 @@ interface State {
 	/** Bumped when any doc changes, so lists and open docs refresh. */
 	docsVersion: number;
 	pushes: Push[] | null;
+	waiting: Waiting;
 	online: boolean;
 	toast: string | null;
 	/** Unsent text per room, kept while moving around the app. */
@@ -51,6 +54,7 @@ export const state: State = {
 	threads: new Map(),
 	docsVersion: 0,
 	pushes: null,
+	waiting: { questions: [], answers: [] },
 	online: true,
 	toast: null,
 	drafts: new Map(),
@@ -191,6 +195,36 @@ async function loadBoot(): Promise<void> {
 	sessionStorage.setItem("cowork-project", boot.space.id);
 	setLang(boot.me.lang);
 	update({ boot });
+	refreshWaiting();
+}
+
+let waitingTimer = 0;
+
+/** One action often sends several events, so this waits for the last of them. */
+function refreshWaiting(): void {
+	clearTimeout(waitingTimer);
+	waitingTimer = window.setTimeout(() => {
+		const { boot } = state;
+		void api<Waiting>("GET", "/waiting")
+			// Not after signing out, which can happen meanwhile.
+			.then((waiting) => state.boot && boot && update({ waiting }))
+			.catch(() => {});
+	}, 150);
+}
+
+/** Chats between agents that ran out of messages since I last looked, when one of the agents is mine. */
+export function stuckRooms(): Room[] {
+	const { boot } = state;
+	return (boot?.rooms ?? []).filter(
+		({ exchange, lastMessageId, lastReadId }) =>
+			exchange?.status === "limit" &&
+			lastMessageId > lastReadId &&
+			[exchange.openerId, exchange.otherId].some((id) => memberById(id)?.ownerId === boot?.me.id),
+	);
+}
+
+export function waitingCount(): number {
+	return state.waiting.questions.length + state.waiting.answers.length + stuckRooms().length;
 }
 
 export function signedOut(): void {
@@ -206,6 +240,7 @@ export function signedOut(): void {
 		boot: null,
 		threads: new Map(),
 		pushes: null,
+		waiting: { questions: [], answers: [] },
 		drafts: new Map(),
 		docDrafts: new Map(),
 		online: true,
@@ -279,11 +314,13 @@ function apply(event: HubEvent): void {
 			addMessages(event.message.roomId, [event.message]);
 			const room = boot.rooms.find((r) => r.id === event.message.roomId);
 			if (room) room.lastMessageId = Math.max(room.lastMessageId, event.message.id);
+			if (event.message.kind === "answer" || event.message.asks.length > 0) refreshWaiting();
 			break;
 		}
 		case "asks": {
 			const message = state.threads.get(event.roomId)?.list.find((m) => m.id === event.messageId);
 			if (message) message.asks = event.asks;
+			refreshWaiting();
 			break;
 		}
 		case "members":
@@ -297,6 +334,7 @@ function apply(event: HubEvent): void {
 			refreshAnswers();
 			break;
 		case "push":
+			state.docsVersion += 1; // It can put docs in doubt.
 			refreshAnswers();
 			if (state.pushes) state.pushes = [event.push, ...state.pushes];
 			break;
@@ -345,7 +383,9 @@ export function markRead(room: Room): void {
 	if (room.lastReadId >= room.lastMessageId) return;
 	room.lastReadId = room.lastMessageId;
 	update();
-	api("POST", `/rooms/${room.id}/read`, { messageId: room.lastMessageId }).catch(() => {});
+	api("POST", `/rooms/${room.id}/read`, { messageId: room.lastMessageId })
+		.then(refreshWaiting)
+		.catch(() => {});
 }
 
 /** Opens the private chat with someone and returns its room. */
@@ -371,6 +411,13 @@ export function partner(room: Room): Member | undefined {
 	const me = state.boot?.me.id;
 	if (!me || !room.betweenIds.includes(me)) return undefined;
 	return memberById(room.betweenIds.find((id) => id !== me) ?? null);
+}
+
+/** A room's name inside a sentence or a list. */
+export function roomLabel(roomId: number): string {
+	const room = state.boot?.rooms.find((r) => r.id === roomId);
+	if (!room) return "?";
+	return room.kind === "channel" ? `#${room.name}` : roomTitle(room);
 }
 
 export function roomTitle(room: Room): string {

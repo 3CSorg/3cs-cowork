@@ -1,4 +1,6 @@
-import type { Bootstrap, Member, Message, Room } from "../web/shared.ts";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import type { Bootstrap, Member, Message, Push, PushSource, Room } from "../web/shared.ts";
 
 /** The hub that scripts/test.mjs started. */
 export const ORIGIN = process.env.HUB ?? "";
@@ -127,4 +129,25 @@ export class Agent {
 
 export function numberAfter(label: string, output: string): number {
 	return Number(new RegExp(`${label} (\\d+)`).exec(output)?.[1]);
+}
+
+/** A push from the local hook, touching these files. */
+export async function pusher(owner: Person) {
+	const { space } = await owner.me();
+	const repo = "org/demo";
+	const { source, secret } = await owner.call<{ source: PushSource; secret: string }>("POST", "/sources", {
+		repo,
+	});
+	let n = 0;
+	return async (...files: string[]) => {
+		const sha = String(++n).repeat(40);
+		const body = [`main\n${sha}\nGreg\n1\n${sha}\x1fGreg\x1fChange`, ...files.map((f) => `\x1f${f}`)].join(
+			"\n",
+		);
+		const signature = "sha256=" + createHmac("sha256", secret).update(body).digest("hex");
+		const headers = { "x-cowork-push": "1", "x-hub-signature-256": signature };
+		const path = `/hooks/${space.id}/${source.id}`;
+		assert.equal((await request(path, { method: "POST", body, headers })).status, 200);
+		return (await owner.call<Push[]>("GET", "/pushes"))[0].id;
+	};
 }

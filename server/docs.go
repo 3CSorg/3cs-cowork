@@ -28,16 +28,22 @@ func (t *tx) docs(query string, archived bool, folder *string) []DocSummary {
 		scan(d.fields()...)
 		return d
 	}
+	complete := func(docs []DocSummary) []DocSummary {
+		for i := range docs {
+			t.addUpkeep(&docs[i])
+		}
+		return docs
+	}
 	const filter = "WHERE d.archived = ?1 AND (?2 IS NULL OR d.folder = ?2) "
 	if strings.TrimSpace(query) == "" {
-		return list(t, read, selectDocs+" FROM docs d "+filter+"ORDER BY d.updated_at DESC, d.id DESC", archived, folder)
+		return complete(list(t, read, selectDocs+" FROM docs d "+filter+"ORDER BY d.updated_at DESC, d.id DESC", archived, folder))
 	}
 	match := searchQuery(query)
 	if match == "" {
 		return []DocSummary{}
 	}
-	return list(t, read, selectDocs+" FROM docs d JOIN docs_fts ON d.id = docs_fts.rowid "+filter+
-		"AND docs_fts MATCH ?3 ORDER BY rank LIMIT 30", archived, folder, match)
+	return complete(list(t, read, selectDocs+" FROM docs d JOIN docs_fts ON d.id = docs_fts.rowid "+filter+
+		"AND docs_fts MATCH ?3 ORDER BY rank LIMIT 30", archived, folder, match))
 }
 
 func (t *tx) doc(id int64) (Doc, error) {
@@ -48,6 +54,7 @@ func (t *tx) doc(id int64) (Doc, error) {
 	if !ok {
 		return doc, fail("not_found", 404, sprintf("There is no doc %d.", id))
 	}
+	t.addUpkeep(&doc.DocSummary)
 	return doc, nil
 }
 
@@ -71,19 +78,31 @@ func (t *tx) checkDocTitle(title, folder string, except int64) error {
 	return nil
 }
 
-func (t *tx) createDoc(author Member, title, body, folder string) (Doc, error) {
-	if err := t.checkDocTitle(title, folder, 0); err != nil {
+type docEdit struct {
+	title, body, note string
+	// nil keeps what the doc has.
+	folder *string
+	covers *[]string
+}
+
+func (t *tx) createDoc(author Member, doc docEdit) (Doc, error) {
+	folder := ""
+	if doc.folder != nil {
+		folder = *doc.folder
+	}
+	if err := t.checkDocTitle(doc.title, folder, 0); err != nil {
 		return Doc{}, err
 	}
 	id := t.insert("INSERT INTO docs (title, body, folder, rev, updated_by, updated_at) VALUES (?, ?, ?, 1, ?, ?)",
-		title, body, folder, author.ID, now())
-	t.exec("INSERT INTO docs_fts (rowid, title, body) VALUES (?, ?, ?)", id, title, body)
+		doc.title, doc.body, folder, author.ID, now())
+	t.exec("INSERT INTO docs_fts (rowid, title, body) VALUES (?, ?, ?)", id, doc.title, doc.body)
+	t.vouch(id, author)
+	if doc.covers != nil {
+		if err := t.setCovers(id, *doc.covers); err != nil {
+			return Doc{}, err
+		}
+	}
 	return t.saved(id, author, "")
-}
-
-type docEdit struct {
-	title, body, note string
-	folder            *string // nil keeps it where it is
 }
 
 // saveDoc saves a new version. It refuses if someone else saved since baseRev, so no edit is lost.
@@ -91,6 +110,11 @@ func (t *tx) saveDoc(author Member, id, baseRev int64, next docEdit) (Doc, error
 	doc, err := t.docAt(id, baseRev)
 	if err != nil {
 		return doc, err
+	}
+	if next.covers != nil {
+		if err := t.setCovers(id, *next.covers); err != nil {
+			return doc, err
+		}
 	}
 	folder := doc.Folder
 	if next.folder != nil {
@@ -102,7 +126,13 @@ func (t *tx) saveDoc(author Member, id, baseRev int64, next docEdit) (Doc, error
 			return doc, err
 		}
 	} else if doc.Body == next.body {
+		if next.covers != nil {
+			return t.announceDoc(id)
+		}
 		return doc, nil
+	}
+	if doc.Body != next.body {
+		t.vouch(id, author)
 	}
 	t.exec("UPDATE docs SET title = ?, body = ?, folder = ?, rev = rev + 1, updated_by = ?, updated_at = ? WHERE id = ?",
 		next.title, next.body, folder, author.ID, now(), id)

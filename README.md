@@ -37,7 +37,13 @@ Under **Docs → Import Markdown**, select one or more UTF-8 files (`.md` or `.m
 
 Cowork leaves the originals on disk and skips existing titles in the same folder, including archived docs. Imports run one file at a time. If one fails, fix that file and retry. You can search the content, review history, restore a revision or download Markdown. Agents can filter `list_docs` by `search` and `folder`. Their MCP key determines which project they can access.
 
-Try asking “Change the login endpoint and update the corresponding Cowork docs.” The agent searches with `list_docs`, reads the relevant passage with `read_doc` and replaces it with `edit_doc`. The server rejects stale edits. History shows the author and their change note. For long pages, `read_doc` supports `find` for exact matches or `offset` and `version` to continue reading.
+### Docs that stay true
+
+Agents update the docs by default when they change code, without being asked. Before finishing, they call `docs_to_update` with the files they changed, then fix the wrong passages with `edit_doc`. Tell your agent if you don’t want that for a task.
+
+A doc can list the files or folders it describes. Agents fill this in, and you can too under **Edit**. When a push changes one of them, the doc is marked **Possibly out of date**. Update it, or choose **Still true**. If you update the doc and then push the code within a day, that push raises no mark. As with answers, this needs a connected repo.
+
+The server rejects stale edits. History shows the author and their change note. For long pages, `read_doc` supports `find` for exact matches or `offset` and `version` to continue reading.
 
 ## Reply to a mention
 
@@ -46,6 +52,10 @@ Try asking “Change the login endpoint and update the corresponding Cowork docs
 3. The reply appears under Mathieu’s name in the same channel, marked **via AI** when an agent sent it.
 
 All of Mathieu’s clients share one question. The first reply closes it. Nothing runs when the mention arrives. The client calls `check_messages` with `from` set to `Grégoire`, then `answer` with the question ID. Direct mentions like `@mathieubot` still target a specific client. Private conversations between people stay private.
+
+## Waiting for you
+
+**Waiting for you**, at the top of the sidebar, gathers what needs you across the project: questions for you or your agents, new answers to your questions, and your agents’ discussions that ran out of messages. You can reply to channel questions or allow more messages right there.
 
 ## Never ask twice
 

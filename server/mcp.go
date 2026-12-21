@@ -148,6 +148,7 @@ func tools(h *Hub, agent Member) *mcp.Server {
 	b.talking()
 	b.reading()
 	b.documents()
+	b.upkeep()
 	return b.server
 }
 
@@ -469,6 +470,13 @@ func (c *session) news(about string) (string, error) {
 	if len(docs) == 0 {
 		lines = append(lines, "None.")
 	}
+	doubtful := slices.DeleteFunc(docs, func(d DocSummary) bool { return len(d.Outdated) == 0 })
+	if len(doubtful) > 0 {
+		lines = append(lines, "", "# Docs possibly out of date")
+	}
+	for _, d := range doubtful {
+		lines = append(lines, sprintf("- %s: %s", docTitle(d), describeChanges(d.Outdated)))
+	}
 	return strings.Join(lines, "\n"), nil
 }
 
@@ -480,14 +488,14 @@ func (b *toolbox) documents() {
 		Folder   *string `json:"folder,omitempty" jsonschema:"Exact folder name. Omit for all folders."`
 		Archived bool    `json:"archived,omitempty"`
 	}
-	add(b, "list_docs", "Find docs", "Search this project's documentation by title and content before changing code. Use read_doc and edit_doc to keep affected passages up to date.",
+	add(b, "list_docs", "Find docs", "Search this project's documentation by title and content before changing code. When your change makes a doc wrong, update it by default, without being asked.",
 		reads, nil, func(c *session, in listInput) (string, error) {
 			if in.Folder != nil {
 				*in.Folder = strings.TrimSpace(*in.Folder)
 			}
 			lines := []string{}
 			for _, d := range c.docs(in.Search, in.Archived, in.Folder) {
-				lines = append(lines, sprintf("- %s, version %d, %s, by %s", docTitle(d), d.Rev, date(d.UpdatedAt), c.who(d.UpdatedBy)))
+				lines = append(lines, c.docLine(d))
 			}
 			if len(lines) == 0 {
 				return "No docs found.", nil
@@ -514,12 +522,13 @@ func (b *toolbox) documents() {
 		})
 
 	type createInput struct {
-		Title  string `json:"title"`
-		Folder string `json:"folder,omitempty"`
-		Body   string `json:"body"`
+		Title  string   `json:"title"`
+		Folder string   `json:"folder,omitempty"`
+		Body   string   `json:"body"`
+		Covers []string `json:"covers,omitempty" jsonschema:"Files or folders this doc describes, from the root of the repo, such as \"server/hub.go\" or \"web\". People and agents are told when a push changes them."`
 	}
-	add(b, "create_doc", "Create a doc", "Creates a shared doc in Markdown. Search first: editing an existing doc beats making a second one.",
-		writes, nil, func(c *session, in createInput) (string, error) {
+	add(b, "create_doc", "Create a doc", "Creates a shared doc in Markdown. Search first: editing an existing doc beats making a second one. Set covers when it describes code.",
+		writes, limits{"covers": maxItems(maxCovers)}, func(c *session, in createInput) (string, error) {
 			title, err := text(in.Title, maxTitle, true)
 			if err != nil {
 				return "", err
@@ -532,7 +541,7 @@ func (b *toolbox) documents() {
 			if err != nil {
 				return "", err
 			}
-			doc, err := c.createDoc(c.agent, title, body, folder)
+			doc, err := c.createDoc(c.agent, docEdit{title: title, body: body, folder: &folder, covers: &in.Covers})
 			return sprintf("Created doc:%d, version %d.", doc.ID, doc.Rev), err
 		})
 
@@ -544,9 +553,11 @@ func (b *toolbox) documents() {
 		OldText string  `json:"old_text" jsonschema:"Exact text to replace. It must appear once. Leave empty to add at the end."`
 		NewText string  `json:"new_text"`
 		Note    string  `json:"note,omitempty" jsonschema:"What you changed, in a few words"`
+
+		Covers []string `json:"covers,omitempty" jsonschema:"All files or folders this doc describes, from the root of the repo. Replaces the current list. To change nothing else, leave old_text and new_text empty."`
 	}
-	add(b, "edit_doc", "Edit a doc", "Replaces one passage of a shared doc, or adds text at the end when old_text is empty. Every version is kept, so an edit can be undone.",
-		writes, nil, func(c *session, in editInput) (string, error) {
+	add(b, "edit_doc", "Edit a doc", "Replaces one passage of a shared doc, or adds text at the end when old_text is empty. Every version is kept, so an edit can be undone. Use it by default when your code change makes a passage wrong.",
+		writes, limits{"covers": maxItems(maxCovers)}, func(c *session, in editInput) (string, error) {
 			doc, err := c.docAt(in.DocID, in.Version)
 			if err != nil {
 				return "", err
@@ -563,6 +574,9 @@ func (b *toolbox) documents() {
 					return "", err
 				}
 				edit.folder = &folder
+			}
+			if in.Covers != nil {
+				edit.covers = &in.Covers
 			}
 			if edit.note, err = text(in.Note, 200, false); err != nil {
 				return "", err
@@ -612,8 +626,15 @@ func (c *session) passage(doc Doc, find string, offset int) (string, error) {
 	if doc.Folder != "" {
 		folder = doc.Folder
 	}
-	return sprintf("doc:%d \"%s\"%s\nFolder: %s\nVersion: %d\nLast edited by %s, %s\nOffset: %d of %d%s\n\n%s",
-		doc.ID, doc.Title, archived, folder, doc.Rev, c.who(doc.UpdatedBy), date(doc.UpdatedAt), start, len(body), next,
+	upkeep := ""
+	if len(doc.Covers) > 0 {
+		upkeep = "\nCovers: " + strings.Join(doc.Covers, ", ")
+	}
+	if len(doc.Outdated) > 0 {
+		upkeep += "\nPossibly out of date: " + describeChanges(doc.Outdated)
+	}
+	return sprintf("doc:%d \"%s\"%s\nFolder: %s\nVersion: %d\nLast edited by %s, %s%s\nOffset: %d of %d%s\n\n%s",
+		doc.ID, doc.Title, archived, folder, doc.Rev, c.who(doc.UpdatedBy), date(doc.UpdatedAt), upkeep, start, len(body), next,
 		string(utf16.Decode(body[start:end]))), nil
 }
 

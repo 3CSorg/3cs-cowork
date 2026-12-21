@@ -8,7 +8,7 @@ import type { Member, Room } from "./shared.ts";
 import { Projects } from "./projects.tsx";
 import { AddAgent, Invite, NewChannel, Settings } from "./dialogs.tsx";
 import { t } from "./i18n.ts";
-import { projectPath, attempt, openDm, partner, roomTitle, useStore } from "./store.ts";
+import { projectPath, attempt, openDm, partner, roomTitle, useStore, waitingCount } from "./store.ts";
 import { usePlace } from "./place.ts";
 import { Avatar, Icon } from "./ui.tsx";
 
@@ -23,6 +23,7 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 		return null;
 	}
 	const close = () => setDialog(null);
+	const forMe = waitingCount();
 
 	const channels = boot.rooms.filter((r) => r.kind === "channel");
 	const between = boot.rooms.filter((r) => r.kind === "dm" && !partner(r));
@@ -57,6 +58,11 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 			{dialog === "projects" && <Projects onClose={close} />}
 			<div className="nav-scroll">
 				<div className="nav-group">
+					<Item current={path} onVisit={onNavigate} to="/waiting">
+						<Icon name="inbox" />
+						<span className="grow">{t("forYou")}</span>
+						{forMe > 0 && <span className="count">{forMe}</span>}
+					</Item>
 					<Item current={path} onVisit={onNavigate} to="/search">
 						<Icon name="search" />
 						<span className="grow">{t("search")}</span>

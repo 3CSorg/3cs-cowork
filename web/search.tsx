@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { SearchResults } from "./shared.ts";
 import { ago, fullDate, t } from "./i18n.ts";
-import { api, attempt, nameOf, projectPath, roomTitle, state, useStore } from "./store.ts";
+import { api, attempt, nameOf, projectPath, roomLabel, useStore } from "./store.ts";
 import { Empty, Icon } from "./ui.tsx";
 
 export function SearchView() {
@@ -82,7 +82,7 @@ export function SearchView() {
 										<Link href={projectPath(`/room?id=${message.roomId}&m=${message.id}`)}>
 											<span className="clamp">{message.body}</span>
 											<span className="muted" title={fullDate(message.createdAt)}>
-												{nameOf(message.authorId)} · {where(message.roomId)} · {ago(message.createdAt)}
+												{nameOf(message.authorId)} · {roomLabel(message.roomId)} · {ago(message.createdAt)}
 											</span>
 										</Link>
 									</li>
@@ -94,10 +94,4 @@ export function SearchView() {
 			</div>
 		</div>
 	);
-}
-
-function where(roomId: number): string {
-	const room = state.boot?.rooms.find((r) => r.id === roomId);
-	if (!room) return "?";
-	return room.kind === "channel" ? `#${room.name}` : roomTitle(room);
 }

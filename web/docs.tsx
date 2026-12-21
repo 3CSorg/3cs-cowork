@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { LIMITS } from "./shared.ts";
 import type { Doc, DocRevision, DocSummary } from "./shared.ts";
 import { ago, fullDate, t, errorText } from "./i18n.ts";
+import { Changes } from "./changes.tsx";
 import { Markdown } from "./markdown.tsx";
 import {
 	projectPath,
@@ -288,6 +289,11 @@ export function DocsView() {
 									<span className="row">
 										<Icon name="doc" />
 										<span className="strong grow">{doc.title}</span>
+										{doc.outdated.length > 0 && (
+											<span className="tag" title={doc.outdated.map((change) => change.label).join(", ")}>
+												{t("outdated")}
+											</span>
+										)}
 										{doc.folder && <span className="folder-tag">{doc.folder}</span>}
 									</span>
 									<span className="muted">
@@ -315,6 +321,20 @@ export function DocsView() {
 		</div>
 	);
 }
+
+const draftOf = (doc: Doc): DocDraft => ({
+	title: doc.title,
+	body: doc.body,
+	rev: doc.rev,
+	folder: doc.folder,
+	covers: doc.covers.join("\n"),
+});
+
+const pathsIn = (covers: string) =>
+	covers
+		.split("\n")
+		.map((path) => path.trim())
+		.filter(Boolean);
 
 export function DocView({ id }: { id: number }) {
 	const { docsVersion, docDrafts } = useStore();
@@ -351,7 +371,10 @@ export function DocView({ id }: { id: number }) {
 	const changed =
 		draft !== null &&
 		doc !== null &&
-		(draft.title !== doc.title || draft.body !== doc.body || draft.folder !== doc.folder);
+		(draft.title !== doc.title ||
+			draft.body !== doc.body ||
+			draft.folder !== doc.folder ||
+			(draft.covers !== undefined && draft.covers !== doc.covers.join("\n")));
 	if (missing) {
 		return <Empty title={t("noResults")} />;
 	}
@@ -366,6 +389,7 @@ export function DocView({ id }: { id: number }) {
 				title: next.title,
 				body: next.body,
 				folder: next.folder,
+				...(next.covers === undefined ? {} : { covers: pathsIn(next.covers) }),
 			}),
 		);
 		setDraft(null);
@@ -443,7 +467,7 @@ export function DocView({ id }: { id: number }) {
 							className="primary"
 							onClick={() => {
 								setOld(null);
-								setDraft({ title: doc.title, body: doc.body, rev: doc.rev, folder: doc.folder });
+								setDraft(draftOf(doc));
 							}}
 						>
 							{t("edit")}
@@ -457,14 +481,27 @@ export function DocView({ id }: { id: number }) {
 						{conflict && (
 							<div className="note row">
 								<p className="grow">{t("docConflict")}</p>
-								<button
-									type="button"
-									onClick={() =>
-										setDraft({ title: doc.title, body: doc.body, rev: doc.rev, folder: doc.folder })
-									}
-								>
+								<button type="button" onClick={() => setDraft(draftOf(doc))}>
 									{t("loadLatest")}
 								</button>
+							</div>
+						)}
+						{!old && doc.outdated.length > 0 && (
+							<div className="note row">
+								<p className="grow">
+									<Changes changes={doc.outdated} />
+								</p>
+								{!draft && (
+									<button
+										type="button"
+										title={t("docStillTrueHint")}
+										onClick={() =>
+											void attempt(async () => setDoc(await api<Doc>("POST", `/docs/${id}/check`)))
+										}
+									>
+										{t("stillTrue")}
+									</button>
+								)}
 							</div>
 						)}
 						{old && (
@@ -488,6 +525,16 @@ export function DocView({ id }: { id: number }) {
 									onChange={(event) => setDraft({ ...draft, title: event.currentTarget.value })}
 								/>
 								<FolderField value={draft.folder} onChange={(folder) => setDraft({ ...draft, folder })} />
+								<label className="field">
+									<span className="label">{t("docCovers")}</span>
+									<textarea
+										rows={2}
+										value={draft.covers ?? ""}
+										placeholder={"server/hub.go\nweb"}
+										onChange={(event) => setDraft({ ...draft, covers: event.currentTarget.value })}
+									/>
+									<span className="hint">{t("docCoversHint")}</span>
+								</label>
 								<textarea
 									className="doc-body"
 									value={draft.body}
@@ -518,6 +565,11 @@ export function DocView({ id }: { id: number }) {
 										{t("downloadDoc")}
 									</button>
 								</div>
+								{!old && doc.covers.length > 0 && (
+									<p className="muted covers">
+										{t("docCovers")} {doc.covers.join(", ")}
+									</p>
+								)}
 								{shown.body ? <Markdown source={shown.body} /> : <p className="muted">{t("emptyDoc")}</p>}
 							</>
 						)}

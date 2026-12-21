@@ -106,6 +106,9 @@ type DocSummary struct {
 	UpdatedBy int64  `json:"updatedBy"`
 	UpdatedAt int64  `json:"updatedAt"`
 	Archived  bool   `json:"archived"`
+	// Files and folders it describes, and the ones that changed since someone made sure it is right.
+	Covers   []string `json:"covers"`
+	Outdated []Change `json:"outdated"`
 }
 
 type Doc struct {

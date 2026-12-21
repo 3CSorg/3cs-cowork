@@ -160,3 +160,14 @@ CREATE TABLE IF NOT EXISTS push_files (
 	PRIMARY KEY (push_id, path)
 );
 CREATE INDEX IF NOT EXISTS push_files_path ON push_files (path);
+-- The files or folders a doc describes, and who last made sure the doc is right.
+CREATE TABLE IF NOT EXISTS doc_files (
+	doc_id INTEGER NOT NULL,
+	path TEXT NOT NULL,
+	PRIMARY KEY (doc_id, path)
+);
+CREATE TABLE IF NOT EXISTS doc_checks (
+	doc_id INTEGER PRIMARY KEY,
+	member_id INTEGER NOT NULL,
+	created_at INTEGER NOT NULL
+);

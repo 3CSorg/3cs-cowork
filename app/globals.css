@@ -646,6 +646,24 @@ textarea {
 .clamp.one {
 	-webkit-line-clamp: 1;
 }
+.waiting section + section {
+	margin-top: 28px;
+}
+.card {
+	margin-top: 10px;
+	padding: 12px 14px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--raised);
+	overflow-wrap: anywhere;
+}
+.card .md {
+	margin-top: 6px;
+}
+.covers {
+	font-size: 0.9rem;
+	overflow-wrap: anywhere;
+}
 .found .muted {
 	margin-left: 0;
 }

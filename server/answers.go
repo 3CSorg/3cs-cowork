@@ -284,18 +284,7 @@ func (c *session) describeAnswer(a Answered) string {
 	status := "No change to its sources has been reported since."
 	switch check := a.Answer.Check; {
 	case len(a.Answer.Outdated) > 0:
-		reasons := []string{}
-		for _, change := range a.Answer.Outdated {
-			switch change.Type {
-			case "doc":
-				reasons = append(reasons, sprintf(`doc:%s "%s" was edited`, change.Ref, change.Label))
-			case "file":
-				reasons = append(reasons, sprintf("%s changed in push:%s", change.Label, change.Ref))
-			case "message":
-				reasons = append(reasons, sprintf("message:%s is no longer true", change.Ref))
-			}
-		}
-		status = "May be out of date: " + strings.Join(reasons, ", ") + ". Check before relying on it."
+		status = "May be out of date: " + describeChanges(a.Answer.Outdated) + ". Check before relying on it."
 	case check != nil:
 		status = sprintf("Confirmed by %s, %s.", c.who(check.By), date(check.At))
 	case a.Answer.IsGuess:

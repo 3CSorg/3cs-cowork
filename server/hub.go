@@ -75,6 +75,8 @@ func migrate(t *tx) error {
 		}
 	}
 	t.exec("CREATE INDEX IF NOT EXISTS docs_folder_title ON docs(folder, title COLLATE NOCASE)")
+	// Docs from before this was recorded: whoever wrote them last vouched for them.
+	t.exec("INSERT OR IGNORE INTO doc_checks (doc_id, member_id, created_at) SELECT id, updated_by, updated_at FROM docs")
 	return nil
 }
 
