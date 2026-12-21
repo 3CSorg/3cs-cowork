@@ -24,12 +24,15 @@ env:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    # Pushes run on our own machine (pve2), which keeps its caches. Pull requests stay on GitHub's: the repo is
+    # public, and a stranger's code has no business on our network.
+    runs-on: ${{ github.event_name == 'push' && 'pve2' || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          clean: false # Keeps node_modules and the Next.js cache on our own machine.
       # Nothing to do if the site already runs the latest release, and only guides changed since.
       - name: Compare with the site
         id: site
@@ -48,11 +51,10 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: modules
-        if: steps.site.outputs.same != 'true'
+        if: runner.environment == 'github-hosted'
         with:
           path: node_modules
-          key: modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         id: go
         if: steps.site.outputs.same != 'true'
@@ -61,18 +63,24 @@ jobs:
           cache: false
       # When a dependency changes, the last cache still saves compiling all the others.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.site.outputs.same != 'true'
+        if: runner.environment == 'github-hosted'
         with:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
           key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
           restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
-      - if: steps.site.outputs.same != 'true' && steps.modules.outputs.cache-hit != 'true'
-        run: npm ci --no-audit --no-fund
+      - name: Install packages, unless they are there already
+        if: steps.site.outputs.same != 'true'
+        run: |
+          if ! cmp -s package-lock.json node_modules/.installed; then
+            npm ci --no-audit --no-fund
+            cp package-lock.json node_modules/.installed
+          fi
       - name: Test, check and build
         if: steps.site.outputs.same != 'true'
         run: |
+          rm -rf out pack release .next/types .next/dev # Left by the previous run on our own machine.
           npm test > "$RUNNER_TEMP/tests.log" 2>&1 & tests=$!
           built=0; { npm run check && npm run build; } || built=$?
           tested=0; wait $tests || tested=$?

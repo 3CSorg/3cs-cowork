@@ -159,6 +159,8 @@ Every push to `main` is tested and built by GitHub Actions, then published as a 
 
 A push that only changes guides (`*.md` at the root) or `deploy/` is not deployed. A newer push replaces the one still running.
 
+Pushes run on our own runner, labelled `pve2`. If it is off, deploys wait for it: put `ubuntu-latest` in `.github/workflows/deploy.yml` to go back to GitHub's machines. Pull requests always run on GitHub's machines, and those from outside need approval first.
+
 The **Deploy** run on GitHub turns red when a version did not go live, if the `SITE_URL` secret holds the address of the site. On the server, `journalctl -u cowork-update` says why.
 
 To set it up on a Linux server where the `cowork` service runs from `/opt/cowork` as `cowork-app`, with its data in `/var/lib/cowork/data`, run as root:
