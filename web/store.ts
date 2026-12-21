@@ -2,7 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 import type { Project, Bootstrap, HubEvent, Lang, Member, Message, Push, Room, Waiting } from "./shared.ts";
-import { detectLang, errorText, setLang } from "./i18n.ts";
+import type { Upload } from "./files.tsx";
+import { detectLang, errorText, setLang, t } from "./i18n.ts";
 
 export class ApiError extends Error {
 	readonly code: string;
@@ -42,6 +43,8 @@ interface State {
 	toast: string | null;
 	/** Unsent text per room, kept while moving around the app. */
 	drafts: Map<number, string>;
+	/** Files added to those drafts. */
+	uploads: Map<number, Upload[]>;
 	docDrafts: Map<number, DocDraft>;
 	/** The personal key, shown once after joining. */
 	newKey: string | null;
@@ -58,6 +61,7 @@ export const state: State = {
 	online: true,
 	toast: null,
 	drafts: new Map(),
+	uploads: new Map(),
 	docDrafts: new Map(),
 	newKey: null,
 };
@@ -101,7 +105,10 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 		sessionStorage.getItem("cowork-project");
 	if (project && /^[a-z2-9]{12}$/.test(project)) headers.set("x-project", project);
 	const init: RequestInit = { method, headers };
-	if (method !== "GET") {
+	if (body instanceof Blob) {
+		headers.set("content-type", "application/octet-stream");
+		init.body = body;
+	} else if (method !== "GET") {
 		headers.set("content-type", "application/json");
 		init.body = JSON.stringify(body ?? {});
 	}
@@ -115,7 +122,8 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 	if (!response.ok) {
 		if (response.status === 401 && state.status === "ready") signedOut();
 		if (response.status === 403 && path === "/me" && state.status === "ready") location.replace("/");
-		throw new ApiError(data.error ?? "server_error");
+		// A proxy in front of the server can have its own, lower limit.
+		throw new ApiError(data.error ?? (response.status === 413 ? "file_too_big" : "server_error"));
 	}
 	return data;
 }
@@ -162,7 +170,10 @@ export function init(): void {
 	started = true;
 	detectLang();
 	addEventListener("beforeunload", (event) => {
-		if (state.docDrafts.size > 0 || [...state.drafts.values()].some((d) => d.trim())) event.preventDefault();
+		const unsent =
+			[...state.drafts.values()].some((d) => d.trim()) ||
+			[...state.uploads.values()].some((files) => files.length > 0);
+		if (state.docDrafts.size > 0 || unsent) event.preventDefault();
 	});
 	void start();
 }
@@ -242,6 +253,7 @@ export function signedOut(): void {
 		pushes: null,
 		waiting: { questions: [], answers: [] },
 		drafts: new Map(),
+		uploads: new Map(),
 		docDrafts: new Map(),
 		online: true,
 	});
@@ -439,6 +451,12 @@ export function partner(room: Room): Member | undefined {
 	const me = state.boot?.me.id;
 	if (!me || !room.betweenIds.includes(me)) return undefined;
 	return memberById(room.betweenIds.find((id) => id !== me) ?? null);
+}
+
+/** What a message says, where there is only room for a line or two. */
+export function excerpt(message: Message): string {
+	if (message.deleted) return t("messageDeleted");
+	return message.body || message.files.map((file) => file.name).join(", ");
 }
 
 /** A room's name inside a sentence or a list. */

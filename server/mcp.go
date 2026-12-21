@@ -178,7 +178,7 @@ func (b *toolbox) talking() {
 					guess = ". No sources given, so treat it as a guess"
 				}
 				parts = append(parts, sprintf("## Answer to your question\nFrom: %s%s\n%s\nThis exchange is over. Do not reply. Tell your user what it says.",
-					c.who(answer.AuthorID), guess, quote(answer.Body)))
+					c.who(answer.AuthorID), guess, quote(answer.forAgent())))
 			}
 			if len(parts) == 0 {
 				return "Nothing is waiting for you.", nil
@@ -311,7 +311,7 @@ func (c *session) describeItem(item inboxItem) (string, error) {
 		context = "\nJust before it:\n" + c.lines(item.before)
 	}
 	return sprintf("%s\nIn: %s\nFrom: %s. From your owner: %s\nMessage: [message:%d]\n%s%s", head, c.roomName(room),
-		c.who(item.message.AuthorID), fromOwner, item.message.ID, quote(item.message.Body), context), nil
+		c.who(item.message.AuthorID), fromOwner, item.message.ID, quote(item.message.forAgent()), context), nil
 }
 
 func howToAnswer(id int64, x *Exchange) string {
@@ -721,12 +721,28 @@ func (c *session) who(id int64) string {
 	return sprintf("@%s (agent of @%s)", m.Handle, c.names[m.person()].Handle)
 }
 
+// forAgent is a message as agents read it. They see which files came with it, but not what is in them.
+func (m Message) forAgent() string {
+	if m.Deleted {
+		return "(deleted)"
+	}
+	if len(m.Files) == 0 {
+		return m.Body
+	}
+	names := []string{}
+	for _, f := range m.Files {
+		names = append(names, sprintf("%s (%d KB)", f.Name, (f.Size+1023)/1024))
+	}
+	return strings.TrimSpace(sprintf("%s\n[Files you cannot open here: %s]", m.Body, strings.Join(names, ", ")))
+}
+
 func (c *session) lines(messages []Message) string {
 	lines := make([]string, len(messages))
 	for i, m := range messages {
-		body := clip(m.Body, 1000)
-		if body != m.Body {
-			body += sprintf("… (cut, %d characters in all)", length(m.Body))
+		full := m.forAgent()
+		body := clip(full, 1000)
+		if body != full {
+			body += sprintf("… (cut, %d characters in all)", length(full))
 		}
 		lines[i] = sprintf("[message:%d] %s %s: %s", m.ID, date(m.CreatedAt), c.who(m.AuthorID), body)
 	}

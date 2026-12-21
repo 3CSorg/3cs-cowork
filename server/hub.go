@@ -60,15 +60,20 @@ func migrate(t *tx) error {
 	if !searchable {
 		t.exec("INSERT INTO messages_fts (messages_fts) VALUES ('rebuild')") // Messages from before search existed.
 	}
+	has := func(table, column string) bool {
+		_, ok := value[int64](t, "SELECT 1 FROM pragma_table_info(?) WHERE name = ?", table, column)
+		return ok
+	}
+	for _, column := range []string{"edited_at", "deleted_at"} { // Messages from before they could change.
+		if !has("messages", column) {
+			t.exec("ALTER TABLE messages ADD COLUMN " + column + " INTEGER")
+		}
+	}
 	// Spaces made before folders existed: keep their docs and history unclassified.
 	for _, table := range []string{"docs", "doc_revisions"} {
-		has := func(column string) bool {
-			_, ok := value[int64](t, "SELECT 1 FROM pragma_table_info(?) WHERE name = ?", table, column)
-			return ok
-		}
 		switch {
-		case has("folder"):
-		case has("project"):
+		case has(table, "folder"):
+		case has(table, "project"):
 			t.exec("ALTER TABLE " + table + " RENAME COLUMN project TO folder")
 		default:
 			t.exec("ALTER TABLE " + table + " ADD COLUMN folder TEXT NOT NULL DEFAULT ''")

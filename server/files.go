@@ -1,0 +1,150 @@
+package main
+
+import (
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+const (
+	maxFile         = 10 << 20 // bytes
+	maxFilesPerPost = 10
+)
+
+// Other types are only ever downloaded: SVG and HTML can carry scripts.
+var shownTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
+
+// upload keeps a file until its sender posts the message it goes with.
+func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
+	h, enter, err := s.enter(r)
+	if err != nil {
+		return err
+	}
+	allowed := func(t *tx) (Member, error) {
+		me, err := enter(t)
+		if err == nil {
+			_, err = t.room(me, pathNumber(r, "id"))
+		}
+		return me, err
+	}
+	// Check before reading the file, and again after, as reading can take a while.
+	if _, err := ask(h, allowed); err != nil {
+		return err
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFile))
+	if tooBig := new(http.MaxBytesError); errors.As(err, &tooBig) {
+		return fail("file_too_big", 413)
+	}
+	if err != nil {
+		return fail("bad_request", 400)
+	}
+	if len(body) == 0 {
+		return fail("empty", 400, "The file is empty.")
+	}
+	file := File{Name: fileName(r.URL.Query().Get("name")), Kind: http.DetectContentType(body), Size: int64(len(body))}
+	if !slices.Contains(shownTypes, file.Kind) {
+		file.Kind = "application/octet-stream"
+	}
+	file, err = ask(h, func(t *tx) (File, error) {
+		me, err := allowed(t)
+		if err != nil {
+			return file, err
+		}
+		t.exec("DELETE FROM files WHERE message_id IS NULL AND created_at < ?", now()-day) // Never sent.
+		file.ID = t.insert("INSERT INTO files (room_id, owner_id, name, kind, size, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			pathNumber(r, "id"), me.ID, file.Name, file.Kind, file.Size, body, now())
+		return file, nil
+	})
+	if err == nil {
+		reply(w, file, nil)
+	}
+	return err
+}
+
+func fileName(raw string) string {
+	name := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
+			return -1 // Some of these can disguise an extension.
+		}
+		return r
+	}, strings.ToValidUTF8(raw, ""))
+	name = strings.TrimSpace(path.Base(strings.ReplaceAll(name, `\`, "/")))
+	if name == "" || name == "." || name == "/" {
+		return "file"
+	}
+	if extension := path.Ext(name); len(name) > 200 && len(extension) < 20 {
+		return clip(strings.TrimSuffix(name, extension), 150) + extension
+	}
+	return clip(name, 150)
+}
+
+// attach adds uploaded files to a message. They must be the sender's own, for this room, and not sent yet.
+func (t *tx) attach(me Member, roomID, messageID int64, files []int64) error {
+	if len(files) > maxFilesPerPost {
+		return fail("too_many_files", 400)
+	}
+	for position, id := range files {
+		if t.exec("UPDATE files SET message_id = ?, position = ? WHERE id = ? AND owner_id = ? AND room_id = ? AND message_id IS NULL",
+			messageID, position, id, me.ID, roomID) == 0 {
+			return fail("not_found", 404, sprintf("There is no file %d to send.", id))
+		}
+	}
+	return nil
+}
+
+func (t *tx) filesOf(messageID int64) []File {
+	return list(t, func(scan scanner) (f File) {
+		scan(&f.ID, &f.Name, &f.Kind, &f.Size)
+		return f
+	}, "SELECT id, name, kind, size FROM files WHERE message_id = ? ORDER BY position", messageID)
+}
+
+// file serves a file to the people who can read its message.
+func (s *Server) file(w http.ResponseWriter, r *http.Request) error {
+	h, enter, err := s.enter(r)
+	if err != nil {
+		return err
+	}
+	type stored struct {
+		name, kind string
+		body       []byte
+		room       int64
+	}
+	file, err := ask(h, func(t *tx) (stored, error) {
+		me, err := enter(t)
+		if err != nil {
+			return stored{}, err
+		}
+		f, ok := first(t, func(scan scanner) (f stored) {
+			scan(&f.name, &f.kind, &f.body, &f.room)
+			return f
+		}, "SELECT name, kind, body, room_id FROM files WHERE id = ? AND (message_id IS NOT NULL OR owner_id = ?)",
+			pathNumber(r, "id"), me.ID)
+		if !ok || !t.canSee(f.room, me.ID) {
+			return stored{}, fail("not_found", 404)
+		}
+		return f, nil
+	})
+	if err != nil {
+		return err
+	}
+	how := "attachment"
+	if slices.Contains(shownTypes, file.kind) {
+		how = "inline"
+	}
+	w.Header().Set("Content-Type", file.kind)
+	w.Header().Set("Content-Length", strconv.Itoa(len(file.body)))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(how, map[string]string{"filename": file.name}))
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// A file never changes, so browsers can keep it. Shared caches must not.
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Write(file.body)
+	return nil
+}

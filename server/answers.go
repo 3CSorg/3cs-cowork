@@ -86,7 +86,7 @@ func (t *tx) checkAnswer(me Member, messageID int64, valid bool) (Message, error
 	if err != nil {
 		return message, err
 	}
-	if message.Kind != "answer" {
+	if message.Kind != "answer" || message.Deleted {
 		return message, fail("bad_request", 400, "That message is not an answer.")
 	}
 	t.exec("INSERT OR REPLACE INTO answer_checks (message_id, member_id, valid, created_at) VALUES (?, ?, ?, ?)",
@@ -184,6 +184,7 @@ func (t *tx) findAnswers(viewer Member, question string, limit int) ([]Answered,
 			WHERE messages_fts MATCH ?2 AND `+visible+` ORDER BY f.rank LIMIT 200)
 		SELECT a.message_id, a.answer_id FROM asks a JOIN hits ON hits.id IN (a.message_id, a.answer_id)
 		WHERE a.kind = 'question' AND a.answer_id IS NOT NULL
+		AND NOT EXISTS (SELECT 1 FROM messages WHERE id = a.message_id AND deleted_at IS NOT NULL)
 		AND NOT EXISTS (SELECT 1 FROM answer_checks c WHERE c.message_id = a.answer_id AND NOT c.valid)
 		GROUP BY a.message_id, a.answer_id ORDER BY MIN(hits.score)`, viewer.ID, strings.Join(match, " OR "))
 	found := []Answered{}
@@ -309,7 +310,7 @@ func (c *session) describeAnswer(a Answered) string {
 		}
 	}
 	return sprintf("## message:%d\nAsked by %s, %s:\n%s\nAnswered by %s, %s:\n%s%s\nStatus: %s", a.Answer.ID,
-		c.who(a.Question.AuthorID), date(a.Question.CreatedAt), quote(a.Question.Body),
+		c.who(a.Question.AuthorID), date(a.Question.CreatedAt), quote(a.Question.forAgent()),
 		c.who(a.Answer.AuthorID), date(a.Answer.CreatedAt), quote(a.Answer.Body), sources, status)
 }
 

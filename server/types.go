@@ -92,12 +92,25 @@ type Message struct {
 	ReplyTo *int64   `json:"replyTo"`
 	Sources []Source `json:"sources"`
 	// An answer that cites nothing.
-	IsGuess   bool  `json:"isGuess"`
-	CreatedAt int64 `json:"createdAt"`
-	Asks      []Ask `json:"asks"`
+	IsGuess   bool   `json:"isGuess"`
+	CreatedAt int64  `json:"createdAt"`
+	EditedAt  *int64 `json:"editedAt"`
+	// A deleted message is empty. It stays because others can point to it.
+	Deleted bool   `json:"deleted"`
+	Files   []File `json:"files"`
+	Asks    []Ask  `json:"asks"`
 	// For answers: what someone last said about it, and what changed since.
 	Check    *Check   `json:"check"`
 	Outdated []Change `json:"outdated"`
+}
+
+// File is sent with a message. Its content is at /api/files/{id}.
+type File struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	// An image type the app can show, or "application/octet-stream" for anything else.
+	Kind string `json:"kind"`
+	Size int64  `json:"size"`
 }
 
 type DocSummary struct {

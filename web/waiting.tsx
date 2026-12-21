@@ -4,9 +4,10 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Message } from "./shared.ts";
 import { ago, fullDate, t } from "./i18n.ts";
+import { Files } from "./files.tsx";
 import { Markdown } from "./markdown.tsx";
 import { AskLine, ExchangeBar } from "./room.tsx";
-import { memberById, nameOf, projectPath, roomLabel, stuckRooms, useStore } from "./store.ts";
+import { excerpt, memberById, nameOf, projectPath, roomLabel, stuckRooms, useStore } from "./store.ts";
 import { Avatar, Empty } from "./ui.tsx";
 
 /** Everything that waits for me, from every room. Opening the room settles answers and discussions. */
@@ -53,7 +54,7 @@ export function WaitingView() {
 							{answers.map(({ question, answer }) => (
 								<Card key={answer.id} message={answer}>
 									<p className="muted clamp">
-										{t("youAsked")} {question.body}
+										{t("youAsked")} {excerpt(question)}
 									</p>
 								</Card>
 							))}
@@ -96,6 +97,7 @@ function Card({ message, children }: { message: Message; children: ReactNode }) 
 				</time>
 			</p>
 			<Markdown source={message.body} />
+			{message.files.length > 0 && <Files files={message.files} />}
 			{children}
 		</article>
 	);

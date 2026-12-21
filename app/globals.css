@@ -535,6 +535,93 @@ textarea {
 .message.grouped {
 	padding-top: 0;
 }
+.message {
+	position: relative;
+}
+.message-tools {
+	position: absolute;
+	top: 0;
+	right: 24px;
+	display: flex;
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	background: var(--raised);
+}
+.message-tools .square {
+	width: 30px;
+	height: 28px;
+}
+/* Touch screens cannot hover, so there the buttons always show. */
+@media (hover: hover) {
+	.message:not(:hover, :focus-within) .message-tools {
+		opacity: 0;
+	}
+}
+@media (hover: none) {
+	.message-tools {
+		position: static;
+		align-self: flex-start;
+		border: 0;
+		background: none;
+		color: var(--muted);
+	}
+}
+.edited {
+	font-size: 0.8rem;
+}
+.files,
+.uploads {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.files {
+	margin-block: 6px 2px;
+}
+.files li {
+	max-width: 100%;
+}
+.files img {
+	display: block;
+	max-width: min(100%, 400px);
+	max-height: 300px;
+	border: 1px solid var(--border);
+	border-radius: 9px;
+}
+.file,
+.uploads li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	max-width: 100%;
+	padding: 6px 12px;
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	background: var(--raised);
+}
+.file-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.file .muted {
+	flex: none;
+}
+.uploads {
+	margin-bottom: 8px;
+}
+.uploads li {
+	padding: 3px 3px 3px 10px;
+}
+.uploads img {
+	width: 28px;
+	height: 28px;
+	border-radius: 5px;
+	object-fit: cover;
+}
+.uploads .failed .muted {
+	color: var(--danger);
+}
 .gutter {
 	width: 36px;
 	flex: none;

@@ -7,12 +7,14 @@ import type { Answered, Ask, Member, Message, Room, Source } from "./shared.ts";
 import { Changes } from "./changes.tsx";
 import { AddAgent, MemberInfo } from "./dialogs.tsx";
 import { ago, clock, currentLang, dayLabel, fullDate, t } from "./i18n.ts";
+import { Files, Uploads, addFiles } from "./files.tsx";
 import { Markdown } from "./markdown.tsx";
 import {
 	projectPath,
 	addMessages,
 	api,
 	attempt,
+	excerpt,
 	loadMessages,
 	markRead,
 	memberById,
@@ -90,6 +92,10 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 			<div
 				className="scroll messages"
 				ref={scroller}
+				// Pictures take their place once they load.
+				onLoadCapture={(event) => {
+					if (pinned.current) event.currentTarget.scrollTop = event.currentTarget.scrollHeight;
+				}}
 				onScroll={(event) => {
 					const el = event.currentTarget;
 					pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
@@ -243,6 +249,7 @@ function MessageItem(props: {
 	onAuthor: (id: number) => void;
 }) {
 	const { message, previous } = props;
+	const [editing, setEditing] = useState(false);
 	const author = memberById(message.authorId);
 	const channel = state.boot?.rooms.find((r) => r.id === message.roomId)?.kind === "channel";
 	const owner = channel && author?.ownerId ? memberById(author.ownerId) : undefined;
@@ -256,10 +263,24 @@ function MessageItem(props: {
 		message.replyTo === null &&
 		previous.authorId === message.authorId &&
 		previous.asks.length === 0 &&
+		previous.deleted === message.deleted &&
 		message.createdAt - previous.createdAt < 5 * 60_000;
 	const asked = message.replyTo
 		? state.threads.get(message.roomId)?.list.find((m) => m.id === message.replyTo)
 		: undefined;
+	const me = state.boot?.me.id;
+	const mine = message.authorId === me;
+	// What my agents post in channels appears under my name, so I can delete it, but not reword it.
+	const canDelete = !message.deleted && (mine || (channel && author?.ownerId === me));
+	const remove = async () => {
+		if (!confirm(t("deleteConfirm"))) return;
+		addMessages(message.roomId, [await api<Message>("DELETE", `/messages/${message.id}`)]);
+	};
+	const edited = message.editedAt !== null && !message.deleted && (
+		<span className="muted edited" title={fullDate(message.editedAt)}>
+			({t("edited")})
+		</span>
+	);
 	return (
 		<>
 			{newDay && <p className="day">{dayLabel(message.createdAt)}</p>}
@@ -289,6 +310,7 @@ function MessageItem(props: {
 							<time dateTime={new Date(message.createdAt).toISOString()} title={fullDate(message.createdAt)}>
 								{clock(message.createdAt)}
 							</time>
+							{edited}
 							{message.isGuess && !message.check?.valid && (
 								<span className="tag" title={t("guessHint")}>
 									{t("guess")}
@@ -303,18 +325,92 @@ function MessageItem(props: {
 							onClick={() => void jump(message.roomId, message.replyTo ?? 0)}
 						>
 							<span className="muted">{t("answers")}</span>{" "}
-							{asked ? `${nameOf(asked.authorId)}: ${asked.body}` : "…"}
+							{asked ? `${nameOf(asked.authorId)}: ${excerpt(asked)}` : "…"}
 						</button>
 					)}
-					<Markdown source={message.body} />
-					{message.sources.length > 0 && <Sources sources={message.sources} />}
-					{message.kind === "answer" && <Trust message={message} />}
-					{message.asks.map((ask) => (
-						<AskLine key={ask.id} ask={ask} message={message} />
-					))}
+					{message.deleted ? (
+						<p className="muted">{t("messageDeleted")}</p>
+					) : (
+						<>
+							{editing ? (
+								<EditMessage message={message} onClose={() => setEditing(false)} />
+							) : (
+								<Markdown source={message.body} />
+							)}
+							{message.files.length > 0 && <Files files={message.files} />}
+							{grouped && edited}
+							{message.sources.length > 0 && <Sources sources={message.sources} />}
+							{message.kind === "answer" && <Trust message={message} />}
+							{message.asks.map((ask) => (
+								<AskLine key={ask.id} ask={ask} message={message} />
+							))}
+						</>
+					)}
 				</div>
+				{canDelete && !editing && (
+					<div className="message-tools">
+						{mine && (
+							<button
+								type="button"
+								className="quiet square"
+								aria-label={t("editMessage")}
+								title={t("editMessage")}
+								onClick={() => setEditing(true)}
+							>
+								<Icon name="edit" />
+							</button>
+						)}
+						<button
+							type="button"
+							className="quiet square"
+							aria-label={t("deleteMessage")}
+							title={t("deleteMessage")}
+							onClick={() => void attempt(remove)}
+						>
+							<Icon name="trash" />
+						</button>
+					</div>
+				)}
 			</article>
 		</>
+	);
+}
+
+function EditMessage({ message, onClose }: { message: Message; onClose: () => void }) {
+	const [body, setBody] = useState(message.body);
+	const input = useRef<HTMLTextAreaElement>(null);
+	useEffect(() => {
+		const end = message.body.length;
+		input.current?.focus();
+		input.current?.setSelectionRange(end, end);
+	}, []);
+	return (
+		<Form
+			submit="save"
+			onCancel={onClose}
+			action={async () => {
+				addMessages(message.roomId, [await api<Message>("PATCH", `/messages/${message.id}`, { body })]);
+				onClose();
+			}}
+		>
+			<textarea
+				ref={input}
+				rows={Math.min(12, body.split("\n").length + 1)}
+				aria-label={t("editMessage")}
+				value={body}
+				maxLength={LIMITS.message}
+				onChange={(event) => setBody(event.currentTarget.value)}
+				onKeyDown={(event) => {
+					if (event.nativeEvent.isComposing) return;
+					if (event.key === "Escape") onClose();
+					if (event.key === "Enter" && !event.shiftKey) {
+						event.preventDefault();
+						event.currentTarget.form?.requestSubmit();
+					}
+				}}
+			/>
+			<p className="hint">{t("editHint")}</p>
+		</Form>
 	);
 }
 
@@ -376,7 +472,7 @@ export function AskLine({ ask, message }: { ask: Ask; message: Message }) {
 				)}
 			{replying && (
 				<Dialog title={t("replyPersonally")} onClose={close}>
-					<p className="muted">{message.body}</p>
+					<p className="muted">{excerpt(message)}</p>
 					{open ? (
 						<Form
 							submit="send"
@@ -489,7 +585,8 @@ async function jump(roomId: number, messageId: number): Promise<void> {
 // ---------- writing ----------
 
 function Composer({ room }: { room: Room }) {
-	const { boot, drafts } = useStore();
+	const { boot, drafts, uploads } = useStore();
+	const files = uploads.get(room.id) ?? [];
 	const body = drafts.get(room.id) ?? "";
 	const [mode, setMode] = useState<"question" | "lead">("question");
 	const [busy, setBusy] = useState(false);
@@ -498,6 +595,7 @@ function Composer({ room }: { room: Room }) {
 	const [dismissed, setDismissed] = useState("");
 	const [connecting, setConnecting] = useState(false);
 	const input = useRef<HTMLTextAreaElement>(null);
+	const picker = useRef<HTMLInputElement>(null);
 	const other = partner(room);
 
 	useLayoutEffect(() => {
@@ -579,14 +677,23 @@ function Composer({ room }: { room: Room }) {
 		});
 	};
 
+	const ready = !busy && files.every((f) => f.file) && (body.trim() !== "" || files.length > 0);
 	const send = async () => {
-		if (!body.trim() || busy) {
+		if (!ready) {
 			return;
 		}
 		setBusy(true);
 		await attempt(async () => {
-			const message = await api<Message>("POST", `/rooms/${room.id}/messages`, { body, mode });
+			const message = await api<Message>("POST", `/rooms/${room.id}/messages`, {
+				body,
+				mode,
+				files: files.map((f) => f.file?.id),
+			});
 			drafts.delete(room.id);
+			uploads.set(
+				room.id,
+				(uploads.get(room.id) ?? []).filter((f) => !files.includes(f)),
+			);
 			setMode("question");
 			addMessages(room.id, [message]);
 		});
@@ -632,7 +739,17 @@ function Composer({ room }: { room: Room }) {
 				: "questionHint";
 	const label = t("writeIn", { name: room.kind === "channel" ? `#${room.name}` : roomTitle(room) });
 	return (
-		<div className="composer">
+		<div
+			className="composer"
+			onDragOver={(event) => {
+				if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+			}}
+			onDrop={(event) => {
+				if (event.dataTransfer.files.length === 0) return;
+				event.preventDefault();
+				addFiles(room.id, event.dataTransfer.files);
+			}}
+		>
 			{suggestions.length > 0 && (
 				<ul className="suggestions" role="listbox" id="mentions">
 					{suggestions.map((member, index) => (
@@ -669,9 +786,9 @@ function Composer({ room }: { room: Room }) {
 						{past.map(({ question, answer }) => (
 							<li key={answer.id}>
 								<Link href={projectPath(`/room?id=${answer.roomId}&m=${answer.id}`)}>
-									<span className="clamp">{answer.body}</span>
+									<span className="clamp">{excerpt(answer)}</span>
 									<span className="muted clamp one">
-										{nameOf(question.authorId)}: {question.body}
+										{nameOf(question.authorId)}: {excerpt(question)}
 									</span>
 								</Link>
 								{answer.outdated.length > 0 && <span className="tag">{t("outdated")}</span>}
@@ -693,7 +810,28 @@ function Composer({ room }: { room: Room }) {
 					<p className="hint">{t(mode === "lead" ? "leadHint" : questionHint, { names })}</p>
 				</div>
 			)}
+			<Uploads roomId={room.id} />
 			<div className="composer-box">
+				<input
+					ref={picker}
+					type="file"
+					multiple
+					hidden
+					onChange={(event) => {
+						addFiles(room.id, event.currentTarget.files ?? []);
+						event.currentTarget.value = ""; // So the same file can be picked again.
+						input.current?.focus();
+					}}
+				/>
+				<button
+					type="button"
+					className="quiet square"
+					aria-label={t("addFiles")}
+					title={t("addFiles")}
+					onClick={() => picker.current?.click()}
+				>
+					<Icon name="attach" />
+				</button>
 				<textarea
 					ref={input}
 					rows={1}
@@ -707,12 +845,19 @@ function Composer({ room }: { room: Room }) {
 					onKeyUp={(event) => setCaret(event.currentTarget.selectionStart)}
 					onClick={(event) => setCaret(event.currentTarget.selectionStart)}
 					onKeyDown={onKeyDown}
+					onPaste={(event) => {
+						// Office apps add a picture of the text they copy. The text is what was meant.
+						if (event.clipboardData.files.length === 0 || event.clipboardData.types.includes("text/plain"))
+							return;
+						event.preventDefault();
+						addFiles(room.id, event.clipboardData.files);
+					}}
 				/>
 				<button
 					type="button"
 					className="primary square"
 					aria-label={t("send")}
-					disabled={busy || !body.trim()}
+					disabled={!ready}
 					onClick={() => void send()}
 				>
 					<Icon name="send" />

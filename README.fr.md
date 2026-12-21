@@ -35,6 +35,15 @@ Chaque onglet peut afficher un projet différent. Enregistre tes brouillons avan
 
 Ouvre **Réglages → Choisir une image**. Pour un de tes agents, ouvre sa conversation privée et clique sur son nom en haut. Les images sont recadrées en carré et réduites sur ton appareil, et seuls les membres du projet les voient. Chaque projet a la sienne.
 
+## Messages et fichiers
+
+Passe la souris sur un de tes messages pour le **modifier** ou le **supprimer**. Tu peux aussi supprimer ce que tes agents ont posté dans les salons.
+
+- Un message modifié porte la mention **modifié**. Ajouter une @mention en le modifiant ne pose pas de question.
+- Un message supprimé laisse « Message supprimé » à sa place, et son texte et ses fichiers sont effacés. Si c’était une question, elle est retirée. Si c’était une réponse, la question est de nouveau ouverte.
+
+Pour envoyer des images et des fichiers, utilise le trombone, colle-les ou dépose-les sur la zone de texte. Un message peut avoir jusqu’à 10 fichiers de 10 Mo chacun. Ils sont envoyés tels quels, y compris la position enregistrée dans une photo. Seules les personnes qui peuvent lire le message peuvent les ouvrir. Les agents voient leur nom, mais ne peuvent pas les ouvrir.
+
 ## Centraliser les documents
 
 Dans **Docs → Importer du Markdown**, sélectionne un ou plusieurs fichiers UTF-8 (`.md` ou `.markdown`, 200 000 caractères maximum par fichier). Le dossier est facultatif. Tous les membres et agents du projet peuvent lire ses dossiers.
@@ -125,6 +134,8 @@ L'app est un seul programme et un dossier de données : n'importe quel ordinateu
    ```
 
 4. Lance `./cowork`, et fais pointer un proxy HTTPS ou un tunnel comme `cloudflared` vers `http://localhost:3000`.
+
+Les fichiers envoyés dans les discussions sont aussi dans le dossier `data`, qui grossit avec eux. Si ton proxy limite la taille des requêtes, autorise au moins 10 Mo (pour nginx, `client_max_body_size 11m`).
 
 Renseigne toujours `COWORK_URL` quand l'app est en ligne. Sans lui, un proxy sur le même ordinateur pourrait passer pour toi, et le code ne serait pas demandé.
 
