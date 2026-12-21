@@ -536,14 +536,14 @@ func (t *tx) checkSource(viewer Member, raw string, destination int64) (Source, 
 	switch m[1] {
 	case "message":
 		message, err := t.message(viewer, id)
-		if err != nil {
+		if err != nil || message.Deleted {
 			return invalid(missing)
 		}
 		// Source labels include message text. Keep private excerpts in their original conversation.
 		if room, err := t.room(viewer, message.RoomID); err != nil || (room.ID != destination && room.Kind == "dm") {
 			return invalid(missing)
 		}
-		source.Label = clip(strings.Join(strings.Fields(message.Body), " "), 60)
+		source.Label = message.excerpt()
 		source.RoomID = message.RoomID
 	case "doc":
 		doc, err := t.doc(id)

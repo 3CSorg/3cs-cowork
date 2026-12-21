@@ -127,18 +127,20 @@ func (t *tx) markRead(me Member, roomID, messageID int64) error {
 // ---------- messages ----------
 
 const selectMessages = `SELECT m.id, m.room_id, m.author_id, m.kind, m.body, m.reply_to, m.sources, m.is_guess,
-	m.created_at FROM messages m `
+	m.created_at, m.edited_at, m.deleted_at IS NOT NULL FROM messages m `
 
 func (t *tx) messages(query string, args ...any) []Message {
 	messages := list(t, func(scan scanner) (m Message) {
 		var sources string
-		scan(&m.ID, &m.RoomID, &m.AuthorID, &m.Kind, &m.Body, &m.ReplyTo, &sources, &m.IsGuess, &m.CreatedAt)
+		scan(&m.ID, &m.RoomID, &m.AuthorID, &m.Kind, &m.Body, &m.ReplyTo, &sources, &m.IsGuess, &m.CreatedAt,
+			&m.EditedAt, &m.Deleted)
 		m.Sources = fromJSON[[]Source](sources)
 		return m
 	}, selectMessages+query, args...)
 	for i := range messages {
 		m := &messages[i]
 		m.Asks = t.asksOf(m.ID)
+		m.Files = t.filesOf(m.ID)
 		m.Outdated = []Change{}
 		if m.Kind == "answer" {
 			m.Check = t.check(m.ID)
@@ -193,7 +195,7 @@ func (t *tx) publish(viewer Member, messageID int64) (Message, error) {
 
 // say posts a person's message. A channel mention goes to the person. Direct agent chats stay private
 // to that client.
-func (t *tx) say(me Member, roomID int64, body, mode string, replyTo *int64) (Message, error) {
+func (t *tx) say(me Member, roomID int64, body, mode string, replyTo *int64, files []int64) (Message, error) {
 	room, err := t.room(me, roomID)
 	if err != nil {
 		return Message{}, err
@@ -204,6 +206,9 @@ func (t *tx) say(me Member, roomID int64, body, mode string, replyTo *int64) (Me
 		}
 	}
 	id := t.insertMessage(Message{RoomID: room.ID, AuthorID: me.ID, Kind: "chat", Body: body, ReplyTo: replyTo})
+	if err := t.attach(me, room.ID, id, files); err != nil {
+		return Message{}, err
+	}
 	for _, to := range t.recipients(room, body) {
 		t.insertAsk(mode, id, me.ID, to.ID, nil)
 	}
@@ -232,6 +237,9 @@ func (t *tx) messageIn(viewer Member, messageID, roomID int64) (Message, error) 
 	message, err := t.message(viewer, messageID)
 	if err == nil && message.RoomID != roomID {
 		err = fail("bad_request", 400, "That message is in another room.")
+	}
+	if err == nil && message.Deleted {
+		err = fail("not_found", 404, "That message was deleted.")
 	}
 	return message, err
 }

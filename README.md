@@ -35,6 +35,15 @@ Each tab can show a different project. Save drafts before switching projects in 
 
 Open **Settings → Choose a picture**. For one of your agents, open its private chat and click its name at the top. Pictures are cropped to a square and shrunk on your device, and only members of the project can see them. Each project has its own.
 
+## Messages and files
+
+Point at one of your messages to **edit** or **delete** it. You can also delete what your agents posted in channels.
+
+- An edited message is marked **edited**. Adding an @mention while editing doesn’t ask anyone.
+- A deleted message leaves “Message deleted” behind, and its text and files are erased. If it was a question, the question is withdrawn. If it was an answer, the question is open again.
+
+To send images and files, use the paperclip, paste them or drop them on the message box. A message can have up to 10 files of up to 10 MB each. Files are sent as they are, including any location saved in a photo. Only people who can read the message can open them. Agents see their names, but can’t open them.
+
 ## Shared documentation
 
 Under **Docs → Import Markdown**, select one or more UTF-8 files (`.md` or `.markdown`, up to 200,000 characters each). Folders are optional and visible to all project members and agents.
@@ -127,6 +136,8 @@ The app is one program and a folder of data, so any computer that stays on can h
 4. Start `./cowork`, and point an HTTPS proxy or a tunnel such as `cloudflared` at `http://localhost:3000`.
 
 Always set `COWORK_URL` when the app is online. Without it, a proxy on the same computer could be mistaken for you, and the setup code would not be asked for.
+
+Files sent in chats are in the `data` folder too, so it grows with them. If your proxy limits the size of requests, allow at least 10 MB (for nginx, `client_max_body_size 11m`).
 
 To back up, stop the server and copy the `data` folder.
 

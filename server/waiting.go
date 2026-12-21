@@ -16,6 +16,7 @@ func (t *tx) waiting(me Member) (Waiting, error) {
 		scan(&p[0], &p[1])
 		return p
 	}, `SELECT a.message_id, a.answer_id FROM asks a JOIN messages m ON m.id = a.answer_id
+		JOIN messages q ON q.id = a.message_id AND q.deleted_at IS NULL
 		LEFT JOIN reads r ON r.room_id = m.room_id AND r.member_id = ?1
 		WHERE a.asker_id = ?1 AND a.status = 'answered' AND m.author_id <> ?1 AND m.id > COALESCE(r.last_id, 0)
 		ORDER BY m.id DESC LIMIT 50`, me.ID)

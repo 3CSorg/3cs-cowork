@@ -98,11 +98,24 @@ export interface Message {
 	/** An answer that cites nothing. */
 	isGuess: boolean;
 	createdAt: number;
+	editedAt: number | null;
+	/** A deleted message is empty. It stays because others can point to it. */
+	deleted: boolean;
+	files: Array<FileInfo>;
 	asks: Array<Ask>;
 	/** For answers: what someone last said about it. */
 	check: { valid: boolean; by: number; at: number } | null;
 	/** For answers: what it relied on that is different now. */
 	outdated: Array<Change>;
+}
+
+/** A file sent with a message. Its content is at /api/files/{id}. */
+export interface FileInfo {
+	id: number;
+	name: string;
+	/** An image type the app can show, or "application/octet-stream" for anything else. */
+	kind: string;
+	size: number;
 }
 
 export interface Change {
@@ -237,6 +250,8 @@ export type ErrorCode =
 	| "bad_source"
 	| "bad_path"
 	| "bad_image"
+	| "file_too_big"
+	| "too_many_files"
 	| "doc_conflict"
 	| "doc_exists"
 	| "text_not_found"
@@ -245,6 +260,9 @@ export type ErrorCode =
 
 export const LIMITS = {
 	message: 8000,
+	/** Bytes in one file, and files in one message. */
+	file: 10 * 1024 * 1024,
+	files: 10,
 	doc: 200_000,
 	folder: 80,
 	title: 120,

@@ -69,10 +69,27 @@ CREATE TABLE IF NOT EXISTS messages (
 	reply_to INTEGER,
 	sources TEXT NOT NULL DEFAULT '[]',
 	is_guess INTEGER NOT NULL DEFAULT 0,
-	created_at INTEGER NOT NULL
+	created_at INTEGER NOT NULL,
+	edited_at INTEGER,
+	-- A deleted message keeps its row, without its content, because others can point to it.
+	deleted_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS messages_room ON messages (room_id, id);
 CREATE INDEX IF NOT EXISTS messages_author ON messages (author_id, created_at);
+-- Files sent with messages. Until the message is posted, message_id is empty.
+CREATE TABLE IF NOT EXISTS files (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	room_id INTEGER NOT NULL,
+	owner_id INTEGER NOT NULL,
+	message_id INTEGER,
+	position INTEGER NOT NULL DEFAULT 0,
+	name TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	size INTEGER NOT NULL,
+	created_at INTEGER NOT NULL,
+	body BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS files_message ON files (message_id);
 CREATE TABLE IF NOT EXISTS asks (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	kind TEXT NOT NULL,
@@ -151,6 +168,10 @@ CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
 	body, content = 'messages', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2'
 );
 CREATE TRIGGER IF NOT EXISTS messages_search AFTER INSERT ON messages BEGIN
+	INSERT INTO messages_fts (rowid, body) VALUES (new.id, new.body);
+END;
+CREATE TRIGGER IF NOT EXISTS messages_search_again AFTER UPDATE OF body ON messages BEGIN
+	INSERT INTO messages_fts (messages_fts, rowid, body) VALUES ('delete', old.id, old.body);
 	INSERT INTO messages_fts (rowid, body) VALUES (new.id, new.body);
 END;
 CREATE INDEX IF NOT EXISTS asks_answer ON asks (answer_id);

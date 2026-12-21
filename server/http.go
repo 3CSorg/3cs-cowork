@@ -62,6 +62,8 @@ func (s *Server) handler(web http.Handler) http.Handler {
 	handle("GET /api/ws", s.live)
 	handle("POST /hooks/{space}/{id}", s.hook)
 	handle("GET /api/members/{id}/avatar", s.avatar)
+	handle("POST /api/rooms/{id}/files", s.upload)
+	handle("GET /api/files/{id}", s.file)
 	handle("/mcp", s.mcp)
 	for pattern, f := range api {
 		handle(pattern, s.inProject(f))
@@ -127,7 +129,11 @@ var api = map[string]func(*call) (any, error){
 		return c.readRoom(c.me, c.id(), c.before(), pageSize)
 	},
 	"POST /api/rooms/{id}/messages": func(c *call) (any, error) {
-		body, err := text(c.body["body"], maxMessage, true)
+		files, err := c.fileIDs()
+		if err != nil {
+			return nil, err
+		}
+		body, err := text(c.body["body"], maxMessage, len(files) == 0)
 		if err != nil {
 			return nil, err
 		}
@@ -139,11 +145,19 @@ var api = map[string]func(*call) (any, error){
 		if n := c.body.number("replyTo"); n != 0 {
 			replyTo = &n
 		}
-		return c.say(c.me, c.id(), body, mode, replyTo)
+		return c.say(c.me, c.id(), body, mode, replyTo, files)
 	},
 	"POST /api/rooms/{id}/read": func(c *call) (any, error) {
 		return done, c.markRead(c.me, c.id(), c.body.number("messageId"))
 	},
+	"PATCH /api/messages/{id}": func(c *call) (any, error) {
+		body, err := text(c.body["body"], maxMessage, false)
+		if err != nil {
+			return nil, err
+		}
+		return c.editMessage(c.me, c.id(), body)
+	},
+	"DELETE /api/messages/{id}": func(c *call) (any, error) { return c.deleteMessage(c.me, c.id()) },
 	"POST /api/messages/{id}/check": func(c *call) (any, error) {
 		valid, ok := c.body["valid"].(bool)
 		if !ok {
@@ -232,6 +246,23 @@ var api = map[string]func(*call) (any, error){
 		return c.createSource(c.me, repo), nil
 	},
 	"POST /api/sources/{id}/remove": func(c *call) (any, error) { return done, c.removeSource(c.me, c.id()) },
+}
+
+// fileIDs reads the files that go with a message.
+func (c *call) fileIDs() ([]int64, error) {
+	files, ok := c.body["files"].([]any)
+	if !ok && c.body["files"] != nil {
+		return nil, fail("bad_request", 400)
+	}
+	ids := []int64{}
+	for _, file := range files {
+		id, ok := file.(float64)
+		if !ok {
+			return nil, fail("bad_request", 400)
+		}
+		ids = append(ids, int64(id))
+	}
+	return ids, nil
 }
 
 func (c *call) docEdit() (edit docEdit, err error) {

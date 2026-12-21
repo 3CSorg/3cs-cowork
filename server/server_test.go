@@ -64,6 +64,41 @@ func TestFailedRequestsLeaveNoProject(t *testing.T) {
 	}
 }
 
+func TestOlderProjectsCanChangeMessages(t *testing.T) {
+	dir := t.TempDir()
+	const id = "abcdefghjkmn"
+	db, err := sql.Open("sqlite", filepath.Join(dir, id+".db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Before messages could change, and before files.
+	old, _, _ := strings.Cut(schema, "CREATE INDEX IF NOT EXISTS messages_room")
+	old = strings.Replace(old, "created_at INTEGER NOT NULL,\n\tedited_at INTEGER,", "created_at INTEGER NOT NULL", 1)
+	old = strings.Replace(old, "\n\tdeleted_at INTEGER\n", "\n", 1)
+	if strings.Contains(old, "edited_at") || strings.Contains(old, "deleted_at") {
+		t.Fatal("the old schema has the new columns")
+	}
+	for _, q := range []string{old, "INSERT INTO messages (room_id, author_id, kind, body, created_at) VALUES (1, 1, 'chat', 'before', 1)"} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	for range 2 { // Opening it again must change nothing.
+		h, err := openHub(dir, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.do(func(t2 *tx) error {
+			if all := t2.messages(""); len(all) != 1 || all[0].Body != "before" || all[0].Deleted || all[0].EditedAt != nil {
+				t.Errorf("messages are %v", all)
+			}
+			return nil
+		})
+		h.db.Close()
+	}
+}
+
 func TestSetupCode(t *testing.T) {
 	local := func(change func(*http.Request)) *http.Request {
 		r := httptest.NewRequest("POST", "http://localhost:3000/api/spaces", nil)

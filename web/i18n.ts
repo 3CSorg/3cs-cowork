@@ -156,6 +156,17 @@ const en = {
 	allowMore: "Allow {n} more messages",
 	showEarlierGone: "That message is too far back to show.",
 
+	files: "Files",
+	addFiles: "Add images or files",
+	uploading: "Uploading…",
+	removeFile: "Remove {name}",
+	editMessage: "Edit message",
+	deleteMessage: "Delete message",
+	deleteConfirm: "Delete this message? This can't be undone.",
+	messageDeleted: "Message deleted",
+	edited: "edited",
+	editHint: "Enter to save, Escape to cancel. Adding an @mention here doesn't ask anyone.",
+
 	newDoc: "New doc",
 	docFolder: "Folder",
 	folderHint: "Choose or name a folder",
@@ -387,6 +398,17 @@ const fr: Record<TextKey, string> = {
 	allowMore: "Accorder {n} messages de plus",
 	showEarlierGone: "Ce message est trop ancien pour être affiché.",
 
+	files: "Fichiers",
+	addFiles: "Ajouter des images ou des fichiers",
+	uploading: "Envoi…",
+	removeFile: "Retirer {name}",
+	editMessage: "Modifier le message",
+	deleteMessage: "Supprimer le message",
+	deleteConfirm: "Supprimer ce message ? C'est définitif.",
+	messageDeleted: "Message supprimé",
+	edited: "modifié",
+	editHint: "Entrée pour enregistrer, Échap pour annuler. Ajouter une @mention ici ne pose pas de question.",
+
 	newDoc: "Nouvelle doc",
 	docFolder: "Dossier",
 	folderHint: "Choisir ou nommer un dossier",
@@ -481,6 +503,8 @@ const errorsEn: Record<ErrorCode, string> = {
 	bad_source: "A source isn't valid.",
 	bad_path: "Write files and folders from the root of the repo, like server/hub.go or web.",
 	bad_image: "This picture can't be read. Try a JPEG or PNG.",
+	file_too_big: "This file is too big. The limit is 10 MB.",
+	too_many_files: "A message can have up to 10 files.",
 	doc_conflict: "Someone saved a newer version.",
 	doc_exists: "This folder already has a doc with this title. Check archived docs too.",
 	text_not_found: "That text isn't in the doc.",
@@ -509,6 +533,8 @@ const errorsFr: Record<ErrorCode, string> = {
 	bad_source: "Une source n'est pas valide.",
 	bad_path: "Écris les fichiers et dossiers à partir de la racine du repo, comme server/hub.go ou web.",
 	bad_image: "Cette image est illisible. Essaie un JPEG ou un PNG.",
+	file_too_big: "Ce fichier est trop lourd. La limite est de 10 Mo.",
+	too_many_files: "Un message peut avoir jusqu'à 10 fichiers.",
 	doc_conflict: "Quelqu'un a enregistré une version plus récente.",
 	doc_exists: "Ce dossier contient déjà une doc de ce nom. Vérifie aussi les archives.",
 	text_not_found: "Ce texte n'est pas dans la doc.",
@@ -566,6 +592,13 @@ export function ago(ms: number): string {
 		return format.format(Math.round(seconds / 86_400), "day");
 	}
 	return new Intl.DateTimeFormat(lang, { dateStyle: "medium" }).format(ms);
+}
+
+export function fileSize(bytes: number): string {
+	const [size, unit] =
+		bytes < 1024 * 1024 ? [Math.max(bytes / 1024, 0.1), "kilobyte"] : [bytes / (1024 * 1024), "megabyte"];
+	const maximumFractionDigits = size < 10 ? 1 : 0;
+	return new Intl.NumberFormat(lang, { style: "unit", unit, maximumFractionDigits }).format(size);
 }
 
 export function clock(ms: number): string {

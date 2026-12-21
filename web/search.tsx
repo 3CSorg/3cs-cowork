@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { SearchResults } from "./shared.ts";
 import { ago, fullDate, t } from "./i18n.ts";
-import { api, attempt, nameOf, projectPath, roomLabel, useStore } from "./store.ts";
+import { api, attempt, excerpt, nameOf, projectPath, roomLabel, useStore } from "./store.ts";
 import { Empty, Icon } from "./ui.tsx";
 
 export function SearchView() {
@@ -80,7 +80,7 @@ export function SearchView() {
 								{results.messages.map((message) => (
 									<li key={message.id}>
 										<Link href={projectPath(`/room?id=${message.roomId}&m=${message.id}`)}>
-											<span className="clamp">{message.body}</span>
+											<span className="clamp">{excerpt(message)}</span>
 											<span className="muted" title={fullDate(message.createdAt)}>
 												{nameOf(message.authorId)} · {roomLabel(message.roomId)} · {ago(message.createdAt)}
 											</span>
