@@ -1,11 +1,11 @@
 "use client";
 
-import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import type { Member } from "./shared.ts";
 import { t } from "./i18n.ts";
 import type { TextKey } from "./i18n.ts";
-import { attempt, pictureUrl } from "./store.ts";
+import { attempt, pictureUrl, state } from "./store.ts";
 
 const ICONS = {
 	chevron: "M3 6l5 5 5-5",
@@ -53,7 +53,7 @@ export function Icon({ name }: { name: keyof typeof ICONS }) {
 	);
 }
 
-/** Round for people, square for agents, so you can tell them apart at a glance. */
+/** Filled for people, outlined for agents. Mine are in the accent color, the others keep one tone per person. */
 export function Avatar({ member, small }: { member: Member | undefined; small?: boolean }) {
 	const initials = (member?.name ?? "?")
 		.split(/[\s-]+/)
@@ -62,13 +62,10 @@ export function Avatar({ member, small }: { member: Member | undefined; small?: 
 		.join("")
 		.toUpperCase();
 	const picture = pictureUrl(member);
-	const hue = ((member?.ownerId ?? member?.id ?? 0) * 67 + 20) % 360;
+	const person = member?.ownerId ?? member?.id ?? 0;
+	const tone = person === state.boot?.me.id ? "mine" : `tone-${person % 4}`;
 	return (
-		<span
-			className={`avatar ${member?.kind ?? "human"} ${small ? "small" : ""}`}
-			style={{ "--hue": hue } as CSSProperties}
-			aria-hidden="true"
-		>
+		<span className={`avatar ${member?.kind ?? "human"} ${tone} ${small ? "small" : ""}`} aria-hidden="true">
 			{initials}
 			{picture && <img key={picture} src={picture} alt="" />}
 		</span>

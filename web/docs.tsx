@@ -196,7 +196,8 @@ function AddDocs({
 	);
 }
 
-export function DocsView() {
+/** The list. On a wide screen it stays beside the open doc. */
+export function DocsView({ openId }: { openId: number | null }) {
 	const router = useRouter();
 	const [dialog, setDialog] = useState<"new" | "import" | null>(null);
 	const folders = useFolders();
@@ -230,7 +231,7 @@ export function DocsView() {
 	}, [query, archived, docsVersion, folder]);
 
 	return (
-		<div className="page">
+		<div className="page docs-index">
 			<header className="page-head row">
 				<h1 className="grow">{t("docs")}</h1>
 				<button type="button" onClick={() => setDialog("import")}>
@@ -285,12 +286,18 @@ export function DocsView() {
 					<ul className="doc-list">
 						{docs?.map((doc) => (
 							<li key={doc.id}>
-								<Link href={projectPath(`/docs?id=${doc.id}`)}>
+								<Link
+									href={projectPath(`/docs?id=${doc.id}`)}
+									aria-current={doc.id === openId ? "page" : undefined}
+								>
 									<span className="row">
 										<Icon name="doc" />
 										<span className="strong grow">{doc.title}</span>
 										{doc.outdated.length > 0 && (
-											<span className="tag" title={doc.outdated.map((change) => change.label).join(", ")}>
+											<span
+												className="tag doubt"
+												title={doc.outdated.map((change) => change.label).join(", ")}
+											>
 												{t("outdated")}
 											</span>
 										)}

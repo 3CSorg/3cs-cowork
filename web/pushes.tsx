@@ -14,7 +14,8 @@ export function PushesView() {
 	const { boot, pushes } = useStore();
 	const [connecting, setConnecting] = useState(false);
 	const [asking, setAsking] = useState<Push | null>(null);
-	const [more, setMore] = useState(false);
+	// Another screen may have loaded the first page already.
+	const [more, setMore] = useState((pushes?.length ?? 0) >= PAGE);
 
 	const load = async (before?: number) => {
 		const found = await api<Array<Push>>("GET", `/pushes${before ? `?before=${before}` : ""}`);

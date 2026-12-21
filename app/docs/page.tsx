@@ -5,5 +5,10 @@ import { useId } from "../../web/place.ts";
 
 export default function DocsPage() {
 	const id = useId();
-	return id ? <DocView key={id} id={id} /> : <DocsView />;
+	return (
+		<div className={`docs ${id ? "has-doc" : ""}`}>
+			<DocsView openId={id} />
+			{id && <DocView key={id} id={id} />}
+		</div>
+	);
 }

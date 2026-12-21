@@ -4,6 +4,7 @@ import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from
 import Link from "next/link";
 import { LIMITS, channelRecipients } from "./shared.ts";
 import type { Answered, Ask, Member, Message, Room, Source } from "./shared.ts";
+import { Aside } from "./aside.tsx";
 import { Changes } from "./changes.tsx";
 import { AddAgent, MemberInfo } from "./dialogs.tsx";
 import { ago, clock, currentLang, dayLabel, fullDate, t } from "./i18n.ts";
@@ -84,7 +85,7 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 		});
 	};
 
-	return (
+	const page = (
 		<div className="page room">
 			<header className="page-head">
 				<RoomHeading room={room} other={other} onInfo={setInfo} />
@@ -126,6 +127,14 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 			</footer>
 			{info !== null && <MemberInfo id={info} onClose={() => setInfo(null)} />}
 		</div>
+	);
+	return room.kind === "channel" ? (
+		<div className="with-aside">
+			{page}
+			<Aside />
+		</div>
+	) : (
+		page
 	);
 }
 
@@ -283,7 +292,11 @@ function MessageItem(props: {
 	);
 	return (
 		<>
-			{newDay && <p className="day">{dayLabel(message.createdAt)}</p>}
+			{newDay && (
+				<p className="day">
+					<span>{dayLabel(message.createdAt)}</span>
+				</p>
+			)}
 			{isNew && <p className="new-line">{t("newMessages")}</p>}
 			<article id={`m-${message.id}`} className={`message ${message.kind} ${grouped ? "grouped" : ""}`}>
 				{grouped ? <span className="gutter" /> : <Avatar member={identity} />}
@@ -447,10 +460,11 @@ export function AskLine({ ask, message }: { ask: Ask; message: Message }) {
 						{text}
 					</button>
 				) : (
-					<span>{text}</span>
+					// The button says it already when the question is for me.
+					!(mine && open) && <span>{text}</span>
 				)}
 				{mine && open && (
-					<button type="button" className="link" onClick={() => setReplying(true)}>
+					<button type="button" className="primary small" onClick={() => setReplying(true)}>
 						{t("replyPersonally")}
 					</button>
 				)}
@@ -468,7 +482,7 @@ export function AskLine({ ask, message }: { ask: Ask; message: Message }) {
 				open &&
 				target?.kind === "human" &&
 				state.boot?.members.some((m) => m.ownerId === me && !m.removed) && (
-					<p className="hint">{t("askClient", { name: nameOf(message.authorId) })}</p>
+					<p className="hint tell">{t("askClient", { name: nameOf(message.authorId) })}</p>
 				)}
 			{replying && (
 				<Dialog title={t("replyPersonally")} onClose={close}>
@@ -522,12 +536,16 @@ function Trust({ message }: { message: Message }) {
 				check && <span>{t("confirmedBy", { name: nameOf(check.by), when: ago(check.at) })}</span>
 			)}
 			{(refuted || (unsure && (!check || outdated.length > 0))) && (
-				<button type="button" className="link" onClick={() => say(true)}>
+				<button type="button" className="small" onClick={() => say(true)}>
 					{t("stillTrue")}
 				</button>
 			)}
 			{!refuted && (
-				<button type="button" className="link muted" onClick={() => say(false)}>
+				<button
+					type="button"
+					className={outdated.length > 0 ? "small" : "link muted"}
+					onClick={() => say(false)}
+				>
 					{t("noLongerTrue")}
 				</button>
 			)}

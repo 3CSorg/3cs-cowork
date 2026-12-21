@@ -8,7 +8,7 @@ export const viewport: Viewport = { colorScheme: "light dark" };
 
 export default function Layout({ children }: { children: ReactNode }) {
 	return (
-		<html lang="en" suppressHydrationWarning>
+		<html lang="en" data-theme-by="3CatSpam" suppressHydrationWarning>
 			<body>
 				<Suspense>
 					<Shell>{children}</Shell>

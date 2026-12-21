@@ -49,9 +49,10 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 				aria-haspopup="dialog"
 				onClick={() => setDialog("projects")}
 			>
+				<img src="/icon.svg" alt="" width="28" height="28" />
 				<span className="grow">
-					<small>{t("projects")}</small>
 					{boot.space.name}
+					<small>{people.length === 1 ? t("onePerson") : t("projectCount", { n: people.length })}</small>
 				</span>
 				<Icon name="chevron" />
 			</button>
