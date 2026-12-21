@@ -29,6 +29,24 @@ CREATE TABLE IF NOT EXISTS tokens (
 	created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS tokens_member ON tokens (member_id);
+CREATE TABLE IF NOT EXISTS notifications (
+	endpoint TEXT PRIMARY KEY,
+	member_id INTEGER NOT NULL,
+	session TEXT NOT NULL,
+	p256dh BLOB NOT NULL,
+	auth BLOB NOT NULL,
+	version TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS notifications_member ON notifications (member_id);
+CREATE TRIGGER IF NOT EXISTS notifications_logout AFTER DELETE ON tokens BEGIN
+	DELETE FROM notifications WHERE session = OLD.hash;
+END;
+CREATE TABLE IF NOT EXISTS notification_settings (
+	member_id INTEGER NOT NULL,
+	scope TEXT NOT NULL,
+	settings TEXT NOT NULL,
+	PRIMARY KEY (member_id, scope)
+);
 -- A new picture gets a new version, which is part of its address.
 CREATE TABLE IF NOT EXISTS avatars (
 	member_id INTEGER PRIMARY KEY,

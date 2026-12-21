@@ -91,7 +91,7 @@ func (t *tx) checkAnswer(me Member, messageID int64, valid bool) (Message, error
 	}
 	t.exec("INSERT OR REPLACE INTO answer_checks (message_id, member_id, valid, created_at) VALUES (?, ?, ?, ?)",
 		messageID, me.ID, valid, now())
-	return t.publish(me, messageID)
+	return t.republish(me, messageID)
 }
 
 // ---------- finding messages ----------

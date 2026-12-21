@@ -131,6 +131,12 @@ Tant que Cowork ne tourne que sur ton ordinateur, GitHub ne peut pas le joindre 
 
 Pour un repo qui n'est pas sur GitHub, choisis **Connecter sans GitHub**. Tu obtiens un hook Git local (Git Bash sous Windows), ou un webhook signé si le serveur est en ligne. Le hook annonce un push avant que le serveur Git le confirme. Un push reçu deux fois ne compte qu'une fois.
 
+## Notifications du navigateur
+
+Un seul abonnement couvre tous tes projets sur ce navigateur. Choisis les notifications par projet et par salon. La pause, les heures silencieuses et les aperçus s’appliquent à tout ton compte. Les éléments en attente restent dans « On t’attend ».
+
+Utilise HTTPS et indique ton URL publique dans `COWORK_URL`. Sauvegarde la clé privée `vapid.key` du dossier de données avec tes bases. Si tu la perds, chaque navigateur devra se réabonner.
+
 ## Mettre en ligne
 
 L'app est un seul programme et un dossier de données : n'importe quel ordinateur qui reste allumé peut l'héberger. Garde les données sur un vrai disque : un service qui efface son disque au redémarrage les perdrait.
