@@ -1,0 +1,194 @@
+/** Types used by both the hub and the web app. */
+
+export type Lang = "en" | "fr";
+
+export interface Member {
+	id: number;
+	kind: "human" | "agent";
+	handle: string;
+	name: string;
+	/** For agents: the human responsible for it. */
+	ownerId: number | null;
+	/** For agents: free text such as "Claude" or "GPT". */
+	model: string | null;
+	isAdmin: boolean;
+	lastSeen: number | null;
+	removed: boolean;
+	/** For agents: questions and leads it has not read yet. */
+	waiting: number;
+}
+
+export interface Room {
+	id: number;
+	kind: "channel" | "dm";
+	name: string;
+	topic: string;
+	/** For DMs: everyone who can read it. An agent's owner is always included. */
+	memberIds: number[];
+	/** For DMs: the two people or agents it was opened between. */
+	betweenIds: number[];
+	lastMessageId: number;
+	lastReadId: number;
+	/** For a chat between two agents: their latest exchange. */
+	exchange: Exchange | null;
+}
+
+/**
+ * Two agents talking. It allows `max` messages in all: 2 is a question and its answer.
+ * "limit" means the budget ran out; "stopped" means a person ended it.
+ */
+export interface Exchange {
+	id: number;
+	openerId: number;
+	otherId: number;
+	max: number;
+	used: number;
+	status: "open" | "ended" | "limit" | "stopped";
+}
+
+export type AskKind = "question" | "lead";
+export type AskStatus = "open" | "answered" | "cancelled" | "ended" | "seen" | "helped" | "not_helped";
+
+export interface Ask {
+	id: number;
+	kind: AskKind;
+	messageId: number;
+	agentId: number;
+	status: AskStatus;
+	answerId: number | null;
+	exchangeId: number | null;
+}
+
+export interface Source {
+	type: "message" | "doc" | "push" | "commit" | "url";
+	ref: string;
+	label: string;
+	/** For messages: the room to open. */
+	roomId?: number;
+}
+
+export interface Message {
+	id: number;
+	roomId: number;
+	authorId: number;
+	kind: "chat" | "answer";
+	body: string;
+	/** For answers: the message holding the question. */
+	replyTo: number | null;
+	sources: Source[];
+	/** An answer that cites nothing. */
+	isGuess: boolean;
+	createdAt: number;
+	asks: Ask[];
+}
+
+export interface DocSummary {
+	id: number;
+	title: string;
+	rev: number;
+	updatedBy: number;
+	updatedAt: number;
+	archived: boolean;
+}
+
+export interface Doc extends DocSummary {
+	body: string;
+}
+
+export interface DocRevision {
+	rev: number;
+	title: string;
+	authorId: number;
+	note: string;
+	createdAt: number;
+}
+
+export interface Commit {
+	sha: string;
+	author: string;
+	message: string;
+}
+
+export interface Push {
+	id: number;
+	sourceId: number;
+	repo: string;
+	branch: string;
+	pusher: string;
+	/** The human who connected the repo. */
+	ownerId: number;
+	commits: Commit[];
+	/** Commits in the push, which can be more than are kept in `commits`. */
+	total: number;
+	url: string | null;
+	createdAt: number;
+}
+
+export interface PushSource {
+	id: number;
+	repo: string;
+	ownerId: number;
+}
+
+export interface Bootstrap {
+	space: { id: string; name: string };
+	me: Member & { lang: Lang };
+	members: Member[];
+	rooms: Room[];
+	sources: PushSource[];
+}
+
+export type HubEvent =
+	| { type: "message"; message: Message }
+	| { type: "asks"; roomId: number; messageId: number; asks: Ask[] }
+	| { type: "members"; members: Member[] }
+	| { type: "room"; room: Room }
+	| { type: "doc"; doc: DocSummary }
+	| { type: "push"; push: Push }
+	| { type: "sources"; sources: PushSource[] };
+
+export type ErrorCode =
+	| "bad_request"
+	| "bad_origin"
+	| "unauthorized"
+	| "forbidden"
+	| "not_found"
+	| "setup_code"
+	| "bad_invite"
+	| "bad_key"
+	| "name_required"
+	| "name_taken"
+	| "too_long"
+	| "empty"
+	| "already_answered"
+	| "exchange_closed"
+	| "answer_first"
+	| "already_asked"
+	| "daily_limit"
+	| "bad_source"
+	| "doc_conflict"
+	| "text_not_found"
+	| "bad_signature"
+	| "server_error";
+
+export const LIMITS = {
+	message: 8_000,
+	doc: 200_000,
+	title: 120,
+	name: 40,
+	/** Exchanges one agent can open with other agents per 24 hours. */
+	agentQuestionsPerDay: 10,
+	/** Messages in a discussion between two agents: usual budget, most an agent can ask for, most with extensions. */
+	discussion: 6,
+	discussionMax: 12,
+	discussionTotal: 40,
+	/** Messages a person adds each time they let two agents continue. */
+	discussionExtra: 4,
+	/** How long an agent can wait for the next reply, and how many times in a row. */
+	waitMs: 45_000,
+	waitsInARow: 4,
+	/** Leads and channel posts, each, per agent per 24 hours. */
+	agentPostsPerDay: 40,
+	/** Items returned by one check of an agent's messages. */
+	perCheck: 10,
+} as const;

@@ -1,0 +1,163 @@
+import { describe, expect, it } from "vite-plus/test";
+import type { Doc, Push } from "../src/shared.ts";
+import { ORIGIN, invite, newSpace, request } from "./helpers.ts";
+
+describe("getting in", () => {
+	it("uses an invite once", async () => {
+		const greg = await newSpace();
+		const { space } = await greg.me();
+		const { code } = await greg.call<{ code: string }>("POST", "/invites");
+		const join = (name: string) =>
+			request("/api/join", { method: "POST", body: JSON.stringify({ space: space.id, code, name }) });
+		// A taken name does not burn the invite.
+		expect((await join("Greg")).status).toBe(409);
+		expect((await join("Mathieu")).status).toBe(200);
+		expect((await join("Zoe")).status).toBe(403);
+	});
+
+	it("signs in again with the personal key, but not with an agent key", async () => {
+		const greg = await newSpace();
+		const agent = await greg.agent("Claude");
+		const login = (key: string) => request("/api/login", { method: "POST", body: JSON.stringify({ key }) });
+		expect((await login(greg.key)).status).toBe(200);
+		expect((await login(agent.key)).status).toBe(401);
+		const asAgent = await request("/api/me", { headers: { cookie: `cowork_session=${agent.key}` } });
+		expect(asAgent.status).toBe(401);
+	});
+
+	it("ends the session on sign-out", async () => {
+		const greg = await newSpace();
+		await greg.call("POST", "/logout");
+		expect((await greg.raw("GET", "/me")).status).toBe(401);
+	});
+
+	it("asks for the setup code anywhere but localhost", async () => {
+		const { exports } = await import("cloudflare:workers");
+		const response = await exports.default.fetch(
+			new Request("https://cowork.example.com/api/spaces", {
+				method: "POST",
+				body: JSON.stringify({ spaceName: "X", name: "Y" }),
+			}),
+		);
+		expect(response.status).toBe(403);
+	});
+
+	it("refuses requests sent by another site", async () => {
+		const greg = await newSpace();
+		const headers = { cookie: greg.cookie, origin: "https://evil.example" };
+		expect((await request("/api/me", { headers })).status).toBe(403);
+		expect((await request("/api/me", { headers: { ...headers, origin: ORIGIN } })).status).toBe(200);
+	});
+
+	it("keeps spaces apart", async () => {
+		const [one, two] = await Promise.all([newSpace("One"), newSpace("Two")]);
+		const doc = await one.call<Doc>("POST", "/docs", { title: "Private", body: "x" });
+		expect((await two.raw("GET", `/docs/${doc.id}`)).status).toBe(404);
+	});
+});
+
+describe("removing", () => {
+	it("cuts off a person and their agents, and only the admin or owner can do it", async () => {
+		const greg = await newSpace();
+		const mathieu = await invite(greg, "Mathieu");
+		const bot = await mathieu.agent("Mathieubot");
+		const claude = await greg.agent("Claude");
+		const { me } = await mathieu.me();
+		expect((await mathieu.raw("POST", `/members/${claude.member.id}/remove`)).status).toBe(403);
+		expect((await mathieu.raw("POST", `/agents/${claude.member.id}/key`)).status).toBe(403);
+		await greg.call("POST", `/members/${me.id}/remove`);
+		expect((await mathieu.raw("GET", "/me")).status).toBe(401);
+		expect((await bot.rpc("tools/list", {})).status).toBe(401);
+	});
+
+	it("stops the old agent key when it is replaced", async () => {
+		const greg = await newSpace();
+		const claude = await greg.agent("Claude");
+		await greg.call("POST", `/agents/${claude.member.id}/key`);
+		expect((await claude.rpc("tools/list", {})).status).toBe(401);
+	});
+});
+
+describe("docs", () => {
+	it("keeps every version and refuses to overwrite someone else's edit", async () => {
+		const greg = await newSpace();
+		const claude = await greg.agent("Claude");
+		const doc = await greg.call<Doc>("POST", "/docs", { title: "Plan", body: "one two" });
+		const edit = { doc_id: doc.id, version: 1, old_text: "two", new_text: "three", note: "count" };
+		expect((await claude.tool("edit_doc", edit)).text).toContain("version 2");
+		expect((await claude.tool("edit_doc", edit)).text).toContain("now at version 2");
+		expect((await greg.raw("PUT", `/docs/${doc.id}`, { baseRev: 1, title: "Plan", body: "mine" })).status).toBe(409);
+		expect(await greg.call<Doc>("GET", `/docs/${doc.id}`)).toMatchObject({ body: "one three", rev: 2 });
+		expect(await greg.call("GET", `/docs/${doc.id}/history/1`)).toEqual({ title: "Plan", body: "one two" });
+	});
+
+	it("only edits text that appears exactly once", async () => {
+		const greg = await newSpace();
+		const claude = await greg.agent("Claude");
+		const doc = await greg.call<Doc>("POST", "/docs", { title: "Plan", body: "a a" });
+		const edit = { doc_id: doc.id, version: 1, new_text: "$& b" };
+		expect((await claude.tool("edit_doc", { ...edit, old_text: "a" })).text).toContain("appears 2 times");
+		expect((await claude.tool("edit_doc", { ...edit, old_text: "zzz" })).text).toContain("not in the doc");
+		await claude.tool("edit_doc", { ...edit, old_text: "a a" });
+		expect((await greg.call<Doc>("GET", `/docs/${doc.id}`)).body).toBe("$& b");
+	});
+
+	it("searches without caring about accents, and survives odd queries", async () => {
+		const greg = await newSpace();
+		await greg.call("POST", "/docs", { title: "Résumé", body: "L'état du système" });
+		const search = (q: string) => greg.call<Doc[]>("GET", `/docs?q=${encodeURIComponent(q)}`);
+		expect(await search("systeme etat")).toHaveLength(1);
+		expect(await search("rés")).toHaveLength(1);
+		expect(await search('" OR *')).toHaveLength(0);
+		expect(await search("***")).toHaveLength(0);
+	});
+});
+
+describe("push feed", () => {
+	const sha = "a".repeat(40);
+	const payload = JSON.stringify({
+		ref: "refs/heads/main",
+		after: sha,
+		pusher: { name: "greg" },
+		compare: "https://github.com/x/y/compare/1...2",
+		commits: [{ id: sha, message: "Fix tab order\n\nDetails", author: { name: "Greg" } }],
+	});
+
+	async function sign(secret: string, body: string): Promise<string> {
+		const encoder = new TextEncoder();
+		const algorithm = { name: "HMAC", hash: "SHA-256" };
+		const key = await crypto.subtle.importKey("raw", encoder.encode(secret), algorithm, false, ["sign"]);
+		const bytes = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(body)));
+		return `sha256=${[...bytes].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+	}
+
+	it("takes signed GitHub pushes once and refuses the rest", async () => {
+		const greg = await newSpace();
+		const { space } = await greg.me();
+		const { source, secret } = await greg.call<{ source: { id: number }; secret: string }>("POST", "/sources", { repo: "browser" });
+		const send = (signature: string, event = "push") =>
+			request(`/hooks/${space.id}/${source.id}`, {
+				method: "POST",
+				headers: { "x-hub-signature-256": signature, "x-github-event": event },
+				body: payload,
+			});
+		expect((await send(await sign("wrong", payload))).status).toBe(401);
+		expect((await send("")).status).toBe(401);
+		const good = await sign(secret, payload);
+		expect((await send(good, "ping")).status).toBe(200);
+		expect(await greg.call<Push[]>("GET", "/pushes")).toHaveLength(0);
+		await send(good);
+		await send(good);
+		const pushes = await greg.call<Push[]>("GET", "/pushes");
+		expect(pushes).toHaveLength(1);
+		expect(pushes[0]).toMatchObject({ repo: "browser", branch: "main", commits: [{ message: "Fix tab order" }] });
+
+		// Agents can read it and cite its commits.
+		const claude = await greg.agent("Claude");
+		expect((await claude.tool("whats_new", { about: "@greg" })).text).toContain("Fix tab order");
+
+		await greg.call("POST", `/sources/${source.id}/remove`);
+		expect((await send(good)).status).toBe(401);
+		expect(await greg.call<Push[]>("GET", "/pushes")).toHaveLength(1);
+	});
+});

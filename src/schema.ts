@@ -1,0 +1,127 @@
+export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS members (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	kind TEXT NOT NULL,
+	handle TEXT NOT NULL UNIQUE,
+	name TEXT NOT NULL,
+	owner_id INTEGER,
+	model TEXT,
+	is_admin INTEGER NOT NULL DEFAULT 0,
+	lang TEXT NOT NULL DEFAULT 'en',
+	last_seen INTEGER,
+	removed_at INTEGER,
+	created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tokens (
+	hash TEXT PRIMARY KEY,
+	member_id INTEGER NOT NULL,
+	kind TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tokens_member ON tokens (member_id);
+CREATE TABLE IF NOT EXISTS invites (
+	hash TEXT PRIMARY KEY,
+	created_by INTEGER NOT NULL,
+	expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rooms (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	kind TEXT NOT NULL,
+	name TEXT NOT NULL,
+	topic TEXT NOT NULL DEFAULT '',
+	dm_key TEXT UNIQUE,
+	created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS room_members (
+	room_id INTEGER NOT NULL,
+	member_id INTEGER NOT NULL,
+	PRIMARY KEY (room_id, member_id)
+);
+CREATE TABLE IF NOT EXISTS reads (
+	room_id INTEGER NOT NULL,
+	member_id INTEGER NOT NULL,
+	last_id INTEGER NOT NULL,
+	PRIMARY KEY (room_id, member_id)
+);
+CREATE TABLE IF NOT EXISTS messages (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	room_id INTEGER NOT NULL,
+	author_id INTEGER NOT NULL,
+	kind TEXT NOT NULL,
+	body TEXT NOT NULL,
+	reply_to INTEGER,
+	sources TEXT NOT NULL DEFAULT '[]',
+	is_guess INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS messages_room ON messages (room_id, id);
+CREATE INDEX IF NOT EXISTS messages_author ON messages (author_id, created_at);
+CREATE TABLE IF NOT EXISTS asks (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	kind TEXT NOT NULL,
+	message_id INTEGER NOT NULL,
+	asker_id INTEGER NOT NULL,
+	agent_id INTEGER NOT NULL,
+	status TEXT NOT NULL DEFAULT 'open',
+	answer_id INTEGER,
+	answer_seen INTEGER NOT NULL DEFAULT 0,
+	exchange_id INTEGER,
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS asks_message ON asks (message_id);
+CREATE INDEX IF NOT EXISTS asks_agent ON asks (agent_id, status);
+CREATE INDEX IF NOT EXISTS asks_asker ON asks (asker_id, created_at);
+CREATE TABLE IF NOT EXISTS exchanges (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	room_id INTEGER NOT NULL,
+	opener_id INTEGER NOT NULL,
+	other_id INTEGER NOT NULL,
+	max INTEGER NOT NULL,
+	used INTEGER NOT NULL DEFAULT 1,
+	waits INTEGER NOT NULL DEFAULT 0,
+	status TEXT NOT NULL DEFAULT 'open',
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS exchanges_room ON exchanges (room_id, id);
+CREATE INDEX IF NOT EXISTS exchanges_opener ON exchanges (opener_id, created_at);
+CREATE TABLE IF NOT EXISTS docs (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	title TEXT NOT NULL,
+	body TEXT NOT NULL,
+	rev INTEGER NOT NULL,
+	updated_by INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS doc_revisions (
+	doc_id INTEGER NOT NULL,
+	rev INTEGER NOT NULL,
+	title TEXT NOT NULL,
+	body TEXT NOT NULL,
+	author_id INTEGER NOT NULL,
+	note TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (doc_id, rev)
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(title, body, tokenize = 'unicode61 remove_diacritics 2');
+CREATE TABLE IF NOT EXISTS sources (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	repo TEXT NOT NULL,
+	secret TEXT NOT NULL,
+	owner_id INTEGER NOT NULL,
+	removed_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS pushes (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	source_id INTEGER NOT NULL,
+	branch TEXT NOT NULL,
+	head TEXT NOT NULL,
+	pusher TEXT NOT NULL,
+	commits TEXT NOT NULL,
+	total INTEGER NOT NULL,
+	url TEXT,
+	created_at INTEGER NOT NULL,
+	UNIQUE (source_id, branch, head)
+);
+`;
