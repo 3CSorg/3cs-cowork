@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { loadBars } from "./bars.tsx";
 import { Entry, SaveKey } from "./entry.tsx";
 import { t } from "./i18n.ts";
+import { Pwa } from "./pwa.tsx";
 import { Sidebar } from "./sidebar.tsx";
 import { init, useStore } from "./store.ts";
 import { Icon } from "./ui.tsx";
@@ -24,6 +25,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
 	return (
 		<>
+			<Pwa />
 			{status === "loading" && <p className="loading">{t("loading")}</p>}
 			{status === "signedOut" && <Entry />}
 			{status === "ready" && newKey && <SaveKey value={newKey} />}

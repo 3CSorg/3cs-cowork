@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import test from "node:test";
+import { request as fetchHub } from "./helpers.ts";
+
+function request(path: string) {
+	return fetchHub(path, { headers: { Connection: "close" } });
+}
+
+test("the hub serves the installable export", { skip: !existsSync("out/index.html") }, async () => {
+	const response = await request("/manifest.webmanifest");
+	assert.equal(response.headers.get("content-type"), "application/manifest+json");
+	const manifest = await response.json();
+	assert.deepEqual(
+		[manifest.id, manifest.start_url, manifest.scope, manifest.display],
+		["/", "/", "/", "standalone"],
+	);
+	assert.deepEqual(
+		manifest.shortcuts.map((s: { url: string }) => s.url),
+		["/waiting", "/search", "/docs"],
+	);
+	for (const [path, size] of [
+		["/icon-192.png", 192],
+		["/icon-512.png", 512],
+		["/maskable.png", 512],
+		["/badge.png", 96],
+		["/apple-touch-icon.png", 180],
+	] as const) {
+		const icon = await request(path);
+		assert.equal(icon.headers.get("content-type"), "image/png");
+		const png = Buffer.from(await icon.arrayBuffer());
+		assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [size, size]);
+	}
+	const worker = await (await request("/sw.js")).text();
+	assert.ok(worker.startsWith('importScripts("/sw-push.js");'));
+	assert.ok(worker.includes('"/room.txt"'));
+	assert.ok(worker.includes('"/_next/static/'));
+	const push = await request("/sw-push.js");
+	assert.equal(push.status, 200);
+	await push.text();
+	const offline = await request("/offline.html");
+	assert.ok(offline.headers.has("content-security-policy"));
+	const html = await offline.text();
+	assert.match(html, /lang="fr"/);
+	assert.doesNotMatch(html, /<script/i);
+});

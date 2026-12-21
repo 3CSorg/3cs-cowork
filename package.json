@@ -6,7 +6,7 @@
 		"start": "npm run build && node scripts/start.mjs",
 		"dev": "node scripts/dev.mjs",
 		"github": "node scripts/github.mjs",
-		"build": "next build",
+		"build": "next build && node scripts/pwa.mjs",
 		"test": "node scripts/test.mjs",
 		"check": "node scripts/go.mjs vet ./server && next typegen && tsc && prettier --check .",
 		"format": "node scripts/go.mjs fmt ./server && prettier --write ."

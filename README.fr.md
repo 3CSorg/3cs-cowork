@@ -190,6 +190,10 @@ Ce script ne se met pas à jour lui-même. Après l'avoir modifié, réinstalle-
 
 Les données locales sont dans `data`, un fichier par projet. Supprimer ce dossier efface tes projets locaux.
 
+### Installer l’application
+
+Ouvre la version de production en HTTPS ou sur localhost. Dans les paramètres, choisis **Installer l’application** si ton navigateur le propose. Sur iPhone ou iPad, utilise **Partager → Sur l’écran d’accueil** dans Safari. Hors ligne, tu peux rouvrir l’interface. Les messages et les documents nécessitent une connexion. Termine ton brouillon avant de choisir **Recharger** quand une mise à jour est prête.
+
 ### Si tu viens de la version Cloudflare
 
 Le serveur tournait avec les outils locaux de Cloudflare. À son premier démarrage, le nouveau copie tes projets de `hub/.cloudflare/state` vers `data`. Les clés, les sessions et les agents continuent de marcher. L'ancien dossier est seulement lu : tu peux le supprimer après avoir vérifié que tout est là.

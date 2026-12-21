@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import { useRouter } from "next/navigation";
+import { InstallApp } from "./pwa.tsx";
 import { LIMITS } from "./shared.ts";
 import type { Member, Room } from "./shared.ts";
 import { adjustCrop, centredCrop, MAX_ZOOM, zoomOf } from "./crop.ts";
@@ -490,6 +491,7 @@ export function Settings({ onClose }: Props) {
 			)}
 			<h3>{t("language")}</h3>
 			<LangPicker />
+			<InstallApp />
 			<h3>{t("personalKey")}</h3>
 			{key ? (
 				<>
