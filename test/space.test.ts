@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vite-plus/test";
-import type { Doc, Push } from "../src/shared.ts";
+import { request as httpRequest } from "node:http";
+import { describe, it } from "node:test";
+import { expect } from "./expect.ts";
+import type { Doc, Push } from "../hub/src/shared.ts";
 import { ORIGIN, invite, newSpace, request } from "./helpers.ts";
 
 describe("getting in", () => {
@@ -8,7 +10,10 @@ describe("getting in", () => {
 		const { space } = await greg.me();
 		const { code } = await greg.call<{ code: string }>("POST", "/invites");
 		const join = (name: string) =>
-			request("/api/join", { method: "POST", body: JSON.stringify({ space: space.id, code, name }) });
+			request("/api/join", {
+				method: "POST",
+				body: JSON.stringify({ space: space.id, code, name }),
+			});
 		// A taken name does not burn the invite.
 		expect((await join("Greg")).status).toBe(409);
 		expect((await join("Mathieu")).status).toBe(200);
@@ -21,7 +26,9 @@ describe("getting in", () => {
 		const login = (key: string) => request("/api/login", { method: "POST", body: JSON.stringify({ key }) });
 		expect((await login(greg.key)).status).toBe(200);
 		expect((await login(agent.key)).status).toBe(401);
-		const asAgent = await request("/api/me", { headers: { cookie: `cowork_session=${agent.key}` } });
+		const asAgent = await request("/api/me", {
+			headers: { cookie: `cowork_session=${agent.key}` },
+		});
 		expect(asAgent.status).toBe(401);
 	});
 
@@ -32,14 +39,16 @@ describe("getting in", () => {
 	});
 
 	it("asks for the setup code anywhere but localhost", async () => {
-		const { exports } = await import("cloudflare:workers");
-		const response = await exports.default.fetch(
-			new Request("https://cowork.example.com/api/spaces", {
-				method: "POST",
-				body: JSON.stringify({ spaceName: "X", name: "Y" }),
-			}),
-		);
-		expect(response.status).toBe(403);
+		const status = await new Promise((resolve, reject) => {
+			const headers = { host: "cowork.example.com" };
+			const outside = httpRequest(`${ORIGIN}/api/spaces`, { method: "POST", headers }, (response) => {
+				response.resume();
+				resolve(response.statusCode);
+			});
+			outside.on("error", reject);
+			outside.end(JSON.stringify({ spaceName: "X", name: "Y" }));
+		});
+		expect(status).toBe(403);
 	});
 
 	it("refuses requests sent by another site", async () => {
@@ -86,9 +95,17 @@ describe("docs", () => {
 		const edit = { doc_id: doc.id, version: 1, old_text: "two", new_text: "three", note: "count" };
 		expect((await claude.tool("edit_doc", edit)).text).toContain("version 2");
 		expect((await claude.tool("edit_doc", edit)).text).toContain("now at version 2");
-		expect((await greg.raw("PUT", `/docs/${doc.id}`, { baseRev: 1, title: "Plan", body: "mine" })).status).toBe(409);
-		expect(await greg.call<Doc>("GET", `/docs/${doc.id}`)).toMatchObject({ body: "one three", rev: 2 });
-		expect(await greg.call("GET", `/docs/${doc.id}/history/1`)).toEqual({ title: "Plan", body: "one two" });
+		expect(
+			(await greg.raw("PUT", `/docs/${doc.id}`, { baseRev: 1, title: "Plan", body: "mine" })).status,
+		).toBe(409);
+		expect(await greg.call<Doc>("GET", `/docs/${doc.id}`)).toMatchObject({
+			body: "one three",
+			rev: 2,
+		});
+		expect(await greg.call("GET", `/docs/${doc.id}/history/1`)).toEqual({
+			title: "Plan",
+			body: "one two",
+		});
 	});
 
 	it("only edits text that appears exactly once", async () => {
@@ -105,7 +122,7 @@ describe("docs", () => {
 	it("searches without caring about accents, and survives odd queries", async () => {
 		const greg = await newSpace();
 		await greg.call("POST", "/docs", { title: "Résumé", body: "L'état du système" });
-		const search = (q: string) => greg.call<Doc[]>("GET", `/docs?q=${encodeURIComponent(q)}`);
+		const search = (q: string) => greg.call<Array<Doc>>("GET", `/docs?q=${encodeURIComponent(q)}`);
 		expect(await search("systeme etat")).toHaveLength(1);
 		expect(await search("rés")).toHaveLength(1);
 		expect(await search('" OR *')).toHaveLength(0);
@@ -134,7 +151,11 @@ describe("push feed", () => {
 	it("takes signed GitHub pushes once and refuses the rest", async () => {
 		const greg = await newSpace();
 		const { space } = await greg.me();
-		const { source, secret } = await greg.call<{ source: { id: number }; secret: string }>("POST", "/sources", { repo: "browser" });
+		const { source, secret } = await greg.call<{ source: { id: number }; secret: string }>(
+			"POST",
+			"/sources",
+			{ repo: "browser" },
+		);
 		const send = (signature: string, event = "push") =>
 			request(`/hooks/${space.id}/${source.id}`, {
 				method: "POST",
@@ -145,12 +166,16 @@ describe("push feed", () => {
 		expect((await send("")).status).toBe(401);
 		const good = await sign(secret, payload);
 		expect((await send(good, "ping")).status).toBe(200);
-		expect(await greg.call<Push[]>("GET", "/pushes")).toHaveLength(0);
+		expect(await greg.call<Array<Push>>("GET", "/pushes")).toHaveLength(0);
 		await send(good);
 		await send(good);
-		const pushes = await greg.call<Push[]>("GET", "/pushes");
+		const pushes = await greg.call<Array<Push>>("GET", "/pushes");
 		expect(pushes).toHaveLength(1);
-		expect(pushes[0]).toMatchObject({ repo: "browser", branch: "main", commits: [{ message: "Fix tab order" }] });
+		expect(pushes[0]).toMatchObject({
+			repo: "browser",
+			branch: "main",
+			commits: [{ message: "Fix tab order" }],
+		});
 
 		// Agents can read it and cite its commits.
 		const claude = await greg.agent("Claude");
@@ -158,6 +183,6 @@ describe("push feed", () => {
 
 		await greg.call("POST", `/sources/${source.id}/remove`);
 		expect((await send(good)).status).toBe(401);
-		expect(await greg.call<Push[]>("GET", "/pushes")).toHaveLength(1);
+		expect(await greg.call<Array<Push>>("GET", "/pushes")).toHaveLength(1);
 	});
 });

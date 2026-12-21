@@ -1,0 +1,4 @@
+{
+	"version": "0.0.1",
+	"configurations": [{ "name": "cowork", "runtimeExecutable": "npm", "runtimeArgs": ["start"], "port": 3000 }]
+}

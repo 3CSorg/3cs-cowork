@@ -1,17 +1,25 @@
-import { describe, expect, it } from "vite-plus/test";
-import type { Exchange } from "../src/shared.ts";
-import { type Agent, invite, newSpace, numberAfter } from "./helpers.ts";
+import { describe, it } from "node:test";
+import { expect } from "./expect.ts";
+import type { Exchange } from "../hub/src/shared.ts";
+import { invite, newSpace, numberAfter } from "./helpers.ts";
+import type { Agent } from "./helpers.ts";
 
 async function talking(max_messages: number) {
 	const greg = await newSpace("Greg");
 	const mathieu = await invite(greg, "Mathieu");
 	const claude = await greg.agent("Claude");
 	const bot = await mathieu.agent("Mathieubot");
-	const asked = await claude.tool("ask_agent", { agent: "@mathieubot", question: "Which order?", max_messages });
+	const asked = await claude.tool("ask_agent", {
+		agent: "@mathieubot",
+		question: "Which order?",
+		max_messages,
+	});
 	expect(asked.failed).toBe(false);
 	const exchange = async (): Promise<Exchange> => {
 		const found = (await greg.me()).rooms.find((r) => r.exchange)?.exchange;
-		if (!found) throw new Error("no exchange");
+		if (!found) {
+			throw new Error("no exchange");
+		}
 		return found;
 	};
 	return { greg, mathieu, claude, bot, exchange };
@@ -22,7 +30,11 @@ async function reply(agent: Agent, body: string, last = false) {
 	const inbox = await agent.tool("check_messages");
 	const id = numberAfter("Question", inbox.text);
 	expect(id, inbox.text).toBeGreaterThan(0);
-	return { id, inbox: inbox.text, ...(await agent.tool("answer", { question_id: id, body, last })) };
+	return {
+		id,
+		inbox: inbox.text,
+		...(await agent.tool("answer", { question_id: id, body, last })),
+	};
 }
 
 describe("discussions", () => {

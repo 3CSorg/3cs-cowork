@@ -1,26 +1,27 @@
 import { DurableObject } from "cloudflare:workers";
 import { handleMcp } from "./mcp.ts";
-import { type ParsedPush, parseGitHub, parseHook } from "./push.ts";
+import { parseGitHub, parseHook } from "./push.ts";
+import type { ParsedPush } from "./push.ts";
 import { SCHEMA } from "./schema.ts";
-import {
-	type Ask,
-	type AskKind,
-	type AskStatus,
-	type Bootstrap,
-	type Commit,
-	type Doc,
-	type DocRevision,
-	type DocSummary,
-	type Exchange,
-	type HubEvent,
-	type Lang,
-	LIMITS,
-	type Member,
-	type Message,
-	type Push,
-	type PushSource,
-	type Room,
-	type Source,
+import { LIMITS } from "./shared.ts";
+import type {
+	Ask,
+	AskKind,
+	AskStatus,
+	Bootstrap,
+	Commit,
+	Doc,
+	DocRevision,
+	DocSummary,
+	Exchange,
+	HubEvent,
+	Lang,
+	Member,
+	Message,
+	Push,
+	PushSource,
+	Room,
+	Source,
 } from "./shared.ts";
 import { HubError, errorResponse, newKey, randomId, sha256, slug, text, validSignature } from "./util.ts";
 
@@ -45,7 +46,7 @@ export interface InboxItem {
 	message: Message;
 	/** Set when the question is a turn in an exchange with another agent. */
 	exchange: Exchange | null;
-	before: Message[];
+	before: Array<Message>;
 }
 
 /** One space: its members, chat, docs and push feed. Every rule is enforced here. */
@@ -86,15 +87,21 @@ export class Hub extends DurableObject<Env> {
 		}
 
 		const at = `${request.method} ${url.pathname.slice("/api".length)}`;
-		if (at === "POST /spaces") return this.createSpace(spaceId, await readJson(request));
-		if (at === "POST /join") return this.join(spaceId, await readJson(request));
+		if (at === "POST /spaces") {
+			return this.createSpace(spaceId, await readJson(request));
+		}
+		if (at === "POST /join") {
+			return this.join(spaceId, await readJson(request));
+		}
 		if (at === "POST /login") {
 			const me = await this.authenticate(key, "key");
 			return Response.json({ session: await this.issue(spaceId, me.id, "session") });
 		}
 
 		const me = await this.authenticate(key, "session");
-		if (at === "GET /ws") return this.openSocket(request, me);
+		if (at === "GET /ws") {
+			return this.openSocket(request, me);
+		}
 		return this.api(at, url, me, request, spaceId, key);
 	}
 
@@ -239,7 +246,9 @@ export class Hub extends DurableObject<Env> {
 		lang?: Lang;
 	}): number {
 		const handle = slug(fields.name);
-		if (!handle) throw new HubError("name_required");
+		if (!handle) {
+			throw new HubError("name_required");
+		}
 		if (this.sql.exec("SELECT 1 FROM members WHERE handle = ?", handle).toArray().length > 0) {
 			throw new HubError("name_taken", 409, `The name @${handle} is taken.`);
 		}
@@ -262,10 +271,17 @@ export class Hub extends DurableObject<Env> {
 	}
 
 	private async createSpace(spaceId: string, body: Record<string, unknown>): Promise<Response> {
-		if (this.meta("name") !== null) throw new HubError("forbidden", 403);
+		if (this.meta("name") !== null) {
+			throw new HubError("forbidden", 403);
+		}
 		const spaceName = text(body.spaceName, LIMITS.name);
 		const lang = asLang(body.lang);
-		const id = this.addMember({ kind: "human", name: text(body.name, LIMITS.name), isAdmin: true, lang });
+		const id = this.addMember({
+			kind: "human",
+			name: text(body.name, LIMITS.name),
+			isAdmin: true,
+			lang,
+		});
 		this.sql.exec("INSERT INTO meta (key, value) VALUES ('name', ?)", spaceName);
 		this.insertRoom("channel", lang === "fr" ? "général" : "general", "", null);
 		return Response.json({
@@ -280,7 +296,9 @@ export class Hub extends DurableObject<Env> {
 		const invite = this.sql
 			.exec("SELECT 1 FROM invites WHERE hash = ? AND expires_at > ?", hash, Date.now())
 			.toArray();
-		if (invite.length === 0) throw new HubError("bad_invite", 403);
+		if (invite.length === 0) {
+			throw new HubError("bad_invite", 403);
+		}
 		const id = this.addMember({ kind: "human", name, lang: asLang(body.lang) });
 		this.sql.exec("DELETE FROM invites WHERE hash = ?", hash);
 		this.announceMembers();
@@ -321,8 +339,12 @@ export class Hub extends DurableObject<Env> {
 
 	private async replaceAgentKey(me: Member, spaceId: string, agentId: number): Promise<string> {
 		const agent = this.member(agentId);
-		if (agent.kind !== "agent" || agent.removed) throw new HubError("not_found", 404);
-		if (agent.ownerId !== me.id) throw new HubError("forbidden", 403);
+		if (agent.kind !== "agent" || agent.removed) {
+			throw new HubError("not_found", 404);
+		}
+		if (agent.ownerId !== me.id) {
+			throw new HubError("forbidden", 403);
+		}
 		this.sql.exec("DELETE FROM tokens WHERE member_id = ?", agentId);
 		return this.issue(spaceId, agentId, "agent");
 	}
@@ -333,7 +355,12 @@ export class Hub extends DurableObject<Env> {
 		if (target.id === me.id || !(me.isAdmin || target.ownerId === me.id)) {
 			throw new HubError("forbidden", 403);
 		}
-		const ids = [id, ...this.members().filter((m) => m.ownerId === id).map((m) => m.id)];
+		const ids = [
+			id,
+			...this.members()
+				.filter((m) => m.ownerId === id)
+				.map((m) => m.id),
+		];
 		for (const memberId of ids) {
 			this.sql.exec("UPDATE members SET removed_at = ? WHERE id = ?", Date.now(), memberId);
 			this.sql.exec("DELETE FROM tokens WHERE member_id = ?", memberId);
@@ -344,7 +371,9 @@ export class Hub extends DurableObject<Env> {
 				memberId,
 			);
 			this.sql.exec("UPDATE sources SET removed_at = ? WHERE owner_id = ?", Date.now(), memberId);
-			for (const socket of this.ctx.getWebSockets(String(memberId))) socket.close(4001, "removed");
+			for (const socket of this.ctx.getWebSockets(String(memberId))) {
+				socket.close(4001, "removed");
+			}
 		}
 		this.announceMembers();
 		this.broadcast({ type: "sources", sources: this.listSources() });
@@ -360,22 +389,24 @@ export class Hub extends DurableObject<Env> {
 	}
 
 	/** Includes removed members, so old messages keep their author. */
-	members(): Member[] {
+	members(): Array<Member> {
 		return this.sql.exec(`${MEMBERS} ORDER BY m.id`).toArray().map(toMember);
 	}
 
 	member(id: number): Member {
 		const row = this.sql.exec(`${MEMBERS} WHERE m.id = ?`, id).toArray()[0];
-		if (!row) throw new HubError("not_found", 404, "No such member.");
+		if (!row) {
+			throw new HubError("not_found", 404, "No such member.");
+		}
 		return toMember(row);
 	}
 
 	memberByHandle(handle: string): Member {
 		const name = handle.trim().replace(/^@/, "").toLowerCase();
-		const row = this.sql
-			.exec(`${MEMBERS} WHERE m.handle = ? AND m.removed_at IS NULL`, name)
-			.toArray()[0];
-		if (!row) throw new HubError("not_found", 404, `Nobody here is called @${name}.`);
+		const row = this.sql.exec(`${MEMBERS} WHERE m.handle = ? AND m.removed_at IS NULL`, name).toArray()[0];
+		if (!row) {
+			throw new HubError("not_found", 404, `Nobody here is called @${name}.`);
+		}
 		return toMember(row);
 	}
 
@@ -392,7 +423,7 @@ export class Hub extends DurableObject<Env> {
 
 	// ---------- rooms ----------
 
-	rooms(viewer: Member): Room[] {
+	rooms(viewer: Member): Array<Room> {
 		return this.sql
 			.exec("SELECT * FROM rooms ORDER BY kind, id")
 			.toArray()
@@ -404,7 +435,9 @@ export class Hub extends DurableObject<Env> {
 	room(viewer: Member, id: number): Room {
 		const row = this.sql.exec("SELECT * FROM rooms WHERE id = ?", id).toArray()[0];
 		const room = row && this.toRoom(row, viewer.id);
-		if (!room || !canSee(room, viewer.id)) throw new HubError("not_found", 404, "No such room.");
+		if (!room || !canSee(room, viewer.id)) {
+			throw new HubError("not_found", 404, "No such room.");
+		}
 		return room;
 	}
 
@@ -446,10 +479,14 @@ export class Hub extends DurableObject<Env> {
 	}
 
 	private createChannel(me: Member, body: Record<string, unknown>): Room {
-		const name = text(body.name, LIMITS.name).replace(/^#/, "").trim().toLowerCase().replace(/\s+/g, "-");
-		if (!name) throw new HubError("name_required");
+		const name = text(body.name, LIMITS.name).replace(/^#/, "").trim().toLowerCase().replaceAll(/\s+/g, "-");
+		if (!name) {
+			throw new HubError("name_required");
+		}
 		const taken = this.sql.exec("SELECT 1 FROM rooms WHERE kind = 'channel' AND name = ?", name).toArray();
-		if (taken.length > 0) throw new HubError("name_taken", 409);
+		if (taken.length > 0) {
+			throw new HubError("name_taken", 409);
+		}
 		const id = this.insertRoom("channel", name, text(body.topic, LIMITS.title, false), null);
 		this.announceRoom(id);
 		return this.room(me, id);
@@ -458,14 +495,22 @@ export class Hub extends DurableObject<Env> {
 	/** Opens the private room between two members, creating it the first time. */
 	openDm(me: Member, otherId: number): Room {
 		const other = this.member(otherId);
-		if (other.id === me.id || other.removed) throw new HubError("bad_request");
+		if (other.id === me.id || other.removed) {
+			throw new HubError("bad_request");
+		}
 		const pair = [me.id, other.id].sort((a, b) => a - b);
 		const dmKey = pair.join(":");
 		const existing = this.sql.exec("SELECT id FROM rooms WHERE dm_key = ?", dmKey).toArray()[0];
-		if (existing) return this.room(me, Number(existing.id));
+		if (existing) {
+			return this.room(me, Number(existing.id));
+		}
 		const id = this.insertRoom("dm", "", "", dmKey);
 		const readers = new Set(pair);
-		for (const member of [me, other]) if (member.ownerId) readers.add(member.ownerId);
+		for (const member of [me, other]) {
+			if (member.ownerId) {
+				readers.add(member.ownerId);
+			}
+		}
 		for (const memberId of readers) {
 			this.sql.exec("INSERT INTO room_members (room_id, member_id) VALUES (?, ?)", id, memberId);
 		}
@@ -475,10 +520,14 @@ export class Hub extends DurableObject<Env> {
 
 	private announceRoom(id: number): void {
 		for (const member of this.members()) {
-			if (member.kind !== "human" || member.removed) continue;
+			if (member.kind !== "human" || member.removed) {
+				continue;
+			}
 			const row = this.sql.exec("SELECT * FROM rooms WHERE id = ?", id).one();
 			const room = this.toRoom(row, member.id);
-			if (canSee(room, member.id)) this.send(member.id, { type: "room", room });
+			if (canSee(room, member.id)) {
+				this.send(member.id, { type: "room", room });
+			}
 		}
 	}
 
@@ -495,7 +544,7 @@ export class Hub extends DurableObject<Env> {
 
 	// ---------- messages ----------
 
-	readRoom(viewer: Member, roomId: number, before: number, limit: number): Message[] {
+	readRoom(viewer: Member, roomId: number, before: number, limit: number): Array<Message> {
 		this.room(viewer, roomId);
 		return this.sql
 			.exec(
@@ -511,7 +560,9 @@ export class Hub extends DurableObject<Env> {
 
 	message(viewer: Member, id: number): Message {
 		const row = this.sql.exec("SELECT * FROM messages WHERE id = ?", id).toArray()[0];
-		if (!row) throw new HubError("not_found", 404, `There is no message ${id}.`);
+		if (!row) {
+			throw new HubError("not_found", 404, `There is no message ${id}.`);
+		}
 		this.room(viewer, Number(row.room_id));
 		return this.toMessage(row);
 	}
@@ -525,15 +576,18 @@ export class Hub extends DurableObject<Env> {
 			kind: row.kind === "answer" ? "answer" : "chat",
 			body: String(row.body),
 			replyTo: row.reply_to === null ? null : Number(row.reply_to),
-			sources: JSON.parse(String(row.sources)) as Source[],
+			sources: JSON.parse(String(row.sources)) as Array<Source>,
 			isGuess: row.is_guess === 1,
 			createdAt: Number(row.created_at),
 			asks: this.asksOf(id),
 		};
 	}
 
-	private asksOf(messageId: number): Ask[] {
-		return this.sql.exec("SELECT * FROM asks WHERE message_id = ? ORDER BY id", messageId).toArray().map(toAsk);
+	private asksOf(messageId: number): Array<Ask> {
+		return this.sql
+			.exec("SELECT * FROM asks WHERE message_id = ? ORDER BY id", messageId)
+			.toArray()
+			.map(toAsk);
 	}
 
 	private insertMessage(fields: {
@@ -542,7 +596,7 @@ export class Hub extends DurableObject<Env> {
 		kind: Message["kind"];
 		body: string;
 		replyTo: number | null;
-		sources?: Source[];
+		sources?: Array<Source>;
 		isGuess?: boolean;
 	}): number {
 		return Number(
@@ -586,14 +640,18 @@ export class Hub extends DurableObject<Env> {
 	private publish(viewer: Member, messageId: number): Message {
 		const message = this.message(viewer, messageId);
 		this.broadcast({ type: "message", message }, message.roomId);
-		if (message.asks.length > 0) this.announceMembers();
+		if (message.asks.length > 0) {
+			this.announceMembers();
+		}
 		return message;
 	}
 
 	/** A person writes. Agents they mention, or the agent in a DM, get a question or a lead that waits for them. */
 	private say(me: Member, input: NewMessage): Message {
 		const room = this.room(me, input.roomId);
-		if (input.replyTo) this.requireSameRoom(me, input.replyTo, room.id);
+		if (input.replyTo) {
+			this.requireSameRoom(me, input.replyTo, room.id);
+		}
 		const messageId = this.insertMessage({
 			roomId: room.id,
 			authorId: me.id,
@@ -608,11 +666,13 @@ export class Hub extends DurableObject<Env> {
 		return this.publish(me, messageId);
 	}
 
-	private addressedAgents(room: Room, body: string): Member[] {
+	private addressedAgents(room: Room, body: string): Array<Member> {
 		const agents = this.members().filter((m) => m.kind === "agent" && !m.removed && canSee(room, m.id));
 		const mentioned = new Set([...body.matchAll(MENTION)].map((m) => m[1]?.toLowerCase()));
 		const named = agents.filter((a) => mentioned.has(a.handle));
-		if (named.length > 0 || room.kind === "channel") return named;
+		if (named.length > 0 || room.kind === "channel") {
+			return named;
+		}
 		// In a DM with one agent there is no need to mention it.
 		const present = agents.filter((a) => room.betweenIds.includes(a.id));
 		return present.length === 1 ? present : [];
@@ -620,19 +680,30 @@ export class Hub extends DurableObject<Env> {
 
 	private requireSameRoom(viewer: Member, messageId: number, roomId: number): Message {
 		const message = this.message(viewer, messageId);
-		if (message.roomId !== roomId) throw new HubError("bad_request", 400, "That message is in another room.");
+		if (message.roomId !== roomId) {
+			throw new HubError("bad_request", 400, "That message is in another room.");
+		}
 		return message;
 	}
 
 	private cancelAsk(me: Member, id: number): void {
 		const row = this.sql.exec("SELECT * FROM asks WHERE id = ?", id).toArray()[0];
-		if (!row) throw new HubError("not_found", 404);
+		if (!row) {
+			throw new HubError("not_found", 404);
+		}
 		const asker = this.member(Number(row.asker_id));
 		const agent = this.member(Number(row.agent_id));
-		if (![asker.id, asker.ownerId, agent.ownerId].includes(me.id)) throw new HubError("forbidden", 403);
-		if (row.status !== "open") throw new HubError("already_answered", 409);
-		if (row.exchange_id !== null) this.stopExchange(me, Number(row.exchange_id));
-		else this.setAsk(id, "cancelled", null);
+		if (![asker.id, asker.ownerId, agent.ownerId].includes(me.id)) {
+			throw new HubError("forbidden", 403);
+		}
+		if (row.status !== "open") {
+			throw new HubError("already_answered", 409);
+		}
+		if (row.exchange_id !== null) {
+			this.stopExchange(me, Number(row.exchange_id));
+		} else {
+			this.setAsk(id, "cancelled", null);
+		}
 	}
 
 	private setAsk(id: number, status: AskStatus, answerId: number | null): void {
@@ -662,7 +733,9 @@ export class Hub extends DurableObject<Env> {
 
 	private exchange(id: number): Exchange & { roomId: number } {
 		const row = this.sql.exec("SELECT * FROM exchanges WHERE id = ?", id).toArray()[0];
-		if (!row) throw new HubError("not_found", 404);
+		if (!row) {
+			throw new HubError("not_found", 404);
+		}
 		return { ...toExchange(row), roomId: Number(row.room_id) };
 	}
 
@@ -670,24 +743,32 @@ export class Hub extends DurableObject<Env> {
 	private closeExchange(id: number, status: "ended" | "limit" | "stopped"): void {
 		const { roomId, openerId, otherId } = this.exchange(id);
 		this.sql.exec("UPDATE exchanges SET status = ? WHERE id = ?", status, id);
-		const pending = this.sql.exec("SELECT id FROM asks WHERE exchange_id = ? AND status = 'open'", id).toArray();
+		const pending = this.sql
+			.exec("SELECT id FROM asks WHERE exchange_id = ? AND status = 'open'", id)
+			.toArray();
 		for (const ask of pending) {
 			this.setAsk(Number(ask.id), status === "stopped" ? "cancelled" : "ended", null);
 		}
 		this.announceRoom(roomId);
-		for (const agentId of [openerId, otherId]) this.waiters.get(agentId)?.();
+		for (const agentId of [openerId, otherId]) {
+			this.waiters.get(agentId)?.();
+		}
 	}
 
 	/** Only the two agents' owners decide about an exchange. */
 	private ownExchange(me: Member, id: number): Exchange & { roomId: number } {
 		const exchange = this.exchange(id);
 		const owners = [exchange.openerId, exchange.otherId].map((agentId) => this.member(agentId).ownerId);
-		if (!owners.includes(me.id)) throw new HubError("forbidden", 403);
+		if (!owners.includes(me.id)) {
+			throw new HubError("forbidden", 403);
+		}
 		return exchange;
 	}
 
 	private stopExchange(me: Member, id: number): void {
-		if (this.ownExchange(me, id).status !== "open") throw new HubError("exchange_closed", 409);
+		if (this.ownExchange(me, id).status !== "open") {
+			throw new HubError("exchange_closed", 409);
+		}
 		this.closeExchange(id, "stopped");
 	}
 
@@ -697,8 +778,12 @@ export class Hub extends DurableObject<Env> {
 		const max = exchange.max + LIMITS.discussionExtra;
 		const latest = this.exchangeIn(exchange.roomId)?.id === id;
 		const gone = [exchange.openerId, exchange.otherId].some((agentId) => this.member(agentId).removed);
-		if (!latest || gone) throw new HubError("exchange_closed", 409);
-		if (max > LIMITS.discussionTotal) throw new HubError("daily_limit", 409);
+		if (!latest || gone) {
+			throw new HubError("exchange_closed", 409);
+		}
+		if (max > LIMITS.discussionTotal) {
+			throw new HubError("daily_limit", 409);
+		}
 		this.sql.exec("UPDATE exchanges SET max = ?, status = 'open', waits = 0 WHERE id = ?", max, id);
 		if (exchange.status !== "open") {
 			const last = this.sql
@@ -711,7 +796,9 @@ export class Hub extends DurableObject<Env> {
 			const answered = last.answer_id !== null;
 			const [from, to] = answered ? [last.agent_id, last.asker_id] : [last.asker_id, last.agent_id];
 			const messageId = Number(answered ? last.answer_id : last.message_id);
-			if (answered) this.sql.exec("UPDATE asks SET answer_seen = 1 WHERE answer_id = ?", messageId);
+			if (answered) {
+				this.sql.exec("UPDATE asks SET answer_seen = 1 WHERE answer_id = ?", messageId);
+			}
 			this.insertAsk("question", messageId, Number(from), Number(to), id);
 			const asks = this.asksOf(messageId);
 			this.broadcast({ type: "asks", roomId: exchange.roomId, messageId, asks }, exchange.roomId);
@@ -724,8 +811,12 @@ export class Hub extends DurableObject<Env> {
 	/** An agent has nothing to add: the exchange ends without another message. */
 	endDiscussion(agent: Member, askId: number): void {
 		const ask = this.askFor(agent, askId, "question");
-		if (ask.exchangeId === null) throw new HubError("bad_request", 400, "That is a person's question. Answer it.");
-		if (ask.status !== "open") throw new HubError("exchange_closed", 409, "It is already over.");
+		if (ask.exchangeId === null) {
+			throw new HubError("bad_request", 400, "That is a person's question. Answer it.");
+		}
+		if (ask.status !== "open") {
+			throw new HubError("exchange_closed", 409, "It is already over.");
+		}
 		this.closeExchange(ask.exchangeId, "ended");
 	}
 
@@ -738,7 +829,9 @@ export class Hub extends DurableObject<Env> {
 				agent.id,
 			)
 			.toArray()[0];
-		if (!due) return "reply"; // It already came, or the exchange was stopped. check_messages tells which.
+		if (!due) {
+			return "reply";
+		} // It already came, or the exchange was stopped. check_messages tells which.
 		if (Number(due.waits) >= LIMITS.waitsInARow) {
 			throw new HubError(
 				"daily_limit",
@@ -751,7 +844,9 @@ export class Hub extends DurableObject<Env> {
 		return new Promise((resolve) => {
 			const finish = (result: "reply" | "timeout") => {
 				clearTimeout(timer);
-				if (this.waiters.get(agent.id) === wake) this.waiters.delete(agent.id);
+				if (this.waiters.get(agent.id) === wake) {
+					this.waiters.delete(agent.id);
+				}
 				resolve(result);
 			};
 			const wake = () => finish("reply");
@@ -763,7 +858,7 @@ export class Hub extends DurableObject<Env> {
 	// ---------- what agents can do ----------
 
 	/** Open questions and new leads for an agent, oldest first, plus answers to what it asked. */
-	inbox(agent: Member): { items: InboxItem[]; waiting: number; answers: Message[] } {
+	inbox(agent: Member): { items: Array<InboxItem>; waiting: number; answers: Array<Message> } {
 		const open = this.sql
 			.exec("SELECT * FROM asks WHERE agent_id = ? AND status = 'open' ORDER BY id", agent.id)
 			.toArray()
@@ -773,9 +868,18 @@ export class Hub extends DurableObject<Env> {
 			const exchange = ask.exchangeId === null ? null : this.exchange(ask.exchangeId);
 			// In a discussion the agent already has the earlier messages, unless it is just joining.
 			const before = exchange && exchange.used > 2 ? 2 : 4;
-			return { ask, message, exchange, before: this.readRoom(agent, message.roomId, message.id, before) };
+			return {
+				ask,
+				message,
+				exchange,
+				before: this.readRoom(agent, message.roomId, message.id, before),
+			};
 		});
-		for (const { ask } of items) if (ask.kind === "lead") this.setAsk(ask.id, "seen", null);
+		for (const { ask } of items) {
+			if (ask.kind === "lead") {
+				this.setAsk(ask.id, "seen", null);
+			}
+		}
 		const answered = this.sql
 			.exec(
 				`UPDATE asks SET answer_seen = 1
@@ -797,10 +901,14 @@ export class Hub extends DurableObject<Env> {
 	 * The one answer a question gets. In a discussion with budget left it also passes
 	 * the turn to the other agent, unless this agent says it is the last message.
 	 */
-	answer(agent: Member, askId: number, body: string, refs: string[], last: boolean): Message {
+	answer(agent: Member, askId: number, body: string, refs: Array<string>, last: boolean): Message {
 		const ask = this.askFor(agent, askId, "question");
 		if (ask.status === "cancelled") {
-			throw new HubError("already_answered", 409, "This question was withdrawn, or the exchange was stopped. Do not answer it.");
+			throw new HubError(
+				"already_answered",
+				409,
+				"This question was withdrawn, or the exchange was stopped. Do not answer it.",
+			);
 		}
 		if (ask.status !== "open") {
 			throw new HubError(
@@ -821,7 +929,9 @@ export class Hub extends DurableObject<Env> {
 			isGuess: sources.length === 0,
 		});
 		this.setAsk(askId, "answered", messageId);
-		if (ask.exchangeId === null) return this.publish(agent, messageId);
+		if (ask.exchangeId === null) {
+			return this.publish(agent, messageId);
+		}
 
 		this.sql.exec("UPDATE exchanges SET used = used + 1, waits = 0 WHERE id = ?", ask.exchangeId);
 		const { max, used, openerId, otherId, roomId } = this.exchange(ask.exchangeId);
@@ -848,19 +958,29 @@ export class Hub extends DurableObject<Env> {
 		if (target.kind !== "agent") {
 			throw new HubError("bad_request", 400, `@${target.handle} is a person. Use post_message instead.`);
 		}
-		if (target.id === agent.id) throw new HubError("bad_request", 400, "You cannot write to yourself.");
-		if (kind === "question") this.requireNoOpenExchange(agent, target);
+		if (target.id === agent.id) {
+			throw new HubError("bad_request", 400, "You cannot write to yourself.");
+		}
+		if (kind === "question") {
+			this.requireNoOpenExchange(agent, target);
+		}
 		const since = Date.now() - DAY;
 		const sent =
 			kind === "question"
-				? this.sql.exec("SELECT COUNT(*) AS n FROM exchanges WHERE opener_id = ? AND created_at > ?", agent.id, since)
+				? this.sql.exec(
+						"SELECT COUNT(*) AS n FROM exchanges WHERE opener_id = ? AND created_at > ?",
+						agent.id,
+						since,
+					)
 				: this.sql.exec(
 						"SELECT COUNT(*) AS n FROM asks WHERE asker_id = ? AND kind = 'lead' AND created_at > ?",
 						agent.id,
 						since,
 					);
 		const limit = kind === "question" ? LIMITS.agentQuestionsPerDay : LIMITS.agentPostsPerDay;
-		if (Number(sent.one().n) >= limit) throw dailyLimit(limit);
+		if (Number(sent.one().n) >= limit) {
+			throw dailyLimit(limit);
+		}
 		const checked = text(body, LIMITS.message);
 		const room = this.openDm(agent, target.id);
 		const messageId = this.insertMessage({
@@ -886,7 +1006,9 @@ export class Hub extends DurableObject<Env> {
 			exchangeId = Number(id);
 		}
 		this.insertAsk(kind, messageId, agent.id, target.id, exchangeId);
-		if (exchangeId !== null) this.announceRoom(room.id);
+		if (exchangeId !== null) {
+			this.announceRoom(room.id);
+		}
 		return this.publish(agent, messageId);
 	}
 
@@ -899,7 +1021,9 @@ export class Hub extends DurableObject<Env> {
 				target.id,
 			)
 			.toArray()[0];
-		if (!pending) return;
+		if (!pending) {
+			return;
+		}
 		if (Number(pending.agent_id) === agent.id) {
 			throw new HubError(
 				"answer_first",
@@ -934,7 +1058,9 @@ export class Hub extends DurableObject<Env> {
 				)
 				.one().n,
 		);
-		if (sent >= LIMITS.agentPostsPerDay) throw dailyLimit(LIMITS.agentPostsPerDay);
+		if (sent >= LIMITS.agentPostsPerDay) {
+			throw dailyLimit(LIMITS.agentPostsPerDay);
+		}
 		const messageId = this.insertMessage({
 			roomId: room.id,
 			authorId: agent.id,
@@ -954,7 +1080,9 @@ export class Hub extends DurableObject<Env> {
 		const row = this.sql
 			.exec("SELECT * FROM asks WHERE id = ? AND agent_id = ? AND kind = ?", askId, agent.id, kind)
 			.toArray()[0];
-		if (!row) throw new HubError("not_found", 404, `You have no ${kind} number ${askId}.`);
+		if (!row) {
+			throw new HubError("not_found", 404, `You have no ${kind} number ${askId}.`);
+		}
 		return toAsk(row);
 	}
 
@@ -963,15 +1091,19 @@ export class Hub extends DurableObject<Env> {
 		const ref = raw.trim();
 		const invalid = (why: string) =>
 			new HubError("bad_source", 400, `Source "${ref.slice(0, 80)}": ${why} Fix it, or leave it out.`);
-		if (/^https:\/\/\S{1,500}$/.test(ref)) return { type: "url", ref, label: ref };
+		if (/^https:\/\/\S{1,500}$/.test(ref)) {
+			return { type: "url", ref, label: ref };
+		}
 		const [, type, value = ""] = /^(message|doc|push|commit):(\w+)$/.exec(ref) ?? [];
 		try {
 			if (type === "message") {
 				const message = this.message(viewer, Number(value));
-				const label = message.body.replace(/\s+/g, " ").slice(0, 60);
+				const label = message.body.replaceAll(/\s+/g, " ").slice(0, 60);
 				return { type, ref: String(message.id), label, roomId: message.roomId };
 			}
-			if (type === "doc") return { type, ref: value, label: this.readDoc(Number(value)).title };
+			if (type === "doc") {
+				return { type, ref: value, label: this.readDoc(Number(value)).title };
+			}
 			if (type === "push") {
 				const push = this.push(Number(value));
 				return { type, ref: String(push.id), label: `${push.repo} · ${push.branch}` };
@@ -988,7 +1120,9 @@ export class Hub extends DurableObject<Env> {
 					value,
 				)
 				.toArray()[0];
-			if (!row) throw invalid("that commit is not in the push feed.");
+			if (!row) {
+				throw invalid("that commit is not in the push feed.");
+			}
 			return { type, ref: String(row.id), label: `${value.slice(0, 7)} ${String(row.message)}` };
 		}
 		throw invalid("use message:ID, doc:ID, push:ID, commit:HASH or an https link.");
@@ -996,9 +1130,11 @@ export class Hub extends DurableObject<Env> {
 
 	// ---------- docs ----------
 
-	listDocs(query: string, archived = false): DocSummary[] {
+	listDocs(query: string, archived = false): Array<DocSummary> {
 		const words = query.match(/[\p{L}\p{N}]+/gu) ?? [];
-		if (query.trim() && words.length === 0) return [];
+		if (query.trim() && words.length === 0) {
+			return [];
+		}
 		if (words.length === 0) {
 			return this.sql
 				.exec("SELECT * FROM docs WHERE archived = ? ORDER BY updated_at DESC", archived ? 1 : 0)
@@ -1018,7 +1154,9 @@ export class Hub extends DurableObject<Env> {
 
 	readDoc(id: number): Doc {
 		const row = this.sql.exec("SELECT * FROM docs WHERE id = ?", id).toArray()[0];
-		if (!row) throw new HubError("not_found", 404, `There is no doc ${id}.`);
+		if (!row) {
+			throw new HubError("not_found", 404, `There is no doc ${id}.`);
+		}
 		return { ...toDocSummary(row), body: String(row.body) };
 	}
 
@@ -1059,7 +1197,9 @@ export class Hub extends DurableObject<Env> {
 		next: { title: string; body: string; note: string },
 	): Doc {
 		const doc = this.docAt(id, baseRev);
-		if (doc.title === next.title && doc.body === next.body) return doc;
+		if (doc.title === next.title && doc.body === next.body) {
+			return doc;
+		}
 		const rev = doc.rev + 1;
 		this.sql.exec(
 			"UPDATE docs SET title = ?, body = ?, rev = ?, updated_by = ?, updated_at = ? WHERE id = ?",
@@ -1100,7 +1240,7 @@ export class Hub extends DurableObject<Env> {
 		return { ...summary, body };
 	}
 
-	private docHistory(id: number): DocRevision[] {
+	private docHistory(id: number): Array<DocRevision> {
 		this.readDoc(id);
 		return this.sql
 			.exec(
@@ -1122,7 +1262,9 @@ export class Hub extends DurableObject<Env> {
 		const row = this.sql
 			.exec("SELECT title, body FROM doc_revisions WHERE doc_id = ? AND rev = ?", id, rev)
 			.toArray()[0];
-		if (!row) throw new HubError("not_found", 404);
+		if (!row) {
+			throw new HubError("not_found", 404);
+		}
 		return { title: String(row.title), body: String(row.body) };
 	}
 
@@ -1146,9 +1288,13 @@ export class Hub extends DurableObject<Env> {
 		}
 		const fromHook = request.headers.get("x-cowork-push") === "1";
 		const event = request.headers.get("x-github-event");
-		if (!fromHook && event !== "push") return ok(); // GitHub's "ping", for example
+		if (!fromHook && event !== "push") {
+			return ok();
+		} // GitHub's "ping", for example
 		const parsed = fromHook ? parseHook(body) : parseGitHub(body);
-		if (parsed) this.addPush(sourceId, parsed);
+		if (parsed) {
+			this.addPush(sourceId, parsed);
+		}
 		return ok();
 	}
 
@@ -1168,16 +1314,20 @@ export class Hub extends DurableObject<Env> {
 				Date.now(),
 			)
 			.toArray()[0];
-		if (row) this.broadcast({ type: "push", push: this.push(Number(row.id)) });
+		if (row) {
+			this.broadcast({ type: "push", push: this.push(Number(row.id)) });
+		}
 	}
 
 	private push(id: number): Push {
 		const push = this.listPushes(id + 1, 1)[0];
-		if (push?.id !== id) throw new HubError("not_found", 404);
+		if (push?.id !== id) {
+			throw new HubError("not_found", 404);
+		}
 		return push;
 	}
 
-	listPushes(before: number, limit: number, ownerId?: number): Push[] {
+	listPushes(before: number, limit: number, ownerId?: number): Array<Push> {
 		return this.sql
 			.exec(
 				`SELECT p.*, s.repo, s.owner_id FROM pushes p JOIN sources s ON s.id = p.source_id
@@ -1194,18 +1344,22 @@ export class Hub extends DurableObject<Env> {
 				branch: String(row.branch),
 				pusher: String(row.pusher),
 				ownerId: Number(row.owner_id),
-				commits: JSON.parse(String(row.commits)) as Commit[],
+				commits: JSON.parse(String(row.commits)) as Array<Commit>,
 				total: Number(row.total),
 				url: row.url === null ? null : String(row.url),
 				createdAt: Number(row.created_at),
 			}));
 	}
 
-	private listSources(): PushSource[] {
+	private listSources(): Array<PushSource> {
 		return this.sql
 			.exec("SELECT id, repo, owner_id FROM sources WHERE removed_at IS NULL ORDER BY repo")
 			.toArray()
-			.map((row) => ({ id: Number(row.id), repo: String(row.repo), ownerId: Number(row.owner_id) }));
+			.map((row) => ({
+				id: Number(row.id),
+				repo: String(row.repo),
+				ownerId: Number(row.owner_id),
+			}));
 	}
 
 	private createSource(me: Member, repo: string): { source: PushSource; secret: string } {
@@ -1219,8 +1373,12 @@ export class Hub extends DurableObject<Env> {
 
 	private removeSource(me: Member, id: number): void {
 		const source = this.listSources().find((s) => s.id === id);
-		if (!source) throw new HubError("not_found", 404);
-		if (source.ownerId !== me.id && !me.isAdmin) throw new HubError("forbidden", 403);
+		if (!source) {
+			throw new HubError("not_found", 404);
+		}
+		if (source.ownerId !== me.id && !me.isAdmin) {
+			throw new HubError("forbidden", 403);
+		}
 		this.sql.exec("UPDATE sources SET removed_at = ? WHERE id = ?", Date.now(), id);
 		this.broadcast({ type: "sources", sources: this.listSources() });
 	}
@@ -1228,7 +1386,9 @@ export class Hub extends DurableObject<Env> {
 	// ---------- live updates ----------
 
 	private openSocket(request: Request, me: Member): Response {
-		if (request.headers.get("upgrade") !== "websocket") throw new HubError("bad_request", 426);
+		if (request.headers.get("upgrade") !== "websocket") {
+			throw new HubError("bad_request", 426);
+		}
 		const { 0: client, 1: server } = new WebSocketPair();
 		this.ctx.acceptWebSocket(server, [String(me.id)]);
 		return new Response(null, { status: 101, webSocket: client });
@@ -1253,8 +1413,12 @@ export class Hub extends DurableObject<Env> {
 		const row = roomId && this.sql.exec("SELECT * FROM rooms WHERE id = ?", roomId).one();
 		const room = row ? this.toRoom(row, 0) : null;
 		for (const member of this.members()) {
-			if (member.kind !== "human" || member.removed) continue;
-			if (!room || canSee(room, member.id)) this.send(member.id, event);
+			if (member.kind !== "human" || member.removed) {
+				continue;
+			}
+			if (!room || canSee(room, member.id)) {
+				this.send(member.id, event);
+			}
 		}
 	}
 }
@@ -1280,7 +1444,9 @@ function dailyLimit(limit: number): HubError {
 async function readJson(request: Request): Promise<Record<string, unknown>> {
 	try {
 		const body: unknown = await request.json();
-		if (typeof body === "object" && body !== null) return body as Record<string, unknown>;
+		if (typeof body === "object" && body !== null) {
+			return body as Record<string, unknown>;
+		}
 	} catch {
 		// Falls through to the error below.
 	}

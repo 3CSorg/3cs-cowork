@@ -1,0 +1,325 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import type { Bootstrap, HubEvent, Lang, Member, Message, Push, Room } from "../hub/src/shared.ts";
+import { detectLang, errorText, setLang } from "./i18n.ts";
+
+export class ApiError extends Error {
+	readonly code: string;
+	constructor(code: string) {
+		super(code);
+		this.code = code;
+	}
+}
+
+interface Thread {
+	list: Message[];
+	/** There may be older messages to load. */
+	more: boolean;
+}
+
+/** An unsaved edit of a doc. */
+export interface DocDraft {
+	title: string;
+	body: string;
+	/** The version the edit started from. */
+	rev: number;
+}
+
+interface State {
+	status: "loading" | "signedOut" | "ready";
+	boot: Bootstrap | null;
+	threads: Map<number, Thread>;
+	/** Bumped when any doc changes, so lists and open docs refresh. */
+	docsVersion: number;
+	pushes: Push[] | null;
+	online: boolean;
+	toast: string | null;
+	/** Unsent text per room, kept while moving around the app. */
+	drafts: Map<number, string>;
+	docDrafts: Map<number, DocDraft>;
+	/** The personal key, shown once after joining. */
+	newKey: string | null;
+}
+
+export const state: State = {
+	status: "loading",
+	boot: null,
+	threads: new Map(),
+	docsVersion: 0,
+	pushes: null,
+	online: true,
+	toast: null,
+	drafts: new Map(),
+	docDrafts: new Map(),
+	newKey: null,
+};
+
+const listeners = new Set<() => void>();
+let version = 0;
+
+export function update(change: Partial<State> = {}): void {
+	Object.assign(state, change);
+	version += 1;
+	for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+	listeners.add(listener);
+	return () => void listeners.delete(listener);
+}
+
+/** Redraws the component whenever the state changes. */
+export function useStore(): State {
+	useSyncExternalStore(
+		subscribe,
+		() => version,
+		() => 0,
+	);
+	return state;
+}
+
+/** Whether the app runs on this computer only. */
+export function isLocal(): boolean {
+	return ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+}
+
+// ---------- requests ----------
+
+export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+	const init: RequestInit = { method };
+	if (method !== "GET") {
+		init.headers = { "content-type": "application/json" };
+		init.body = JSON.stringify(body ?? {});
+	}
+	let response: Response;
+	try {
+		response = await fetch(`/api${path}`, init);
+	} catch {
+		throw new ApiError("server_error");
+	}
+	const data = (await response.json().catch(() => ({}))) as T & { error?: string };
+	if (!response.ok) {
+		if (response.status === 401 && state.status === "ready") signedOut();
+		throw new ApiError(data.error ?? "server_error");
+	}
+	return data;
+}
+
+let toastTimer = 0;
+
+export function showToast(text: string): void {
+	clearTimeout(toastTimer);
+	toastTimer = window.setTimeout(() => update({ toast: null }), 5000);
+	update({ toast: text });
+}
+
+/** Runs an action and shows what went wrong, if anything. Returns whether it worked. */
+export async function attempt(action: () => Promise<unknown>): Promise<boolean> {
+	try {
+		await action();
+		return true;
+	} catch (error) {
+		if (!(error instanceof ApiError)) console.error(error);
+		showToast(errorText(error instanceof ApiError ? error.code : "server_error"));
+		return false;
+	}
+}
+
+// ---------- session ----------
+
+let started = false;
+
+/** Called once by the app shell. */
+export function init(): void {
+	if (started) return;
+	started = true;
+	detectLang();
+	addEventListener("beforeunload", (event) => {
+		if (state.docDrafts.size > 0) event.preventDefault();
+	});
+	void start();
+}
+
+export async function start(): Promise<void> {
+	try {
+		await loadBoot();
+		update({ status: "ready" });
+		listen();
+	} catch (error) {
+		if (error instanceof ApiError && error.code === "unauthorized") return signedOut();
+		setTimeout(() => void start(), 2000);
+	}
+}
+
+async function loadBoot(): Promise<void> {
+	const boot = await api<Bootstrap>("GET", "/me");
+	setLang(boot.me.lang);
+	update({ boot });
+}
+
+export function signedOut(): void {
+	const closing = socket;
+	socket = null;
+	closing?.close();
+	update({
+		status: "signedOut",
+		boot: null,
+		threads: new Map(),
+		pushes: null,
+		drafts: new Map(),
+		docDrafts: new Map(),
+		online: true,
+	});
+}
+
+export async function chooseLang(lang: Lang): Promise<void> {
+	setLang(lang);
+	if (state.boot) state.boot.me.lang = lang;
+	update();
+	if (state.boot) await attempt(() => api("PATCH", "/me", { lang }));
+}
+
+// ---------- live updates ----------
+
+let socket: WebSocket | null = null;
+let retry = 0;
+
+/** In `next dev` the hub runs on its own port, because Next.js does not pass WebSockets on. */
+const SOCKET_ORIGIN = process.env.NEXT_PUBLIC_HUB_ORIGIN;
+
+function listen(): void {
+	const ws = new WebSocket(`${(SOCKET_ORIGIN ?? location.origin).replace(/^http/, "ws")}/api/ws`);
+	socket = ws;
+	ws.onopen = () => {
+		const missed = retry > 0;
+		retry = 0;
+		update({ online: true });
+		if (missed) void catchUp();
+	};
+	ws.onmessage = (event) => apply(JSON.parse(String(event.data)) as HubEvent);
+	ws.onclose = () => {
+		if (socket === ws) reconnect(ws);
+	};
+}
+
+function reconnect(ws: WebSocket): void {
+	update({ online: false });
+	retry += 1;
+	const delay = Math.min(1000 * 2 ** (retry - 1), 15_000);
+	setTimeout(async () => {
+		// Asking who I am confirms the session is still valid. If it isn't, this signs out.
+		const reachable = await api("GET", "/me").then(
+			() => true,
+			() => false,
+		);
+		if (socket !== ws) return;
+		if (reachable) listen();
+		else reconnect(ws);
+	}, delay);
+}
+
+/** After a break, reloads what may have changed meanwhile. */
+async function catchUp(): Promise<void> {
+	state.threads.clear();
+	await attempt(loadBoot);
+	update({ pushes: null, docsVersion: state.docsVersion + 1 });
+}
+
+function apply(event: HubEvent): void {
+	const { boot } = state;
+	if (!boot) return;
+	switch (event.type) {
+		case "message": {
+			addMessages(event.message.roomId, [event.message]);
+			const room = boot.rooms.find((r) => r.id === event.message.roomId);
+			if (room) room.lastMessageId = Math.max(room.lastMessageId, event.message.id);
+			break;
+		}
+		case "asks": {
+			const message = state.threads.get(event.roomId)?.list.find((m) => m.id === event.messageId);
+			if (message) message.asks = event.asks;
+			break;
+		}
+		case "members":
+			boot.members = event.members;
+			break;
+		case "room":
+			addRoom(event.room);
+			break;
+		case "doc":
+			state.docsVersion += 1;
+			break;
+		case "push":
+			if (state.pushes) state.pushes = [event.push, ...state.pushes];
+			break;
+		case "sources":
+			boot.sources = event.sources;
+			break;
+	}
+	update();
+}
+
+export function addRoom(room: Room): void {
+	const rooms = state.boot?.rooms;
+	if (!rooms) return;
+	const index = rooms.findIndex((r) => r.id === room.id);
+	if (index < 0) rooms.push(room);
+	else rooms[index] = room;
+}
+
+export function addMessages(roomId: number, messages: Message[], more?: boolean): void {
+	const thread = state.threads.get(roomId);
+	// Without a loaded thread, a single new message would hide the ones before it.
+	if (!thread && more === undefined) return;
+	const byId = new Map((thread?.list ?? []).map((m) => [m.id, m]));
+	for (const message of messages) byId.set(message.id, message);
+	state.threads.set(roomId, {
+		list: [...byId.values()].sort((a, b) => a.id - b.id),
+		more: more ?? thread?.more ?? false,
+	});
+	update();
+}
+
+export async function loadMessages(roomId: number, before?: number): Promise<void> {
+	const query = before ? `?before=${before}` : "";
+	const messages = await api<Message[]>("GET", `/rooms/${roomId}/messages${query}`);
+	addMessages(roomId, messages, messages.length === 50);
+}
+
+export function markRead(room: Room): void {
+	if (room.lastReadId >= room.lastMessageId) return;
+	room.lastReadId = room.lastMessageId;
+	update();
+	api("POST", `/rooms/${room.id}/read`, { messageId: room.lastMessageId }).catch(() => {});
+}
+
+/** Opens the private chat with someone and returns its room. */
+export async function openDm(member: Member): Promise<Room> {
+	const room = await api<Room>("POST", "/dms", { memberId: member.id });
+	addRoom(room);
+	update();
+	return room;
+}
+
+// ---------- lookups ----------
+
+export function memberById(id: number | null): Member | undefined {
+	return state.boot?.members.find((m) => m.id === id);
+}
+
+export function nameOf(id: number | null): string {
+	return memberById(id)?.name ?? "?";
+}
+
+/** The other side of a private chat I am one of the two people in. */
+export function partner(room: Room): Member | undefined {
+	const me = state.boot?.me.id;
+	if (!me || !room.betweenIds.includes(me)) return undefined;
+	return memberById(room.betweenIds.find((id) => id !== me) ?? null);
+}
+
+export function roomTitle(room: Room): string {
+	if (room.kind === "channel") return room.name;
+	return partner(room)?.name ?? room.betweenIds.map(nameOf).join(" ↔ ");
+}

@@ -8,3 +8,8 @@ dist/
 !.env.example
 *.log
 .DS_Store
+.history/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo

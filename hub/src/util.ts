@@ -13,10 +13,7 @@ export class HubError extends Error {
 
 export function errorResponse(error: unknown): Response {
 	if (error instanceof HubError) {
-		return Response.json(
-			{ error: error.code, detail: error.message },
-			{ status: error.status },
-		);
+		return Response.json({ error: error.code, detail: error.message }, { status: error.status });
 	}
 	console.error("unexpected error", error);
 	return Response.json({ error: "server_error" }, { status: 500 });
@@ -41,13 +38,11 @@ export async function sha256(text: string): Promise<string> {
 }
 
 /** Checks a GitHub-style `sha256=<hex>` signature in constant time. */
-export async function validSignature(
-	secret: string,
-	body: string,
-	header: string | null,
-): Promise<boolean> {
+export async function validSignature(secret: string, body: string, header: string | null): Promise<boolean> {
 	const match = /^sha256=([0-9a-f]{64})$/.exec(header ?? "");
-	if (!match?.[1]) return false;
+	if (!match?.[1]) {
+		return false;
+	}
 	const signature = Uint8Array.from(match[1].match(/../g) ?? [], (h) => Number.parseInt(h, 16));
 	const encoder = new TextEncoder();
 	const key = await crypto.subtle.importKey(
@@ -74,22 +69,28 @@ export function spaceOf(key: string): string | null {
 export function slug(name: string): string {
 	return name
 		.normalize("NFD")
-		.replace(/[\u0300-\u036F]/g, "")
+		.replaceAll(/[\u0300-\u036F]/g, "")
 		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "")
+		.replaceAll(/[^a-z0-9]+/g, "-")
+		.replaceAll(/^-+|-+$/g, "")
 		.slice(0, 30)
 		.replace(/-+$/, "");
 }
 
 export function text(value: unknown, max: number, required = true): string {
 	if (value === undefined || value === null) {
-		if (required) throw new HubError("empty", 400, "A required text value is missing.");
+		if (required) {
+			throw new HubError("empty", 400, "A required text value is missing.");
+		}
 		return "";
 	}
-	if (typeof value !== "string") throw new HubError("bad_request");
+	if (typeof value !== "string") {
+		throw new HubError("bad_request");
+	}
 	const trimmed = value.trim();
-	if (required && !trimmed) throw new HubError("empty", 400, "The text is empty.");
+	if (required && !trimmed) {
+		throw new HubError("empty", 400, "The text is empty.");
+	}
 	if (trimmed.length > max) {
 		throw new HubError("too_long", 400, `The text is too long (${max} characters at most).`);
 	}

@@ -1,0 +1,9 @@
+.next
+out
+.cloudflare
+.wrangler
+.history
+node_modules
+package-lock.json
+next-env.d.ts
+todo.md

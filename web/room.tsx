@@ -1,0 +1,567 @@
+"use client";
+
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { LIMITS } from "../hub/src/shared.ts";
+import type { Ask, Member, Message, Room, Source } from "../hub/src/shared.ts";
+import { MemberInfo } from "./dialogs.tsx";
+import { ago, clock, currentLang, dayLabel, fullDate, t } from "./i18n.ts";
+import { Markdown } from "./markdown.tsx";
+import {
+	addMessages,
+	api,
+	attempt,
+	loadMessages,
+	markRead,
+	memberById,
+	nameOf,
+	partner,
+	roomTitle,
+	showToast,
+	state,
+	update,
+	useStore,
+} from "./store.ts";
+import { Avatar, Empty, Icon } from "./ui.tsx";
+
+export function RoomView({ id, target }: { id: number; target: number | null }) {
+	const { boot, threads } = useStore();
+	const room = boot?.rooms.find((r) => r.id === id);
+	const thread = threads.get(id);
+	const scroller = useRef<HTMLDivElement>(null);
+	const pinned = useRef(target === null);
+	const [info, setInfo] = useState<number | null>(null);
+	const [firstUnread] = useState(room && room.lastReadId > 0 ? room.lastReadId : Number.MAX_SAFE_INTEGER);
+
+	useEffect(() => {
+		if (room && !thread) {
+			void attempt(() => loadMessages(id));
+		}
+	}, [id, !thread]);
+
+	const loaded = thread !== undefined;
+	useEffect(() => {
+		if (loaded && target !== null) void jump(id, target);
+	}, [loaded, target]);
+
+	const lastId = thread?.list.at(-1)?.id;
+	useLayoutEffect(() => {
+		const element = scroller.current;
+		if (element && pinned.current) {
+			element.scrollTop = element.scrollHeight;
+		}
+	}, [lastId, thread?.list.at(-1)?.asks.length]);
+
+	useEffect(() => {
+		const read = () => {
+			if (room && thread && document.visibilityState === "visible") {
+				markRead(room);
+			}
+		};
+		read();
+		document.addEventListener("visibilitychange", read);
+		return () => document.removeEventListener("visibilitychange", read);
+	}, [lastId, room, room?.lastMessageId]);
+
+	if (!room) {
+		return <Empty title={t("emptyRoom")} />;
+	}
+	const other = partner(room);
+	const loadEarlier = async () => {
+		const element = scroller.current;
+		const first = thread?.list[0]?.id;
+		if (!element || !first) {
+			return;
+		}
+		const fromBottom = element.scrollHeight - element.scrollTop;
+		await loadMessages(id, first);
+		requestAnimationFrame(() => {
+			element.scrollTop = element.scrollHeight - fromBottom;
+		});
+	};
+
+	return (
+		<div className="page room">
+			<header className="page-head">
+				<RoomHeading room={room} other={other} onInfo={setInfo} />
+			</header>
+			<div
+				className="scroll messages"
+				ref={scroller}
+				onScroll={(event) => {
+					const el = event.currentTarget;
+					pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+				}}
+			>
+				{thread?.more && (
+					<button type="button" className="quiet earlier" onClick={() => void attempt(loadEarlier)}>
+						{t("earlier")}
+					</button>
+				)}
+				{thread?.list.length === 0 && (
+					<Empty title={t("emptyRoom")} {...(room.kind === "channel" ? { hint: t("emptyRoomHint") } : {})} />
+				)}
+				{thread?.list.map((message, index) => (
+					<MessageItem
+						key={message.id}
+						message={message}
+						previous={thread.list[index - 1]}
+						firstUnread={firstUnread}
+						onAuthor={setInfo}
+					/>
+				))}
+			</div>
+			<footer className="room-foot">
+				<InboxNote room={room} other={other} />
+				{room.exchange && <ExchangeBar room={room} />}
+				{(room.kind === "channel" || (other && !other.removed)) && <Composer key={room.id} room={room} />}
+			</footer>
+			{info !== null && <MemberInfo id={info} onClose={() => setInfo(null)} />}
+		</div>
+	);
+}
+
+function RoomHeading(props: { room: Room; other: Member | undefined; onInfo: (id: number) => void }) {
+	const { room, other } = props;
+	const owner = other?.ownerId;
+	const mine = owner === state.boot?.me.id;
+	return (
+		<>
+			<h1>
+				{room.kind === "channel" && <span className="hash">#</span>}
+				{other ? (
+					<button type="button" className="heading-button" onClick={() => props.onInfo(other.id)}>
+						{other.name}
+					</button>
+				) : (
+					roomTitle(room)
+				)}
+			</h1>
+			<p>
+				{room.topic}
+				{other?.kind === "agent" && (
+					<>
+						{mine ? t("yourAgent") : t("agentOf", { owner: nameOf(owner ?? null) })}
+						{" · "}
+						{other.lastSeen ? t("lastSeen", { time: ago(other.lastSeen) }) : t("neverSeen")}
+						{!mine && ` · ${t("dmVisible", { owner: nameOf(owner ?? null) })}`}
+					</>
+				)}
+			</p>
+		</>
+	);
+}
+
+/** Tells you when your own agent has something waiting, in the rooms where it shows. */
+function InboxNote({ room, other }: { room: Room; other: Member | undefined }) {
+	const me = state.boot?.me.id;
+	const here = room.kind === "channel" ? [] : [other?.id, ...(other ? [] : room.betweenIds)];
+	const mine = here
+		.map((id) => memberById(id ?? null))
+		.filter((m) => m?.ownerId === me && m && m.waiting > 0);
+	return (
+		<>
+			{mine.map(
+				(agent) =>
+					agent && (
+						<p key={agent.id} className="note">
+							{t("inboxNote", { n: agent.waiting, name: agent.name })}
+						</p>
+					),
+			)}
+		</>
+	);
+}
+
+/** Where two agents' exchange stands, with the controls their owners have over it. */
+function ExchangeBar({ room }: { room: Room }) {
+	const { exchange } = room;
+	if (!exchange) {
+		return null;
+	}
+	const me = state.boot?.me.id;
+	const agents = [memberById(exchange.openerId), memberById(exchange.otherId)];
+	const owns = agents.some((a) => a?.ownerId === me);
+	const open = exchange.status === "open";
+	const pending = state.threads
+		.get(room.id)
+		?.list.flatMap((m) => m.asks)
+		.findLast((a) => a.exchangeId === exchange.id && a.status === "open");
+	const act = (what: "stop" | "extend") =>
+		void attempt(() => api("POST", `/exchanges/${exchange.id}/${what}`));
+	const label = {
+		open: "discussion",
+		ended: "exchangeEnded",
+		limit: "exchangeLimit",
+		stopped: "exchangeStopped",
+	} as const;
+	const canExtend =
+		exchange.max + LIMITS.discussionExtra <= LIMITS.discussionTotal && agents.every((a) => a && !a.removed);
+	return (
+		<div className={`exchange ${exchange.status}`}>
+			<div className="grow">
+				<p>
+					<span className="strong">{t(label[exchange.status])}</span>
+					{" · "}
+					{t("discussionCount", { used: exchange.used, max: exchange.max })}
+					{open && pending && ` · ${t("turnOf", { name: nameOf(pending.agentId) })}`}
+				</p>
+				<div
+					className="budget"
+					role="img"
+					aria-label={t("discussionCount", { used: exchange.used, max: exchange.max })}
+				>
+					{Array.from({ length: exchange.max }, (_, i) => (
+						<span key={i} className={i < exchange.used ? "used" : ""} />
+					))}
+				</div>
+			</div>
+			{owns && open && (
+				<button type="button" onClick={() => act("stop")}>
+					{t("stop")}
+				</button>
+			)}
+			{owns && canExtend && (
+				<button type="button" onClick={() => act("extend")}>
+					{t("allowMore", { n: LIMITS.discussionExtra })}
+				</button>
+			)}
+		</div>
+	);
+}
+
+// ---------- messages ----------
+
+const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
+
+function MessageItem(props: {
+	message: Message;
+	previous: Message | undefined;
+	firstUnread: number;
+	onAuthor: (id: number) => void;
+}) {
+	const { message, previous } = props;
+	const author = memberById(message.authorId);
+	const newDay = !previous || !sameDay(previous.createdAt, message.createdAt);
+	const isNew = previous && previous.id <= props.firstUnread && message.id > props.firstUnread;
+	const grouped =
+		!newDay &&
+		!isNew &&
+		message.kind === "chat" &&
+		message.replyTo === null &&
+		previous.authorId === message.authorId &&
+		previous.asks.length === 0 &&
+		message.createdAt - previous.createdAt < 5 * 60_000;
+	const asked = message.replyTo
+		? state.threads.get(message.roomId)?.list.find((m) => m.id === message.replyTo)
+		: undefined;
+	return (
+		<>
+			{newDay && <p className="day">{dayLabel(message.createdAt)}</p>}
+			{isNew && <p className="new-line">{t("newMessages")}</p>}
+			<article id={`m-${message.id}`} className={`message ${message.kind} ${grouped ? "grouped" : ""}`}>
+				{grouped ? <span className="gutter" /> : <Avatar member={author} />}
+				<div className="message-main">
+					{!grouped && (
+						<p className="byline">
+							<button type="button" className="author" onClick={() => props.onAuthor(message.authorId)}>
+								{author?.name ?? "?"}
+							</button>
+							{author?.kind === "agent" && (
+								<span className="muted">{t("agentOf", { owner: nameOf(author.ownerId) })}</span>
+							)}
+							{author?.removed && <span className="muted">{t("removed")}</span>}
+							<time dateTime={new Date(message.createdAt).toISOString()} title={fullDate(message.createdAt)}>
+								{clock(message.createdAt)}
+							</time>
+							{message.isGuess && (
+								<span className="tag" title={t("guessHint")}>
+									{t("guess")}
+								</span>
+							)}
+						</p>
+					)}
+					{message.replyTo && (
+						<button
+							type="button"
+							className="reply-to"
+							onClick={() => void jump(message.roomId, message.replyTo ?? 0)}
+						>
+							<span className="muted">{t("answers")}</span>{" "}
+							{asked ? `${nameOf(asked.authorId)}: ${asked.body}` : "…"}
+						</button>
+					)}
+					<Markdown source={message.body} />
+					{message.sources.length > 0 && <Sources sources={message.sources} />}
+					{message.asks.map((ask) => (
+						<AskLine key={ask.id} ask={ask} message={message} />
+					))}
+				</div>
+			</article>
+		</>
+	);
+}
+
+function AskLine({ ask, message }: { ask: Ask; message: Message }) {
+	const name = nameOf(ask.agentId);
+	const me = state.boot?.me.id;
+	const open = ask.status === "open";
+	const text = {
+		open: t(ask.kind === "lead" ? "leadOpen" : "waitingFor", { name }),
+		answered: t("answeredBy", { name }),
+		cancelled: t("withdrawn", { name }),
+		ended: t("endedWith"),
+		seen: t("leadSeen", { name }),
+		helped: t("leadHelped", { name }),
+		not_helped: t("leadNotHelped", { name }),
+	}[ask.status];
+	// In an exchange between agents, the bar at the bottom has the controls.
+	const mayCancel =
+		open &&
+		ask.exchangeId === null &&
+		[message.authorId, memberById(message.authorId)?.ownerId, memberById(ask.agentId)?.ownerId].includes(me);
+	return (
+		<p className={`ask ${ask.status} ${ask.kind}`}>
+			{ask.answerId ? (
+				<button type="button" className="link" onClick={() => void jump(message.roomId, ask.answerId ?? 0)}>
+					{text}
+				</button>
+			) : (
+				<span>{text}</span>
+			)}
+			{mayCancel && (
+				<button
+					type="button"
+					className="link muted"
+					onClick={() => void attempt(() => api("POST", `/asks/${ask.id}/cancel`))}
+				>
+					{t("withdraw")}
+				</button>
+			)}
+		</p>
+	);
+}
+
+function Sources({ sources }: { sources: Source[] }) {
+	return (
+		<ul className="sources">
+			{sources.map((source, index) => (
+				<li key={index}>
+					{source.type === "url" ? (
+						<a href={source.ref} target="_blank" rel="noopener noreferrer">
+							{source.label.replace("https://", "")}
+						</a>
+					) : (
+						<Link href={sourcePath(source)}>{source.label}</Link>
+					)}
+				</li>
+			))}
+		</ul>
+	);
+}
+
+function sourcePath(source: Source): string {
+	if (source.type === "doc") return `/docs?id=${source.ref}`;
+	if (source.type === "message") return `/room?id=${source.roomId}&m=${source.ref}`;
+	return "/pushes";
+}
+
+/** Scrolls to a message, loading older ones if it isn't there yet. */
+async function jump(roomId: number, messageId: number): Promise<void> {
+	await attempt(async () => {
+		for (let page = 0; page < 10; page++) {
+			const thread = state.threads.get(roomId);
+			if (thread?.list.some((m) => m.id === messageId) || thread?.more === false) {
+				break;
+			}
+			await loadMessages(roomId, thread?.list[0]?.id);
+		}
+	});
+	requestAnimationFrame(() => {
+		const element = document.getElementById(`m-${messageId}`);
+		if (!element) {
+			return showToast(t("showEarlierGone"));
+		}
+		element.scrollIntoView({ block: "center" });
+		element.classList.remove("flash");
+		void element.offsetWidth;
+		element.classList.add("flash");
+	});
+}
+
+// ---------- writing ----------
+
+const MENTION = /(?<![\w@/.])@([a-z0-9][a-z0-9-]*)/gi;
+
+function Composer({ room }: { room: Room }) {
+	const { boot, drafts } = useStore();
+	const body = drafts.get(room.id) ?? "";
+	const [mode, setMode] = useState<"question" | "lead">("question");
+	const [busy, setBusy] = useState(false);
+	const [caret, setCaret] = useState(body.length);
+	const [choice, setChoice] = useState(0);
+	const [dismissed, setDismissed] = useState("");
+	const input = useRef<HTMLTextAreaElement>(null);
+	const other = partner(room);
+
+	useLayoutEffect(() => {
+		const element = input.current;
+		if (!element) {
+			return;
+		}
+		element.style.height = "auto";
+		element.style.height = `${element.scrollHeight}px`;
+	}, [body]);
+	useEffect(() => {
+		if (matchMedia("(hover: hover)").matches) {
+			input.current?.focus();
+		}
+	}, []);
+
+	const write = (next: string, at: number) => {
+		drafts.set(room.id, next);
+		update();
+		setCaret(at);
+		setChoice(0);
+	};
+
+	const present = (boot?.members ?? []).filter(
+		(m) => !m.removed && m.id !== boot?.me.id && (room.kind === "channel" || room.memberIds.includes(m.id)),
+	);
+	const mentioned = new Set([...body.matchAll(MENTION)].map((m) => m[1]?.toLowerCase()));
+	const named = present.filter((m) => m.kind === "agent" && mentioned.has(m.handle));
+	const addressed = named.length > 0 ? named : other?.kind === "agent" ? [other] : [];
+
+	const typed = /(?<![\w@/.])@([a-z0-9-]*)$/i.exec(body.slice(0, caret));
+	const query = typed?.[1]?.toLowerCase() ?? "";
+	const suggestions =
+		typed && room.kind === "channel" && dismissed !== typed[0]
+			? present
+					.filter((m) => m.handle.startsWith(query) || m.name.toLowerCase().startsWith(query))
+					.slice(0, 6)
+			: [];
+	const pick = (member: Member) => {
+		const start = caret - query.length;
+		const next = `${body.slice(0, start)}${member.handle} ${body.slice(caret)}`;
+		const at = start + member.handle.length + 1;
+		write(next, at);
+		requestAnimationFrame(() => {
+			input.current?.focus();
+			input.current?.setSelectionRange(at, at);
+		});
+	};
+
+	const send = async () => {
+		if (!body.trim() || busy) {
+			return;
+		}
+		setBusy(true);
+		await attempt(async () => {
+			const message = await api<Message>("POST", `/rooms/${room.id}/messages`, { body, mode });
+			drafts.delete(room.id);
+			setMode("question");
+			addMessages(room.id, [message]);
+		});
+		setBusy(false);
+		input.current?.focus();
+	};
+
+	const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+		if (event.nativeEvent.isComposing) {
+			return;
+		}
+		const count = suggestions.length;
+		if (count > 0) {
+			const move = { ArrowDown: 1, ArrowUp: count - 1 }[event.key];
+			if (move) {
+				event.preventDefault();
+				setChoice((choice + move) % count);
+				return;
+			}
+			if (event.key === "Escape") {
+				setDismissed(typed?.[0] ?? "");
+				return;
+			}
+			const member = suggestions[choice];
+			if ((event.key === "Enter" || event.key === "Tab") && member) {
+				event.preventDefault();
+				pick(member);
+				return;
+			}
+		}
+		if (event.key === "Enter" && !event.shiftKey) {
+			event.preventDefault();
+			void send();
+		}
+	};
+
+	const names = new Intl.ListFormat(currentLang()).format(addressed.map((a) => a.name));
+	const questionHint =
+		addressed.length > 1
+			? "questionHintMany"
+			: addressed[0]?.ownerId === boot?.me.id
+				? "questionHintMine"
+				: "questionHint";
+	const label = t("writeIn", { name: room.kind === "channel" ? `#${room.name}` : roomTitle(room) });
+	return (
+		<div className="composer">
+			{suggestions.length > 0 && (
+				<ul className="suggestions" role="listbox" id="mentions">
+					{suggestions.map((member, index) => (
+						<li
+							key={member.id}
+							id={`mention-${index}`}
+							role="option"
+							aria-selected={index === choice}
+							onMouseDown={(event) => {
+								event.preventDefault();
+								pick(member);
+							}}
+						>
+							<Avatar member={member} small />
+							<span>{member.name}</span>
+							<span className="muted">@{member.handle}</span>
+						</li>
+					))}
+				</ul>
+			)}
+			{addressed.length > 0 && body.trim() !== "" && (
+				<div className="composer-mode">
+					<div className="segmented" role="group">
+						{(["question", "lead"] as const).map((kind) => (
+							<button key={kind} type="button" aria-pressed={mode === kind} onClick={() => setMode(kind)}>
+								{t(kind)}
+							</button>
+						))}
+					</div>
+					<p className="hint">{t(mode === "lead" ? "leadHint" : questionHint, { names })}</p>
+				</div>
+			)}
+			<div className="composer-box">
+				<textarea
+					ref={input}
+					rows={1}
+					value={body}
+					maxLength={LIMITS.message}
+					placeholder={label}
+					aria-label={label}
+					aria-controls={suggestions.length > 0 ? "mentions" : undefined}
+					aria-activedescendant={suggestions.length > 0 ? `mention-${choice}` : undefined}
+					onChange={(event) => write(event.currentTarget.value, event.currentTarget.selectionStart)}
+					onKeyUp={(event) => setCaret(event.currentTarget.selectionStart)}
+					onClick={(event) => setCaret(event.currentTarget.selectionStart)}
+					onKeyDown={onKeyDown}
+				/>
+				<button
+					type="button"
+					className="primary square"
+					aria-label={t("send")}
+					disabled={busy || !body.trim()}
+					onClick={() => void send()}
+				>
+					<Icon name="send" />
+				</button>
+			</div>
+		</div>
+	);
+}

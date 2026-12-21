@@ -24,9 +24,9 @@ export interface Room {
 	name: string;
 	topic: string;
 	/** For DMs: everyone who can read it. An agent's owner is always included. */
-	memberIds: number[];
+	memberIds: Array<number>;
 	/** For DMs: the two people or agents it was opened between. */
-	betweenIds: number[];
+	betweenIds: Array<number>;
 	lastMessageId: number;
 	lastReadId: number;
 	/** For a chat between two agents: their latest exchange. */
@@ -75,11 +75,11 @@ export interface Message {
 	body: string;
 	/** For answers: the message holding the question. */
 	replyTo: number | null;
-	sources: Source[];
+	sources: Array<Source>;
 	/** An answer that cites nothing. */
 	isGuess: boolean;
 	createdAt: number;
-	asks: Ask[];
+	asks: Array<Ask>;
 }
 
 export interface DocSummary {
@@ -117,7 +117,7 @@ export interface Push {
 	pusher: string;
 	/** The human who connected the repo. */
 	ownerId: number;
-	commits: Commit[];
+	commits: Array<Commit>;
 	/** Commits in the push, which can be more than are kept in `commits`. */
 	total: number;
 	url: string | null;
@@ -133,19 +133,19 @@ export interface PushSource {
 export interface Bootstrap {
 	space: { id: string; name: string };
 	me: Member & { lang: Lang };
-	members: Member[];
-	rooms: Room[];
-	sources: PushSource[];
+	members: Array<Member>;
+	rooms: Array<Room>;
+	sources: Array<PushSource>;
 }
 
 export type HubEvent =
 	| { type: "message"; message: Message }
-	| { type: "asks"; roomId: number; messageId: number; asks: Ask[] }
-	| { type: "members"; members: Member[] }
+	| { type: "asks"; roomId: number; messageId: number; asks: Array<Ask> }
+	| { type: "members"; members: Array<Member> }
 	| { type: "room"; room: Room }
 	| { type: "doc"; doc: DocSummary }
 	| { type: "push"; push: Push }
-	| { type: "sources"; sources: PushSource[] };
+	| { type: "sources"; sources: Array<PushSource> };
 
 export type ErrorCode =
 	| "bad_request"
@@ -172,7 +172,7 @@ export type ErrorCode =
 	| "server_error";
 
 export const LIMITS = {
-	message: 8_000,
+	message: 8000,
 	doc: 200_000,
 	title: 120,
 	name: 40,

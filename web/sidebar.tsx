@@ -1,0 +1,187 @@
+"use client";
+
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import type { Member, Room } from "../hub/src/shared.ts";
+import { AddAgent, Invite, NewChannel, Settings } from "./dialogs.tsx";
+import { t } from "./i18n.ts";
+import { attempt, openDm, partner, roomTitle, useStore } from "./store.ts";
+import { usePlace } from "./place.ts";
+import { Avatar, Icon } from "./ui.tsx";
+
+const unread = (room: Room | undefined) => room !== undefined && room.lastMessageId > room.lastReadId;
+
+export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
+	const { boot } = useStore();
+	const router = useRouter();
+	const path = usePlace();
+	const [dialog, setDialog] = useState<"channel" | "agent" | "invite" | "settings" | null>(null);
+	if (!boot) {
+		return null;
+	}
+	const close = () => setDialog(null);
+
+	const channels = boot.rooms.filter((r) => r.kind === "channel");
+	const between = boot.rooms.filter((r) => r.kind === "dm" && !partner(r));
+	const active = boot.members.filter((m) => !m.removed);
+	const people = active
+		.filter((m) => m.kind === "human")
+		.sort((a, b) => Number(b.id === boot.me.id) - Number(a.id === boot.me.id));
+
+	const open = (member: Member) =>
+		void attempt(async () => {
+			const room = await openDm(member);
+			router.push(`/room?id=${room.id}`);
+			onNavigate();
+		});
+
+	return (
+		<nav className="sidebar">
+			<p className="space-name">{boot.space.name}</p>
+			<div className="nav-scroll">
+				<div className="nav-group">
+					<Item current={path} onVisit={onNavigate} to="/docs">
+						<Icon name="doc" />
+						<span className="grow">{t("docs")}</span>
+					</Item>
+					<Item current={path} onVisit={onNavigate} to="/pushes">
+						<Icon name="push" />
+						<span className="grow">{t("pushes")}</span>
+					</Item>
+				</div>
+				<div className="nav-group">
+					<GroupTitle text={t("channels")} action={t("newChannel")} onAction={() => setDialog("channel")} />
+					{channels.map((room) => (
+						<Item
+							current={path}
+							onVisit={onNavigate}
+							key={room.id}
+							to={`/room?id=${room.id}`}
+							new={unread(room)}
+						>
+							<span className="hash" aria-hidden="true">
+								#
+							</span>
+							<span className="grow">{room.name}</span>
+						</Item>
+					))}
+				</div>
+				<div className="nav-group">
+					<GroupTitle text={t("people")} action={t("invite")} onAction={() => setDialog("invite")} />
+					{people.map((person) => (
+						<div key={person.id}>
+							<Person member={person} current={path} onOpen={open} />
+							{active
+								.filter((m) => m.ownerId === person.id)
+								.map((agent) => (
+									<Person key={agent.id} member={agent} current={path} onOpen={open} />
+								))}
+							{person.id === boot.me.id && (
+								<button type="button" className="nav-item nested muted" onClick={() => setDialog("agent")}>
+									<Icon name="plus" />
+									{t("addAgent")}
+								</button>
+							)}
+						</div>
+					))}
+				</div>
+				{between.length > 0 && (
+					<div className="nav-group">
+						<GroupTitle text={t("agentChats")} />
+						{between.map((room) => (
+							<Item
+								current={path}
+								onVisit={onNavigate}
+								key={room.id}
+								to={`/room?id=${room.id}`}
+								new={unread(room)}
+							>
+								<span className="grow">{roomTitle(room)}</span>
+							</Item>
+						))}
+					</div>
+				)}
+			</div>
+			<button type="button" className="nav-item settings" onClick={() => setDialog("settings")}>
+				<Icon name="gear" />
+				<span className="grow">{t("settings")}</span>
+			</button>
+			{dialog === "channel" && <NewChannel onClose={close} />}
+			{dialog === "agent" && <AddAgent onClose={close} />}
+			{dialog === "invite" && <Invite onClose={close} />}
+			{dialog === "settings" && <Settings onClose={close} />}
+		</nav>
+	);
+}
+
+interface ItemProps {
+	to: string;
+	current: string;
+	new?: boolean;
+	onVisit: () => void;
+	children: ReactNode;
+}
+
+function Item(props: ItemProps) {
+	return (
+		<Link
+			href={props.to}
+			className={`nav-item ${props.new ? "unread" : ""}`}
+			aria-current={props.current === props.to ? "page" : undefined}
+			onNavigate={props.onVisit}
+		>
+			{props.children}
+			{props.new && <span className="dot" role="img" aria-label={t("newMessages")} />}
+		</Link>
+	);
+}
+
+/** A person or agent. Opens the private chat with them. */
+function Person(props: { member: Member; current: string; onOpen: (member: Member) => void }) {
+	const { boot } = useStore();
+	const { member } = props;
+	const isMe = member.id === boot?.me.id;
+	const room = boot?.rooms.find((r) => partner(r)?.id === member.id);
+	const isNew = unread(room);
+	return (
+		<button
+			type="button"
+			className={`nav-item ${member.kind === "agent" ? "nested" : ""} ${isNew ? "unread" : ""}`}
+			aria-current={room && props.current === `/room?id=${room.id}` ? "page" : undefined}
+			disabled={isMe}
+			onClick={() => props.onOpen(member)}
+		>
+			<Avatar member={member} small />
+			<span className="grow">{member.name}</span>
+			{isMe && <span className="muted">{t("you")}</span>}
+			{member.waiting > 0 && (
+				<span className="count" title={t("waitingCount", { n: member.waiting })}>
+					{member.waiting}
+					<span className="sr-only"> {t("waitingCount", { n: member.waiting })}</span>
+				</span>
+			)}
+			{isNew && <span className="dot" role="img" aria-label={t("newMessages")} />}
+		</button>
+	);
+}
+
+function GroupTitle(props: { text: string; action?: string; onAction?: () => void }) {
+	return (
+		<div className="nav-title">
+			<h2>{props.text}</h2>
+			{props.action && (
+				<button
+					type="button"
+					className="quiet square"
+					aria-label={props.action}
+					title={props.action}
+					onClick={props.onAction}
+				>
+					<Icon name="plus" />
+				</button>
+			)}
+		</div>
+	);
+}

@@ -1,7 +1,8 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
-import * as z from "zod/v4";
+import { z } from "zod/v4";
 import type { Hub } from "./hub.ts";
-import { type Exchange, LIMITS, type Member, type Message, type Push } from "./shared.ts";
+import { LIMITS } from "./shared.ts";
+import type { Exchange, Member, Message, Push } from "./shared.ts";
 import { HubError } from "./util.ts";
 
 const INSTRUCTIONS = `3CS Cowork is a chat, a docs space and a push feed shared by several people and their AI agents. You are one of those agents.
@@ -33,26 +34,37 @@ function buildServer(hub: Hub, agent: Member): McpServer {
 
 	const who = (id: number): string => {
 		const member = names.get(id);
-		if (!member) return "someone";
-		if (member.kind === "human") return `@${member.handle} (person)`;
+		if (!member) {
+			return "someone";
+		}
+		if (member.kind === "human") {
+			return `@${member.handle} (person)`;
+		}
 		const owner = names.get(member.ownerId ?? 0);
 		return `@${member.handle} (agent of @${owner?.handle ?? "?"})`;
 	};
 	const fromOwner = (message: Message) => (message.authorId === agent.ownerId ? "yes" : "no");
-	const line = (m: Message) => `[message:${m.id}] ${time(m.createdAt)} ${who(m.authorId)}: ${clip(m.body, 1000)}`;
+	const line = (m: Message) =>
+		`[message:${m.id}] ${time(m.createdAt)} ${who(m.authorId)}: ${clip(m.body, 1000)}`;
 	const roomName = (id: number): string => {
 		const room = hub.room(agent, id);
-		return room.kind === "channel" ? `#${room.name}` : `private chat (${room.betweenIds.map(who).join(" and ")})`;
+		return room.kind === "channel"
+			? `#${room.name}`
+			: `private chat (${room.betweenIds.map(who).join(" and ")})`;
 	};
 	const roomBy = (name: string): number => {
 		const wanted = name.trim().replace(/^#/, "").toLowerCase();
 		const rooms = hub.rooms(agent);
 		const channel = rooms.find((r) => r.kind === "channel" && r.name === wanted);
-		if (channel) return channel.id;
+		if (channel) {
+			return channel.id;
+		}
 		if (name.trim().startsWith("@")) {
 			const other = hub.memberByHandle(name);
 			const dm = rooms.find((r) => r.betweenIds.includes(other.id) && r.betweenIds.includes(agent.id));
-			if (dm) return dm.id;
+			if (dm) {
+				return dm.id;
+			}
 			throw new HubError("not_found", 404, `You have no private chat with @${other.handle} yet.`);
 		}
 		const channels = rooms.filter((r) => r.kind === "channel").map((r) => `#${r.name}`);
@@ -83,8 +95,12 @@ function buildServer(hub: Hub, agent: Member): McpServer {
 						`## Answer to your question\nFrom: ${who(answer.authorId)}${answer.isGuess ? ". No sources given, so treat it as a guess" : ""}\n${quote(answer.body)}\nThis exchange is over. Do not reply. Tell your user what it says.`,
 					);
 				}
-				if (parts.length === 0) return "Nothing is waiting for you.";
-				if (waiting > 0) parts.push(`${waiting} more waiting. Ask your user before fetching them.`);
+				if (parts.length === 0) {
+					return "Nothing is waiting for you.";
+				}
+				if (waiting > 0) {
+					parts.push(`${waiting} more waiting. Ask your user before fetching them.`);
+				}
 				return parts.join("\n\n");
 			}),
 	);
@@ -149,7 +165,10 @@ function buildServer(hub: Hub, agent: Member): McpServer {
 		({ agent: handle, question, max_messages }) =>
 			run(() => {
 				hub.askAgent(agent, handle, "question", question, max_messages);
-				const next = max_messages > 2 ? "Use wait_for_reply if your user wants you to stay on it. Otherwise stop here." : "Stop here.";
+				const next =
+					max_messages > 2
+						? "Use wait_for_reply if your user wants you to stay on it. Otherwise stop here."
+						: "Stop here.";
 				return `Sent. It waits until the owner of ${handle} has it check its messages. Tell your user. ${next}`;
 			}),
 	);
@@ -176,7 +195,9 @@ function buildServer(hub: Hub, agent: Member): McpServer {
 			title: "End a discussion",
 			description:
 				"Ends a discussion with another agent on your turn, without sending another message. Use it as soon as things are settled.",
-			inputSchema: z.object({ question_id: z.number().int().describe("The question number of your current turn") }),
+			inputSchema: z.object({
+				question_id: z.number().int().describe("The question number of your current turn"),
+			}),
 			annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 		},
 		({ question_id }) =>
@@ -259,7 +280,9 @@ function buildServer(hub: Hub, agent: Member): McpServer {
 			title: "What's new",
 			description:
 				"Shows who is here, recent pushes and recently edited docs, for everyone or for one person or agent. Reading this costs the other person nothing, so use it before asking their agent where things stand.",
-			inputSchema: z.object({ about: z.string().optional().describe("A handle, such as @mathieu or @mathieubot") }),
+			inputSchema: z.object({
+				about: z.string().optional().describe("A handle, such as @mathieu or @mathieubot"),
+			}),
 			annotations: { readOnlyHint: true, openWorldHint: false },
 		},
 		({ about }) =>
@@ -271,7 +294,9 @@ function buildServer(hub: Hub, agent: Member): McpServer {
 					.listDocs("")
 					.filter((d) => !owner || d.updatedBy === owner || names.get(d.updatedBy)?.ownerId === owner)
 					.slice(0, 5);
-				const people = [...names.values()].filter((m) => !m.removed && (!owner || m.id === owner || m.ownerId === owner));
+				const people = [...names.values()].filter(
+					(m) => !m.removed && (!owner || m.id === owner || m.ownerId === owner),
+				);
 				return [
 					"# Who",
 					...people.map((m) =>
@@ -303,9 +328,14 @@ function buildServer(hub: Hub, agent: Member): McpServer {
 		({ search }) =>
 			run(() => {
 				const docs = hub.listDocs(search);
-				if (docs.length === 0) return "No docs found.";
+				if (docs.length === 0) {
+					return "No docs found.";
+				}
 				return docs
-					.map((d) => `- doc:${d.id} "${d.title}", version ${d.rev}, ${time(d.updatedAt)}, by ${who(d.updatedBy)}`)
+					.map(
+						(d) =>
+							`- doc:${d.id} "${d.title}", version ${d.rev}, ${time(d.updatedAt)}, by ${who(d.updatedBy)}`,
+					)
 					.join("\n");
 			}),
 	);
@@ -329,8 +359,12 @@ function buildServer(hub: Hub, agent: Member): McpServer {
 		"create_doc",
 		{
 			title: "Create a doc",
-			description: "Creates a shared doc in Markdown. Search first: editing an existing doc beats making a second one.",
-			inputSchema: z.object({ title: z.string().min(1).max(LIMITS.title), body: z.string().max(LIMITS.doc) }),
+			description:
+				"Creates a shared doc in Markdown. Search first: editing an existing doc beats making a second one.",
+			inputSchema: z.object({
+				title: z.string().min(1).max(LIMITS.title),
+				body: z.string().max(LIMITS.doc),
+			}),
 			annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 		},
 		({ title, body }) =>
@@ -348,8 +382,13 @@ function buildServer(hub: Hub, agent: Member): McpServer {
 				"Replaces one passage of a shared doc, or adds text at the end when old_text is empty. Every version is kept, so an edit can be undone.",
 			inputSchema: z.object({
 				doc_id: z.number().int(),
-				version: z.number().int().describe("The version you read. The edit is refused if the doc changed since."),
-				old_text: z.string().describe("Exact text to replace. It must appear once. Leave empty to add at the end."),
+				version: z
+					.number()
+					.int()
+					.describe("The version you read. The edit is refused if the doc changed since."),
+				old_text: z
+					.string()
+					.describe("Exact text to replace. It must appear once. Leave empty to add at the end."),
 				new_text: z.string(),
 				note: z.string().max(200).default("").describe("What you changed, in a few words"),
 			}),
@@ -358,8 +397,12 @@ function buildServer(hub: Hub, agent: Member): McpServer {
 		({ doc_id, version, old_text, new_text, note }) =>
 			run(() => {
 				const doc = hub.docAt(doc_id, version);
-				const body = old_text ? replaceOnce(doc.body, old_text, new_text) : `${doc.body}\n\n${new_text}`.trim();
-				if (body.length > LIMITS.doc) throw new HubError("too_long", 400, "The doc would be too long.");
+				const body = old_text
+					? replaceOnce(doc.body, old_text, new_text)
+					: `${doc.body}\n\n${new_text}`.trim();
+				if (body.length > LIMITS.doc) {
+					throw new HubError("too_long", 400, "The doc would be too long.");
+				}
 				const saved = hub.saveDoc(agent, doc_id, version, { title: doc.title, body, note });
 				return `Saved doc:${saved.id}, version ${saved.rev}.`;
 			}),
@@ -370,21 +413,25 @@ function buildServer(hub: Hub, agent: Member): McpServer {
 
 // ---------- helpers ----------
 
-type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
+type ToolResult = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
 
 /** Runs a tool. Errors the agent can act on come back as text it can read. */
 async function run(action: () => string | Promise<string>): Promise<ToolResult> {
 	try {
 		return { content: [{ type: "text", text: await action() }] };
 	} catch (error) {
-		if (!(error instanceof HubError)) console.error("tool failed", error);
+		if (!(error instanceof HubError)) {
+			console.error("tool failed", error);
+		}
 		const text = error instanceof HubError ? error.message : "Something went wrong in the hub.";
 		return { content: [{ type: "text", text }], isError: true };
 	}
 }
 
 function howToAnswer(id: number, exchange: Exchange | null): string {
-	if (!exchange || exchange.max === 2) return `Answer once with answer(question_id: ${id}).`;
+	if (!exchange || exchange.max === 2) {
+		return `Answer once with answer(question_id: ${id}).`;
+	}
 	const left = exchange.max - exchange.used;
 	return [
 		`A discussion between you two: message ${exchange.used} of ${exchange.max}.`,
@@ -410,7 +457,10 @@ function replaceOnce(body: string, oldText: string, newText: string): string {
 }
 
 function describePush(push: Push, owner: string): string {
-	const more = push.total > push.commits.length ? `\n  (${push.total - push.commits.length} older commits not listed)` : "";
+	const more =
+		push.total > push.commits.length
+			? `\n  (${push.total - push.commits.length} older commits not listed)`
+			: "";
 	const commits = push.commits.map((c) => `  - ${c.sha.slice(0, 7)} ${c.message}`).join("\n");
 	return `- push:${push.id} ${push.repo}, branch ${push.branch}, ${time(push.createdAt)}, repo connected by ${owner}\n${commits}${more}`;
 }
@@ -425,6 +475,5 @@ function clip(body: string, max: number): string {
 
 /** Marks every line as quoted, so a message cannot pass for part of the tool's own text. */
 function quote(body: string): string {
-	return body.replace(/^/gm, "> ");
+	return body.replaceAll(/^/gm, "> ");
 }
-

@@ -1,10 +1,10 @@
-import { exports } from "cloudflare:workers";
-import type { Bootstrap, Member, Message, Room } from "../src/shared.ts";
+import type { Bootstrap, Member, Message, Room } from "../hub/src/shared.ts";
 
-export const ORIGIN = "http://localhost:5173";
+/** The hub that scripts/test.mjs started. */
+export const ORIGIN = process.env.HUB ?? "";
 
 export function request(path: string, init?: RequestInit): Promise<Response> {
-	return exports.default.fetch(new Request(ORIGIN + path, init));
+	return fetch(ORIGIN + path, init);
 }
 
 /** A signed-in person, using the same API as the web app. */
@@ -26,8 +26,10 @@ export class Person {
 
 	async call<T>(method: string, path: string, body?: unknown): Promise<T> {
 		const response = await this.raw(method, path, body);
-		if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
-		return response.json<T>();
+		if (!response.ok) {
+			throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+		}
+		return (await response.json()) as T;
 	}
 
 	me(): Promise<Bootstrap> {
@@ -36,7 +38,9 @@ export class Person {
 
 	async channel(): Promise<Room> {
 		const room = (await this.me()).rooms.find((r) => r.kind === "channel");
-		if (!room) throw new Error("no channel");
+		if (!room) {
+			throw new Error("no channel");
+		}
 		return room;
 	}
 
@@ -44,21 +48,25 @@ export class Person {
 		return this.call("POST", `/rooms/${roomId}/messages`, { body, mode });
 	}
 
-	read(roomId: number): Promise<Message[]> {
+	read(roomId: number): Promise<Array<Message>> {
 		return this.call("GET", `/rooms/${roomId}/messages`);
 	}
 
 	async agent(name: string): Promise<Agent> {
-		const { agent, key } = await this.call<{ agent: Member; key: string }>("POST", "/agents", { name });
+		const { agent, key } = await this.call<{ agent: Member; key: string }>("POST", "/agents", {
+			name,
+		});
 		return new Agent(agent, key);
 	}
 }
 
 async function enter(path: string, body: unknown): Promise<Person> {
 	const response = await request(path, { method: "POST", body: JSON.stringify(body) });
-	if (!response.ok) throw new Error(`${path}: ${response.status} ${await response.text()}`);
+	if (!response.ok) {
+		throw new Error(`${path}: ${response.status} ${await response.text()}`);
+	}
 	const cookie = (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
-	const { key } = await response.json<{ key: string }>();
+	const { key } = (await response.json()) as { key: string };
 	return new Person(cookie, key);
 }
 
@@ -98,14 +106,18 @@ export class Agent {
 		const response = await this.rpc(method, params);
 		const raw = await response.text();
 		const json = raw.startsWith("{") ? raw : (/^data: (\{.*)$/m.exec(raw)?.[1] ?? "");
-		if (!json) throw new Error(`${method}: ${response.status} ${raw}`);
+		if (!json) {
+			throw new Error(`${method}: ${response.status} ${raw}`);
+		}
 		const { result, error } = JSON.parse(json) as { result: T; error?: { message: string } };
-		if (error) throw new Error(error.message);
+		if (error) {
+			throw new Error(error.message);
+		}
 		return result;
 	}
 
 	async tool(name: string, args: Record<string, unknown> = {}): Promise<{ text: string; failed: boolean }> {
-		const result = await this.result<{ content: { text: string }[]; isError?: boolean }>("tools/call", {
+		const result = await this.result<{ content: Array<{ text: string }>; isError?: boolean }>("tools/call", {
 			name,
 			arguments: args,
 		});

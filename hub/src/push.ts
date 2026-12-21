@@ -5,7 +5,7 @@ export interface ParsedPush {
 	branch: string;
 	head: string;
 	pusher: string;
-	commits: Commit[];
+	commits: Array<Commit>;
 	total: number;
 	url: string | null;
 }
@@ -31,7 +31,9 @@ export function parseGitHub(body: string): ParsedPush | null {
 	}
 	const ref = typeof json.ref === "string" ? json.ref : "";
 	const head = typeof json.after === "string" ? json.after : "";
-	if (!ref.startsWith("refs/heads/") || json.deleted === true || !SHA.test(head)) return null;
+	if (!ref.startsWith("refs/heads/") || json.deleted === true || !SHA.test(head)) {
+		return null;
+	}
 	const all = Array.isArray(json.commits) ? json.commits.map(record) : [];
 	const commits = all
 		.filter((c) => typeof c.id === "string" && SHA.test(c.id))
@@ -40,7 +42,9 @@ export function parseGitHub(body: string): ParsedPush | null {
 			author: firstLine(record(c.author).name),
 			message: firstLine(c.message),
 		}));
-	if (commits.length === 0) return null;
+	if (commits.length === 0) {
+		return null;
+	}
 	const url = typeof json.compare === "string" ? json.compare : "";
 	return {
 		branch: ref.slice("refs/heads/".length).slice(0, 200),
@@ -69,7 +73,9 @@ export function parseHook(body: string): ParsedPush | null {
 			author: firstLine(author),
 			message: firstLine(message),
 		}));
-	if (commits.length === 0) return null;
+	if (commits.length === 0) {
+		return null;
+	}
 	return {
 		branch: branch.slice(0, 200),
 		head,

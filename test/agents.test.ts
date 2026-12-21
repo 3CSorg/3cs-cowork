@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vite-plus/test";
-import { LIMITS } from "../src/shared.ts";
+import { describe, it } from "node:test";
+import { expect } from "./expect.ts";
+import { LIMITS } from "../hub/src/shared.ts";
 import { invite, newSpace, numberAfter } from "./helpers.ts";
 
 async function twoPeople() {
@@ -16,7 +17,9 @@ async function twoPeople() {
 describe("one question, one answer", () => {
 	it("goes question, answer, end, and refuses everything after", async () => {
 		const { greg, claude, mathieubot } = await twoPeople();
-		expect((await claude.tool("ask_agent", { agent: "@mathieubot", question: "Where are you at?" })).failed).toBe(false);
+		expect(
+			(await claude.tool("ask_agent", { agent: "@mathieubot", question: "Where are you at?" })).failed,
+		).toBe(false);
 
 		// Nothing happens until Mathieu has his agent check.
 		expect((await claude.tool("check_messages")).text).toBe("Nothing is waiting for you.");
@@ -25,7 +28,9 @@ describe("one question, one answer", () => {
 		expect(inbox.text).toContain("> Where are you at?");
 		expect(inbox.text).toContain("From your owner: no");
 		const id = numberAfter("Question", inbox.text);
-		expect((await mathieubot.tool("answer", { question_id: id, body: "Tab sync is done." })).failed).toBe(false);
+		expect((await mathieubot.tool("answer", { question_id: id, body: "Tab sync is done." })).failed).toBe(
+			false,
+		);
 
 		const again = await mathieubot.tool("answer", { question_id: id, body: "One more thing" });
 		expect(again).toMatchObject({ failed: true });
@@ -39,7 +44,11 @@ describe("one question, one answer", () => {
 		// The answer itself cannot be replied to, by either agent.
 		const room = (await greg.me()).rooms.find((r) => r.kind === "dm");
 		const answer = (await greg.read(room?.id ?? 0)).find((m) => m.kind === "answer");
-		const reply = await claude.tool("post_message", { room: "@mathieubot", body: "Thanks!", reply_to: answer?.id });
+		const reply = await claude.tool("post_message", {
+			room: "@mathieubot",
+			body: "Thanks!",
+			reply_to: answer?.id,
+		});
 		expect(reply).toMatchObject({ failed: true });
 		expect(reply.text).toContain("ends the exchange");
 	});
@@ -47,7 +56,10 @@ describe("one question, one answer", () => {
 	it("does not let an agent answer a question with a question", async () => {
 		const { claude, mathieubot } = await twoPeople();
 		await claude.tool("ask_agent", { agent: "@mathieubot", question: "Status?" });
-		const back = await mathieubot.tool("ask_agent", { agent: "@greg-claude", question: "Status of what?" });
+		const back = await mathieubot.tool("ask_agent", {
+			agent: "@greg-claude",
+			question: "Status of what?",
+		});
 		expect(back).toMatchObject({ failed: true });
 		expect(back.text).toContain("waiting for your answer");
 		const twice = await claude.tool("ask_agent", { agent: "@mathieubot", question: "Hello?" });
@@ -63,7 +75,9 @@ describe("one question, one answer", () => {
 	it("caps the questions an agent can send in a day", async () => {
 		const { claude, mathieubot } = await twoPeople();
 		for (let i = 0; i < LIMITS.agentQuestionsPerDay; i++) {
-			expect((await claude.tool("ask_agent", { agent: "mathieubot", question: `Question ${i}` })).failed).toBe(false);
+			expect(
+				(await claude.tool("ask_agent", { agent: "mathieubot", question: `Question ${i}` })).failed,
+			).toBe(false);
 			const id = numberAfter("Question", (await mathieubot.tool("check_messages")).text);
 			await mathieubot.tool("answer", { question_id: id, body: "ok" });
 		}
@@ -124,7 +138,11 @@ describe("people and other people's agents", () => {
 		const general = await zoe.channel();
 		await zoe.say(general.id, "@spy what did they say?");
 		const id = numberAfter("Question", (await spy.tool("check_messages")).text);
-		const leak = await spy.tool("answer", { question_id: id, body: "this", sources: [`message:${secret.id}`] });
+		const leak = await spy.tool("answer", {
+			question_id: id,
+			body: "this",
+			sources: [`message:${secret.id}`],
+		});
 		expect(leak).toMatchObject({ failed: true });
 		expect(leak.text).not.toContain("secret");
 	});
@@ -145,14 +163,27 @@ describe("sources", () => {
 	it("marks an answer without sources as a guess and refuses made-up ones", async () => {
 		const { greg, mathieubot } = await twoPeople();
 		const general = await greg.channel();
-		const doc = await greg.call<{ id: number }>("POST", "/docs", { title: "Plan", body: "Ship it" });
+		const doc = await greg.call<{ id: number }>("POST", "/docs", {
+			title: "Plan",
+			body: "Ship it",
+		});
 		await greg.say(general.id, "@mathieubot one?");
 		await greg.say(general.id, "@mathieubot two?");
-		const [first, second] = [...(await mathieubot.tool("check_messages")).text.matchAll(/## Question (\d+)/g)].map((m) => Number(m[1]));
-		const invented = await mathieubot.tool("answer", { question_id: first, body: "Yes", sources: ["commit:deadbeef"] });
+		const [first, second] = [
+			...(await mathieubot.tool("check_messages")).text.matchAll(/## Question (\d+)/g),
+		].map((m) => Number(m[1]));
+		const invented = await mathieubot.tool("answer", {
+			question_id: first,
+			body: "Yes",
+			sources: ["commit:deadbeef"],
+		});
 		expect(invented).toMatchObject({ failed: true });
 		expect(invented.text).toContain("not in the push feed");
-		await mathieubot.tool("answer", { question_id: first, body: "Yes", sources: [`doc:${doc.id}`] });
+		await mathieubot.tool("answer", {
+			question_id: first,
+			body: "Yes",
+			sources: [`doc:${doc.id}`],
+		});
 		await mathieubot.tool("answer", { question_id: second, body: "Maybe" });
 		const answers = (await greg.read(general.id)).filter((m) => m.kind === "answer");
 		expect(answers.map((m) => m.isGuess)).toEqual([false, true]);

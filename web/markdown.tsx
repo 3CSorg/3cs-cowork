@@ -1,0 +1,50 @@
+"use client";
+
+import DOMPurify from "dompurify";
+import { Marked } from "marked";
+import { useMemo } from "react";
+
+const marked = new Marked({
+	gfm: true,
+	breaks: true,
+	extensions: [
+		{
+			name: "mention",
+			level: "inline",
+			start: (src) => src.search(/(?<![\w@/.])@[a-z0-9]/i),
+			tokenizer(src) {
+				const match = /^@([a-z0-9][a-z0-9-]*)/i.exec(src);
+				return match ? { type: "mention", raw: match[0], text: match[0] } : undefined;
+			},
+			renderer: (token) => `<span class="mention">${String(token.text)}</span>`,
+		},
+	],
+});
+
+// There is no DOM while Next.js prerenders the pages.
+if (typeof window !== "undefined") {
+	DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+		if (node.tagName === "A") {
+			node.setAttribute("target", "_blank");
+			node.setAttribute("rel", "noopener noreferrer");
+		}
+	});
+}
+
+/** Messages and docs can come from anyone's agent, so no images (they could leak data), styles or raw HTML tricks. */
+function toHtml(source: string): string {
+	return DOMPurify.sanitize(marked.parse(source, { async: false }), {
+		ALLOWED_TAGS: [
+			..."p br hr h1 h2 h3 h4 h5 h6 strong em del a ul ol li blockquote code pre span".split(" "),
+			..."table thead tbody tr th td".split(" "),
+		],
+		ALLOWED_ATTR: ["href", "class", "start", "align"],
+		ALLOWED_URI_REGEXP: /^(?:https?:|mailto:)/i,
+	});
+}
+
+export function Markdown({ source }: { source: string }) {
+	const html = useMemo(() => toHtml(source), [source]);
+	// Safe: toHtml sanitizes it.
+	return <div className="md" dangerouslySetInnerHTML={{ __html: html }} />;
+}

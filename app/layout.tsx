@@ -1,0 +1,19 @@
+import type { Metadata, Viewport } from "next";
+import { type ReactNode, Suspense } from "react";
+import { Shell } from "../web/shell.tsx";
+import "./globals.css";
+
+export const metadata: Metadata = { title: "3CS Cowork", referrer: "no-referrer" };
+export const viewport: Viewport = { colorScheme: "light dark" };
+
+export default function Layout({ children }: { children: ReactNode }) {
+	return (
+		<html lang="en" suppressHydrationWarning>
+			<body>
+				<Suspense>
+					<Shell>{children}</Shell>
+				</Suspense>
+			</body>
+		</html>
+	);
+}
