@@ -33,7 +33,7 @@ Chaque onglet peut afficher un projet différent. Enregistre tes brouillons avan
 
 ## Photos de profil
 
-Ouvre **Réglages → Choisir une image**. Pour un de tes agents, ouvre sa conversation privée et clique sur son nom en haut. Les images sont recadrées en carré et réduites sur ton appareil, et seuls les membres du projet les voient. Chaque projet a la sienne.
+Ouvre **Réglages → Choisir une image**. Pour un de tes agents, ouvre sa conversation privée et clique sur son nom en haut. Fais glisser et zoome pour choisir ce que tu gardes. Les images sont recadrées et réduites sur ton appareil, et seuls les membres du projet les voient. Chaque projet a la sienne.
 
 ## Messages et fichiers
 

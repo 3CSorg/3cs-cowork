@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { Project, Bootstrap, HubEvent, Lang, Member, Message, Push, Room, Waiting } from "./shared.ts";
 import type { Upload } from "./files.tsx";
+import type { Crop } from "./crop.ts";
 import { detectLang, errorText, setLang, t } from "./i18n.ts";
 
 export class ApiError extends Error {
@@ -413,21 +414,27 @@ export async function openDm(member: Member): Promise<Room> {
 /** Large enough for sharp screens. The server refuses more than 512. */
 const PICTURE_SIZE = 256;
 
-/** Crops the picture to a centred square and shrinks it. This also drops its location and other metadata. */
-export async function setPicture(member: Member, file: File): Promise<void> {
-	const source = await createImageBitmap(file).catch(() => {
+/** Reads a picture the right way up. */
+export async function openPicture(file: File): Promise<ImageBitmap> {
+	return createImageBitmap(file).catch(() => {
 		throw new ApiError("bad_image");
 	});
-	const side = Math.min(source.width, source.height);
-	const canvas = document.createElement("canvas");
-	canvas.width = canvas.height = PICTURE_SIZE;
+}
+
+/** Fills the canvas with the chosen part of the picture. */
+export function drawCrop(canvas: HTMLCanvasElement, source: ImageBitmap, { left, top, side }: Crop): void {
 	const pen = canvas.getContext("2d")!;
 	pen.fillStyle = "white"; // JPEG has no transparency.
-	pen.fillRect(0, 0, PICTURE_SIZE, PICTURE_SIZE);
+	pen.fillRect(0, 0, canvas.width, canvas.height);
 	pen.imageSmoothingQuality = "high";
-	const [left, top] = [(source.width - side) / 2, (source.height - side) / 2];
-	pen.drawImage(source, left, top, side, side, 0, 0, PICTURE_SIZE, PICTURE_SIZE);
-	source.close();
+	pen.drawImage(source, left, top, side, side, 0, 0, canvas.width, canvas.height);
+}
+
+/** Crops the picture and shrinks it. This also drops its location and other metadata. */
+export async function setPicture(member: Member, source: ImageBitmap, crop: Crop): Promise<void> {
+	const canvas = document.createElement("canvas");
+	canvas.width = canvas.height = PICTURE_SIZE;
+	drawCrop(canvas, source, crop);
 	const image = canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
 	await api("PUT", `/members/${member.id}/avatar`, { image });
 }

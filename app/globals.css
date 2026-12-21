@@ -1181,6 +1181,54 @@ dialog h3 {
 	align-items: center;
 	gap: 12px;
 }
+.crop {
+	position: relative;
+	overflow: hidden;
+	width: min(100%, 280px);
+	margin: 8px auto 0;
+	border-radius: var(--radius);
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+.crop:active {
+	cursor: grabbing;
+}
+.crop canvas {
+	display: block;
+	width: 100%;
+	aspect-ratio: 1;
+}
+/* Darkens what the shape of the profile picture will hide. */
+.crop::after {
+	position: absolute;
+	inset: 0;
+	border: 2px solid white;
+	border-radius: 50%;
+	box-shadow: 0 0 0 200px rgb(30 20 10 / 55%);
+	content: "";
+	pointer-events: none;
+}
+.crop.agent::after {
+	border-radius: 28%;
+}
+.crop-hint {
+	margin-top: 8px;
+	text-align: center;
+}
+.crop-zoom {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: min(100%, 280px);
+	margin: 12px auto 0;
+}
+.crop-zoom input {
+	padding: 0;
+	border: 0;
+	background: none;
+	accent-color: var(--accent);
+}
 .pick {
 	margin-top: 10px;
 }
