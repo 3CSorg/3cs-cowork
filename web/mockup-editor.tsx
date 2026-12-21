@@ -23,6 +23,7 @@ import {
 	touches,
 	without,
 } from "./design.ts";
+import { BarEdge } from "./bars.tsx";
 import { ago, t, type TextKey } from "./i18n.ts";
 import { type MockupDraft, useDraft } from "./mockup-draft.ts";
 import { DescribeToAI, ShapeView } from "./mockups.tsx";
@@ -761,6 +762,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 					<ToolButton icon="plus" label="zoomIn" onClick={() => zoomBy(1.25)} />
 					<ToolButton icon="fit" label="zoomFit" onClick={fit} />
 				</div>
+				<BarEdge name="panel" canFold={!history} />
 				{history ? (
 					<aside className="history" aria-label={t("history")}>
 						<ul>

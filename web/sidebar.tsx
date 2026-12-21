@@ -7,6 +7,7 @@ import { useState } from "react";
 import type { Member, Room } from "./shared.ts";
 import { Projects } from "./projects.tsx";
 import { AddAgent, Invite, NewChannel, Profile, Settings } from "./dialogs.tsx";
+import { BarEdge } from "./bars.tsx";
 import { t } from "./i18n.ts";
 import { projectPath, attempt, openDm, partner, roomTitle, useStore, waitingCount } from "./store.ts";
 import { usePlace } from "./place.ts";
@@ -44,9 +45,11 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 
 	return (
 		<nav className="sidebar">
+			<BarEdge name="nav" />
 			<button
 				type="button"
 				className="space-name row"
+				title={boot.space.name}
 				aria-label={t("projects") + " · " + boot.space.name}
 				aria-haspopup="dialog"
 				onClick={() => setDialog("projects")}
@@ -61,24 +64,24 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 			{dialog === "projects" && <Projects onClose={close} />}
 			<div className="nav-scroll">
 				<div className="nav-group">
-					<Item current={path} onVisit={onNavigate} to="/waiting">
+					<Item current={path} onVisit={onNavigate} to="/waiting" title={t("forYou")}>
 						<Icon name="inbox" />
 						<span className="grow">{t("forYou")}</span>
 						{forMe > 0 && <span className="count">{forMe}</span>}
 					</Item>
-					<Item current={path} onVisit={onNavigate} to="/search">
+					<Item current={path} onVisit={onNavigate} to="/search" title={t("search")}>
 						<Icon name="search" />
 						<span className="grow">{t("search")}</span>
 					</Item>
-					<Item current={path} onVisit={onNavigate} to="/docs">
+					<Item current={path} onVisit={onNavigate} to="/docs" title={t("docs")}>
 						<Icon name="doc" />
 						<span className="grow">{t("docs")}</span>
 					</Item>
-					<Item current={path} onVisit={onNavigate} to="/mockups">
+					<Item current={path} onVisit={onNavigate} to="/mockups" title={t("mockups")}>
 						<Icon name="mockup" />
 						<span className="grow">{t("mockups")}</span>
 					</Item>
-					<Item current={path} onVisit={onNavigate} to="/pushes">
+					<Item current={path} onVisit={onNavigate} to="/pushes" title={t("pushes")}>
 						<Icon name="push" />
 						<span className="grow">{t("pushes")}</span>
 					</Item>
@@ -92,9 +95,10 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 							key={room.id}
 							to={`/room?id=${room.id}`}
 							new={unread(room)}
+							title={roomTitle(room)}
 						>
 							<span className="hash" aria-hidden="true">
-								#
+								#<span className="only-compact">{Array.from(room.name)[0]}</span>
 							</span>
 							<span className="grow">{room.name}</span>
 						</Item>
@@ -112,15 +116,22 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 					))}
 					{agents.length > 0 && (
 						<details>
-							<summary className="agent-toggle">{t("directAgents")}</summary>
+							<summary className="agent-toggle" title={t("directAgents")}>
+								<span>{t("directAgents")}</span>
+							</summary>
 							{agents.map((agent) => (
 								<Person key={agent.id} member={agent} current={path} onOpen={open} />
 							))}
 						</details>
 					)}
-					<button type="button" className="nav-item nested muted" onClick={() => setDialog("agent")}>
+					<button
+						type="button"
+						className="nav-item nested muted"
+						title={t("addAgent")}
+						onClick={() => setDialog("agent")}
+					>
 						<Icon name="plus" />
-						{t("addAgent")}
+						<span className="grow">{t("addAgent")}</span>
 					</button>
 				</div>
 				{between.length > 0 && (
@@ -133,14 +144,23 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 								key={room.id}
 								to={`/room?id=${room.id}`}
 								new={unread(room)}
+								title={roomTitle(room)}
 							>
+								<span className="hash only-compact" aria-hidden="true">
+									↔
+								</span>
 								<span className="grow">{roomTitle(room)}</span>
 							</Item>
 						))}
 					</div>
 				)}
 			</div>
-			<button type="button" className="nav-item settings" onClick={() => setDialog("settings")}>
+			<button
+				type="button"
+				className="nav-item settings"
+				title={t("settings")}
+				onClick={() => setDialog("settings")}
+			>
 				<Icon name="gear" />
 				<span className="grow">{t("settings")}</span>
 			</button>
@@ -155,6 +175,7 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 
 interface ItemProps {
 	to: string;
+	title: string;
 	current: string;
 	new?: boolean;
 	onVisit: () => void;
@@ -165,6 +186,7 @@ function Item(props: ItemProps) {
 	return (
 		<Link
 			href={projectPath(props.to)}
+			title={props.title}
 			className={`nav-item ${props.new ? "unread" : ""}`}
 			aria-current={props.current === props.to ? "page" : undefined}
 			onNavigate={props.onVisit}
@@ -188,6 +210,7 @@ function Person(props: { member: Member; current: string; onOpen: (member: Membe
 			className={`nav-item ${member.kind === "agent" ? "nested" : ""} ${isNew ? "unread" : ""}`}
 			aria-current={room && props.current === `/room?id=${room.id}` ? "page" : undefined}
 			aria-haspopup={isMe ? "dialog" : undefined}
+			title={member.name}
 			onClick={() => props.onOpen(member)}
 		>
 			<Avatar member={member} size="small" />

@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
+import { loadBars } from "./bars.tsx";
 import { Entry, SaveKey } from "./entry.tsx";
 import { t } from "./i18n.ts";
 import { Sidebar } from "./sidebar.tsx";
@@ -11,7 +12,10 @@ import { Icon } from "./ui.tsx";
 export function Shell({ children }: { children: ReactNode }) {
 	const { status, newKey, online, toast, boot } = useStore();
 	const [menu, setMenu] = useState(false);
-	useEffect(init, []);
+	useEffect(() => {
+		loadBars();
+		init();
+	}, []);
 
 	const unread = boot?.rooms.some((r) => r.lastMessageId > r.lastReadId);
 	useEffect(() => {

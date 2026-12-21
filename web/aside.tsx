@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import type { DocSummary, Push, Room } from "./shared.ts";
+import { BarEdge } from "./bars.tsx";
 import { ago, fullDate, t } from "./i18n.ts";
 import { ExchangeBar } from "./room.tsx";
 import { api, loadMessages, nameOf, projectPath, roomTitle, stuckRooms, update, useStore } from "./store.ts";
@@ -61,57 +62,60 @@ function Panel() {
 		return null;
 	}
 	return (
-		<aside className="aside" aria-label={t("aside")}>
-			{talks.length > 0 && (
-				<section>
-					<h2>{t("agentChats")}</h2>
-					{talks.map((room) => (
-						<Talk key={room.id} room={room} />
-					))}
-				</section>
-			)}
-			{doubtful.length > 0 && (
-				<section>
-					<h2>{t("docsToCheck")}</h2>
-					{doubtful.slice(0, 3).map((doc) => (
-						<p key={doc.id}>
-							<Link className="strong" href={projectPath(`/docs?id=${doc.id}`)}>
-								{doc.title}
+		<>
+			<BarEdge name="aside" />
+			<aside className="aside" aria-label={t("aside")}>
+				{talks.length > 0 && (
+					<section>
+						<h2>{t("agentChats")}</h2>
+						{talks.map((room) => (
+							<Talk key={room.id} room={room} />
+						))}
+					</section>
+				)}
+				{doubtful.length > 0 && (
+					<section>
+						<h2>{t("docsToCheck")}</h2>
+						{doubtful.slice(0, 3).map((doc) => (
+							<p key={doc.id}>
+								<Link className="strong" href={projectPath(`/docs?id=${doc.id}`)}>
+									{doc.title}
+								</Link>
+								<span className="muted">{doc.outdated.map((change) => change.label).join(", ")}</span>
+							</p>
+						))}
+						{doubtful.length > 3 && (
+							<Link className="more" href={projectPath("/docs")}>
+								{t("allDocs")}
 							</Link>
-							<span className="muted">{doc.outdated.map((change) => change.label).join(", ")}</span>
+						)}
+					</section>
+				)}
+				{commit && (
+					<section>
+						<h2>{t(push ? "lastPush" : "lastCommit")}</h2>
+						<p>
+							<Link className="strong clamp" href={projectPath("/pushes")}>
+								{commit.message}
+							</Link>
+							<span className="muted">
+								{push ? (
+									<>
+										{push.pusher || nameOf(push.ownerId)},{" "}
+										<time dateTime={new Date(push.createdAt).toISOString()} title={fullDate(push.createdAt)}>
+											{ago(push.createdAt)}
+										</time>
+									</>
+								) : (
+									commit.author
+								)}{" "}
+								<code>{commit.sha.slice(0, 7)}</code>
+							</span>
 						</p>
-					))}
-					{doubtful.length > 3 && (
-						<Link className="more" href={projectPath("/docs")}>
-							{t("allDocs")}
-						</Link>
-					)}
-				</section>
-			)}
-			{commit && (
-				<section>
-					<h2>{t(push ? "lastPush" : "lastCommit")}</h2>
-					<p>
-						<Link className="strong clamp" href={projectPath("/pushes")}>
-							{commit.message}
-						</Link>
-						<span className="muted">
-							{push ? (
-								<>
-									{push.pusher || nameOf(push.ownerId)},{" "}
-									<time dateTime={new Date(push.createdAt).toISOString()} title={fullDate(push.createdAt)}>
-										{ago(push.createdAt)}
-									</time>
-								</>
-							) : (
-								commit.author
-							)}{" "}
-							<code>{commit.sha.slice(0, 7)}</code>
-						</span>
-					</p>
-				</section>
-			)}
-		</aside>
+					</section>
+				)}
+			</aside>
+		</>
 	);
 }
 

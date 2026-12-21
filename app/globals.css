@@ -369,7 +369,7 @@ textarea {
 .shell {
 	display: grid;
 	height: 100%;
-	grid-template-columns: 244px minmax(0, 1fr);
+	grid-template-columns: min(var(--bar-nav, 244px), 45vw) minmax(0, 1fr);
 }
 .shell > main {
 	position: relative;
@@ -377,7 +377,10 @@ textarea {
 	background: var(--card);
 }
 .sidebar {
+	position: relative;
+	z-index: 1;
 	display: flex;
+	min-width: 0;
 	min-height: 0;
 	flex-direction: column;
 	padding: 0 8px 8px;
@@ -542,6 +545,139 @@ textarea {
 	display: none;
 }
 
+/* ---------- resizing and folding the bars ---------- */
+
+.only-compact {
+	display: none;
+}
+.bar-edge {
+	position: relative;
+	z-index: 3;
+	width: 0;
+	flex: none;
+}
+.sidebar > .bar-edge {
+	position: absolute;
+	inset: 0 0 0 auto;
+}
+.bar-line {
+	position: absolute;
+	inset: 0 auto 0 -5px;
+	width: 9px;
+	cursor: col-resize;
+	outline: none;
+	touch-action: none;
+}
+.bar-line::after {
+	position: absolute;
+	inset: 0 3px;
+	background: transparent;
+	content: "";
+	transition: background 0.15s;
+}
+.bar-line:is(:hover, :active, :focus-visible)::after {
+	background: var(--accent);
+}
+/* It stays in the padding at the top, where nothing scrolls. */
+.bar-fold {
+	position: absolute;
+	top: 8px;
+	left: 0;
+	display: grid;
+	width: 14px;
+	min-height: 0;
+	height: 36px;
+	padding: 0;
+	place-items: center;
+	border: 0;
+	border-radius: 0 var(--radius) var(--radius) 0;
+	background: none;
+	color: var(--muted);
+}
+.bar-fold:hover:not(:disabled) {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+.bar-fold .icon {
+	width: 12px;
+	height: 12px;
+}
+.bar-fold.flip {
+	rotate: none;
+}
+.bar-fold.flip .icon {
+	rotate: 180deg;
+}
+.edge-nav > .bar-fold,
+.folded:is(.edge-aside, .edge-panel) > .bar-fold {
+	left: -15px;
+	border-radius: var(--radius) 0 0 var(--radius);
+}
+@media (min-width: 761px) {
+	[data-folded~="nav"] .shell {
+		grid-template-columns: 56px minmax(0, 1fr);
+	}
+	[data-folded~="nav"] .sidebar {
+		.nav-item,
+		.space-name {
+			position: relative;
+			justify-content: center;
+			padding-inline: 0;
+		}
+		/* Still read out by screen readers. */
+		.grow,
+		.agent-toggle > span {
+			position: absolute;
+			overflow: hidden;
+			width: 1px;
+			height: 1px;
+			flex: none;
+			clip-path: inset(50%);
+		}
+		.nav-title,
+		.nav-item > .muted,
+		.nav-item.muted,
+		.space-name > .icon {
+			display: none;
+		}
+		.nav-group + .nav-group {
+			padding-top: 12px;
+			border-top: 1px solid var(--border);
+		}
+		.nav-group {
+			margin-bottom: 12px;
+		}
+		.only-compact {
+			display: inline;
+		}
+		.hash {
+			width: auto;
+		}
+		.agent-toggle {
+			text-align: center;
+		}
+		.nav-item > :is(.dot, .count) {
+			position: absolute;
+			top: 1px;
+			right: 1px;
+		}
+		.nav-item > .count {
+			min-width: 15px;
+			padding: 0 4px;
+			font-size: 0.7rem;
+			line-height: 15px;
+		}
+	}
+	[data-folded~="aside"] .aside,
+	[data-folded~="docs"] .has-doc > .docs-index,
+	[data-folded~="panel"] .panel {
+		display: none;
+	}
+	[data-folded~="panel"] .mockup-layout:not(:has(.history)) .zoom {
+		right: 14px;
+	}
+}
+
 .page {
 	display: flex;
 	height: 100%;
@@ -554,6 +690,10 @@ textarea {
 	min-height: 52px;
 	padding: 9px 20px;
 	border-bottom: 1px solid var(--border);
+}
+/* Buttons go under the title rather than over it. */
+.page-head > h1.grow {
+	min-width: max-content;
 }
 .room .page-head {
 	gap: 12px;
@@ -1127,7 +1267,7 @@ textarea {
 	flex: 1;
 }
 .aside {
-	width: 292px;
+	width: min(var(--bar-aside, 292px), 45vw);
 	flex: none;
 	overflow: auto;
 	border-inline-start: 1px solid var(--border);
@@ -1291,7 +1431,7 @@ textarea {
 	flex: 1;
 }
 .has-doc > .docs-index {
-	flex: 0 0 320px;
+	flex: 0 0 min(var(--bar-docs, 320px), 45vw);
 	border-inline-end: 1px solid var(--border);
 }
 .has-doc > .docs-index .column {
@@ -1340,7 +1480,8 @@ textarea {
 	font-size: 1.3rem;
 }
 .history {
-	width: 250px;
+	width: min(var(--bar-history, 250px), 45vw);
+	flex: none;
 	padding: 10px;
 	overflow: auto;
 	border-inline-start: 1px solid var(--border);
@@ -1591,7 +1732,7 @@ textarea {
 	color: var(--on-fill);
 }
 .zoom {
-	right: 284px;
+	right: calc(min(var(--bar-panel, 270px), 45vw) + 14px);
 	font-size: 0.85rem;
 }
 .zoom span {
@@ -1599,7 +1740,7 @@ textarea {
 	text-align: center;
 }
 .panel {
-	width: 270px;
+	width: min(var(--bar-panel, 270px), 45vw);
 	flex: none;
 	padding: 14px;
 	overflow: auto;
@@ -1608,8 +1749,7 @@ textarea {
 	font-size: 0.9rem;
 }
 .mockup-layout .history {
-	width: 270px;
-	flex: none;
+	width: min(var(--bar-panel, 270px), 45vw);
 }
 .properties {
 	display: grid;
@@ -1960,7 +2100,7 @@ dialog.profile {
 }
 
 @media (max-width: 1160px) {
-	.has-doc > .docs-index {
+	.has-doc > :is(.docs-index, .bar-edge) {
 		display: none;
 	}
 }
@@ -1968,6 +2108,9 @@ dialog.profile {
 @media (max-width: 760px) {
 	:root {
 		font-size: 15px;
+	}
+	.bar-edge {
+		display: none;
 	}
 	button,
 	button.small {
@@ -2045,6 +2188,10 @@ dialog.profile {
 	.new-line,
 	.room-foot {
 		padding-inline: 14px;
+	}
+	.history,
+	.mockup-layout .history {
+		width: min(270px, 85vw);
 	}
 	.history {
 		position: absolute;

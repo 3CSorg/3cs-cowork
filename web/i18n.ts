@@ -10,6 +10,9 @@ const en = {
 	copy: "Copy",
 	copied: "Copied",
 	menu: "Menu",
+	foldBar: "Compact view",
+	unfoldBar: "Full view",
+	resizeBar: "Drag to resize, double-click to reset",
 	language: "Language",
 
 	projects: "My projects",
@@ -347,6 +350,9 @@ const fr: Record<TextKey, string> = {
 	copy: "Copier",
 	copied: "Copié",
 	menu: "Menu",
+	foldBar: "Vue compacte",
+	unfoldBar: "Vue complète",
+	resizeBar: "Glisse pour redimensionner, double-clique pour réinitialiser",
 	language: "Langue",
 
 	projects: "Mes projets",

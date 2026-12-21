@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import type { Project, Bootstrap, HubEvent, Lang, Member, Message, Push, Room, Waiting } from "./shared.ts";
 import type { Upload } from "./files.tsx";
 import type { Crop } from "./crop.ts";
+import type { Bar, BarName } from "./bars.tsx";
 import { detectLang, errorText, setLang, t } from "./i18n.ts";
 
 export class ApiError extends Error {
@@ -32,6 +33,8 @@ export interface DocDraft {
 }
 
 interface State {
+	/** Bars someone resized or folded on this device. */
+	bars: Partial<Record<BarName, Bar>>;
 	docFolder: string | null;
 	status: "loading" | "signedOut" | "ready";
 	boot: Bootstrap | null;
@@ -55,6 +58,7 @@ interface State {
 }
 
 export const state: State = {
+	bars: {},
 	docFolder: null,
 	status: "loading",
 	boot: null,

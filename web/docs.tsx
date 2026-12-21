@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LIMITS } from "./shared.ts";
 import type { Doc, DocRevision, DocSummary } from "./shared.ts";
+import { BarEdge } from "./bars.tsx";
 import { ago, fullDate, t, errorText } from "./i18n.ts";
 import { Changes } from "./changes.tsx";
 import { Markdown } from "./markdown.tsx";
@@ -583,36 +584,39 @@ export function DocView({ id }: { id: number }) {
 					</div>
 				</div>
 				{history && !draft && (
-					<aside className="history" aria-label={t("history")}>
-						<ul>
-							{history.map((revision) => (
-								<li key={revision.rev}>
-									<button
-										type="button"
-										aria-current={(old?.rev ?? doc.rev) === revision.rev}
-										onClick={() =>
-											void attempt(async () => {
-												if (revision.rev === doc.rev) {
-													return setOld(null);
-												}
-												const found = await api<{ title: string; body: string; folder?: string }>(
-													"GET",
-													`/docs/${id}/history/${revision.rev}`,
-												);
-												setOld({ rev: revision.rev, ...found, folder: found.folder ?? "" });
-											})
-										}
-									>
-										<span className="strong">{t("version", { n: revision.rev })}</span>
-										<span className="muted">
-											{nameOf(revision.authorId)}, {ago(revision.createdAt)}
-										</span>
-										{revision.note && <span>{revision.note}</span>}
-									</button>
-								</li>
-							))}
-						</ul>
-					</aside>
+					<>
+						<BarEdge name="history" canFold={false} />
+						<aside className="history" aria-label={t("history")}>
+							<ul>
+								{history.map((revision) => (
+									<li key={revision.rev}>
+										<button
+											type="button"
+											aria-current={(old?.rev ?? doc.rev) === revision.rev}
+											onClick={() =>
+												void attempt(async () => {
+													if (revision.rev === doc.rev) {
+														return setOld(null);
+													}
+													const found = await api<{ title: string; body: string; folder?: string }>(
+														"GET",
+														`/docs/${id}/history/${revision.rev}`,
+													);
+													setOld({ rev: revision.rev, ...found, folder: found.folder ?? "" });
+												})
+											}
+										>
+											<span className="strong">{t("version", { n: revision.rev })}</span>
+											<span className="muted">
+												{nameOf(revision.authorId)}, {ago(revision.createdAt)}
+											</span>
+											{revision.note && <span>{revision.note}</span>}
+										</button>
+									</li>
+								))}
+							</ul>
+						</aside>
+					</>
 				)}
 			</div>
 		</div>
