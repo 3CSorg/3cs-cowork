@@ -53,6 +53,10 @@ func run() error {
 		devOrigin: os.Getenv("DEV_WEB_ORIGIN"),
 	}
 	defer s.hubs.close()
+	if err := s.hubs.startNotifications(s.publicURL); err != nil {
+		return err
+	}
+	defer s.hubs.notifications.stop()
 
 	server := &http.Server{Addr: addr, Handler: s.handler(web), ReadHeaderTimeout: 10 * time.Second}
 	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

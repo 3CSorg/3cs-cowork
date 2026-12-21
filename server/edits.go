@@ -29,7 +29,7 @@ func (t *tx) editMessage(me Member, id int64, body string) (Message, error) {
 	t.exec("DELETE FROM answer_checks WHERE message_id = ?", id) // It was about the old text.
 	m.Body = body
 	t.relabel(id, m.excerpt())
-	return t.publish(me, id)
+	return t.republish(me, id)
 }
 
 // deleteMessage: you can delete what you wrote, and what your agents posted in channels, where it appears
@@ -79,7 +79,7 @@ func (t *tx) deleteMessage(me Member, id int64) (Message, error) {
 		t.exec("UPDATE asks SET status = ?, answer_id = NULL, answer_seen = 0 WHERE id = ?", status, a.ID)
 		t.announceAsks(a.MessageID)
 	}
-	return t.publish(me, id)
+	return t.republish(me, id)
 }
 
 // relabel updates the excerpt kept by answers that cite a message, so the old text is not left there.

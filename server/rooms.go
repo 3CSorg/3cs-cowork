@@ -196,6 +196,14 @@ func (t *tx) insertMessage(m Message) int64 {
 
 // publish sends the stored message to everyone who can see it and returns it.
 func (t *tx) publish(viewer Member, messageID int64) (Message, error) {
+	message, err := t.republish(viewer, messageID)
+	if err == nil {
+		t.notify(viewer, message)
+	}
+	return message, err
+}
+
+func (t *tx) republish(viewer Member, messageID int64) (Message, error) {
 	message, err := t.message(viewer, messageID)
 	if err != nil {
 		return message, err

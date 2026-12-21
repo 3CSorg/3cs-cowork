@@ -56,6 +56,10 @@ func (s *Server) handler(web http.Handler) http.Handler {
 	handle("POST /api/join", s.join)
 	handle("POST /api/login", s.login)
 	handle("POST /api/logout", s.logout)
+	handle("GET /api/notifications", s.notificationSettings)
+	handle("PUT /api/notifications/settings", s.notificationSettings)
+	handle("POST /api/notifications", s.subscribe)
+	handle("POST /api/notifications/remove", s.subscribe)
 	handle("POST /api/key", s.replaceKey)
 	handle("GET /api/projects", s.projects)
 	handle("POST /api/projects", s.createProject)
@@ -515,6 +519,21 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request, k keys, err erro
 	if err != nil {
 		return err
 	}
+	// A browser can change accounts without explicitly signing out first.
+	if previous := sessionKey(r); previous != "" && previous != k.Session {
+		h, err := s.hubs.get(spaceOf(previous))
+		if err != nil {
+			return err
+		}
+		if h != nil {
+			if err := h.do(func(t *tx) error {
+				t.exec("DELETE FROM notifications WHERE session = ?", hash(previous))
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+	}
 	s.setCookie(w, r, k.Session, 180*24*60*60)
 	body := map[string]any{"ok": true}
 	if k.Key != "" {
@@ -560,6 +579,7 @@ func (s *Server) replaceKey(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	key, err := ask(home, func(t *tx) (string, error) {
+		t.exec("DELETE FROM notifications WHERE member_id = ?", me.ID)
 		t.exec("DELETE FROM tokens WHERE member_id = ? AND kind = 'key'", me.ID)
 		return t.issue(me.ID, "key"), nil
 	})

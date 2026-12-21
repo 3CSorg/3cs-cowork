@@ -131,6 +131,12 @@ While Cowork only runs on your computer, GitHub cannot reach it: choose **Refres
 
 For a repo that is not on GitHub, choose **Connect without GitHub**. It gives you a local Git hook (Git Bash on Windows), or a signed webhook if the server is online. The hook announces a push before the remote confirms it. A push that arrives twice only counts once.
 
+## Browser notifications
+
+One subscription covers all your projects on that browser. Choose which conversations interrupt you per project and room. Pauses, quiet hours and message previews apply to your whole account. Muting alerts leaves the waiting list intact.
+
+Use HTTPS and set `COWORK_URL` to your public URL. Back up the private `vapid.key` in the data folder with your databases. Losing it requires browsers to subscribe again.
+
 ## Put it online
 
 The app is one program and a folder of data, so any computer that stays on can host it. Keep the data on a real disk: services that wipe their disk on restart would lose it.

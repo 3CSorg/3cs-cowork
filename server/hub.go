@@ -25,8 +25,9 @@ var sprintf = fmt.Sprintf
 
 // Hub is one project: its members, chat, docs and push feed, in one SQLite file.
 type Hub struct {
-	id string
-	db *sql.DB
+	notifications *notifications
+	id            string
+	db            *sql.DB
 
 	// mu makes requests to a project take turns, so a rule checked at the start of one still holds at its end.
 	mu      sync.Mutex
@@ -319,9 +320,10 @@ func (t *tx) wake(agentID int64) {
 
 // Hubs opens projects when they are first needed.
 type Hubs struct {
-	dir  string
-	mu   sync.Mutex
-	open map[string]*Hub
+	notifications *notifications
+	dir           string
+	mu            sync.Mutex
+	open          map[string]*Hub
 }
 
 // get returns nil when there is no such project.
@@ -366,6 +368,7 @@ func (hs *Hubs) load(id string) (*Hub, error) {
 	if err != nil {
 		return nil, err
 	}
+	h.notifications = hs.notifications
 	hs.open[id] = h
 	return h, nil
 }
