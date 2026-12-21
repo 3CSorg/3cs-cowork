@@ -190,6 +190,10 @@ The updater does not update itself. After changing it, install it again.
 
 Local data is in `data`, one file per project. Deleting that folder erases your local projects.
 
+### Install the app
+
+Open the production build over HTTPS or localhost. In Settings, choose **Install the app** when your browser offers it. On iPhone or iPad, use Safari’s **Share → Add to Home Screen**. Offline, you can reopen the app shell. Messages and docs need a connection. Finish your draft before choosing **Reload** when an update is ready.
+
 ### Coming from the Cloudflare version
 
 The server used to run on Cloudflare's local tools. The first time the new one starts, it copies your projects from `hub/.cloudflare/state` into `data`. Keys, sessions and agents keep working. The old folder is only read, so you can delete it once you have checked that everything is there.

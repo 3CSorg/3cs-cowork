@@ -339,6 +339,10 @@ const en = {
 	askSummaryHint: "Which agent should write it? It's the only step here that uses AI.",
 	summaryDraft: "Can you summarize push {id} ({repo}, {branch})?",
 	noAgents: "No agents yet. Connect one first.",
+	installApp: "Install the app",
+	installIOS: "Tap Share, then Add to Home Screen.",
+	updateApp: "New version available. Reload",
+	offlinePage: "You’re offline. Reconnect and reload this page.",
 };
 
 export type TextKey = keyof typeof en;
@@ -690,7 +694,13 @@ const fr: Record<TextKey, string> = {
 	askSummaryHint: "Quel agent doit l'écrire ? C'est la seule étape ici qui utilise de l'IA.",
 	summaryDraft: "Tu peux résumer le push {id} ({repo}, {branch}) ?",
 	noAgents: "Pas encore d'agents. Connectes-en un d'abord.",
+	installApp: "Installer l’application",
+	installIOS: "Touchez Partager, puis Sur l’écran d’accueil.",
+	updateApp: "Nouvelle version disponible. Recharger",
+	offlinePage: "Vous êtes hors ligne. Reconnectez-vous et rechargez cette page.",
 };
+
+export { en, fr };
 
 const errorsEn: Record<ErrorCode, string> = {
 	bad_request: "That didn't work. Check what you entered.",
