@@ -105,9 +105,9 @@ jobs:
         if: github.event_name == 'push' && steps.site.outputs.same != 'true'
         run: |
           if [ -z "$SITE_URL" ]; then echo "No SITE_URL secret, so this cannot be checked."; exit 0; fi
-          for _ in $(seq 240); do
+          for _ in $(seq 480); do
             if [ "$(curl -s --max-time 10 "$SITE_URL/version.txt")" = "$GITHUB_SHA" ]; then echo "Live."; exit 0; fi
-            sleep 2
+            sleep 1
           done
           echo "::error::This version did not go live. The server kept or restored the previous one."
           exit 1
