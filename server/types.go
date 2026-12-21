@@ -18,7 +18,11 @@ type Member struct {
 	Waiting int64 `json:"waiting"`
 	// Version of the profile picture, if there is one.
 	Avatar *string `json:"avatar"`
-	Lang   string  `json:"-"`
+	// The same for the wide picture at the top of the profile.
+	Banner *string `json:"banner"`
+	// What they say about themselves, in Markdown.
+	Bio  string `json:"bio"`
+	Lang string `json:"-"`
 }
 
 func (m *Member) isAgent() bool { return m.Kind == "agent" }
@@ -269,6 +273,7 @@ const (
 	maxFolder  = 80
 	maxTitle   = 120
 	maxName    = 40
+	maxBio     = 500
 	// A mockup, and the JSON it is stored as.
 	maxScreens     = 60
 	maxElements    = 3000

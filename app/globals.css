@@ -255,9 +255,12 @@ textarea {
 	white-space: nowrap;
 }
 
-.avatar {
+.avatar,
+.banner {
 	--tone: light-dark(#18213a, #dfe5f3);
 	--on-tone: light-dark(#fff, #10172a);
+}
+.avatar {
 	display: inline-grid;
 	overflow: hidden;
 	grid-template: 100% / 100%;
@@ -271,19 +274,19 @@ textarea {
 	font-size: 0.86rem;
 	font-weight: 600;
 }
-.avatar.tone-1 {
+:is(.avatar, .banner).tone-1 {
 	--tone: light-dark(#c9d2e2, #4a5878);
 	--on-tone: light-dark(#10172a, #fff);
 }
-.avatar.tone-2 {
+:is(.avatar, .banner).tone-2 {
 	--tone: light-dark(#4a5878, #a9b6d0);
 	--on-tone: light-dark(#fff, #10172a);
 }
-.avatar.tone-3 {
+:is(.avatar, .banner).tone-3 {
 	--tone: light-dark(#d5deff, #26376f);
 	--on-tone: light-dark(#17308f, #dbe3ff);
 }
-.avatar.mine {
+:is(.avatar, .banner).mine {
 	--tone: var(--fill);
 	--on-tone: var(--on-fill);
 }
@@ -309,6 +312,20 @@ textarea {
 	height: 20px;
 	border-radius: 5px;
 	font-size: 0.72rem;
+}
+.avatar.large {
+	width: 128px;
+	height: 128px;
+	border-radius: 20px;
+	font-size: 2.8rem;
+}
+.avatar-button {
+	min-height: 0;
+	align-self: flex-start;
+	padding: 0;
+	border: 0;
+	background: none;
+	line-height: 0;
 }
 
 /* ---------- getting in ---------- */
@@ -1769,10 +1786,52 @@ dialog p + form > textarea {
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
 }
-.member-info {
-	display: flex;
-	align-items: center;
-	gap: 12px;
+dialog.profile {
+	padding-top: 0;
+}
+/* The close button sits on the banner, and the name goes under the picture instead. */
+.profile > .dialog-head {
+	position: absolute;
+	z-index: 1;
+	top: 12px;
+	right: 12px;
+	margin: 0;
+}
+.profile > .dialog-head h2 {
+	display: none;
+}
+.profile > .dialog-head .square {
+	margin: 0;
+	background: var(--card);
+}
+.profile > .banner {
+	margin-inline: -24px;
+	aspect-ratio: 3;
+	background: var(--tone);
+}
+.profile > .banner img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+.profile > .avatar {
+	position: relative;
+	margin-top: -64px;
+	box-shadow: 0 0 0 5px var(--card);
+}
+.profile-name {
+	margin-top: 10px;
+	font-size: 1.5rem;
+	line-height: 1.3;
+	overflow-wrap: anywhere;
+}
+.bio {
+	margin-top: 14px;
+	padding: 12px 14px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--panel);
 }
 .crop {
 	position: relative;
@@ -1787,23 +1846,12 @@ dialog p + form > textarea {
 .crop:active {
 	cursor: grabbing;
 }
+.crop.wide {
+	width: 100%;
+}
 .crop canvas {
 	display: block;
 	width: 100%;
-	aspect-ratio: 1;
-}
-/* Darkens what the shape of the profile picture will hide. */
-.crop::after {
-	position: absolute;
-	inset: 0;
-	border: 2px solid white;
-	border-radius: 50%;
-	box-shadow: 0 0 0 200px rgb(8 12 24 / 55%);
-	content: "";
-	pointer-events: none;
-}
-.crop.agent::after {
-	border-radius: 28%;
 }
 .crop-hint {
 	margin-top: 8px;

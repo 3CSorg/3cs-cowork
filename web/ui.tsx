@@ -53,8 +53,14 @@ export function Icon({ name }: { name: keyof typeof ICONS }) {
 	);
 }
 
-/** Filled for people, outlined for agents. Mine are in the accent color, the others keep one tone per person. */
-export function Avatar({ member, small }: { member: Member | undefined; small?: boolean }) {
+/** Mine is the accent color, the others keep one tone per person, which their agents share. */
+export function toneOf(member: Member | undefined): string {
+	const person = member?.ownerId ?? member?.id ?? 0;
+	return person === state.boot?.me.id ? "mine" : `tone-${person % 4}`;
+}
+
+/** Filled for people, outlined for agents. */
+export function Avatar({ member, size = "" }: { member: Member | undefined; size?: "small" | "large" | "" }) {
 	const initials = (member?.name ?? "?")
 		.split(/[\s-]+/)
 		.map((word) => Array.from(word)[0] ?? "")
@@ -62,10 +68,8 @@ export function Avatar({ member, small }: { member: Member | undefined; small?: 
 		.join("")
 		.toUpperCase();
 	const picture = pictureUrl(member);
-	const person = member?.ownerId ?? member?.id ?? 0;
-	const tone = person === state.boot?.me.id ? "mine" : `tone-${person % 4}`;
 	return (
-		<span className={`avatar ${member?.kind ?? "human"} ${tone} ${small ? "small" : ""}`} aria-hidden="true">
+		<span className={`avatar ${member?.kind ?? "human"} ${toneOf(member)} ${size}`} aria-hidden="true">
 			{initials}
 			{picture && <img key={picture} src={picture} alt="" />}
 		</span>
@@ -73,7 +77,13 @@ export function Avatar({ member, small }: { member: Member | undefined; small?: 
 }
 
 /** Clicking outside closes it, unless that would lose a long text or, with `keep`, a key shown only once. */
-export function Dialog(props: { title: string; onClose: () => void; children: ReactNode; keep?: boolean }) {
+export function Dialog(props: {
+	title: string;
+	onClose: () => void;
+	children: ReactNode;
+	keep?: boolean;
+	className?: string;
+}) {
 	const ref = useRef<HTMLDialogElement>(null);
 	const pressedOutside = useRef(false);
 	const isOutside = (event: MouseEvent) => {
@@ -91,6 +101,7 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
 	return (
 		<dialog
 			ref={ref}
+			className={props.className}
 			aria-label={props.title}
 			// Both ends of the click count, so selecting text past the edge does not close it.
 			onMouseDown={(event) => {

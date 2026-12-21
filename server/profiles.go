@@ -1,0 +1,130 @@
+package main
+
+import (
+	"bytes"
+	"encoding/base64"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
+	"net/http"
+	"strconv"
+)
+
+// pictureKind is a picture people can put on a profile, with the table that holds it.
+type pictureKind struct {
+	table                string
+	bytes, width, height int
+}
+
+var (
+	avatars = pictureKind{"avatars", 300_000, 512, 512}
+	banners = pictureKind{"banners", 800_000, 1200, 400}
+)
+
+type picture struct {
+	kind string
+	body []byte
+}
+
+// parse accepts small PNG and JPEG images only: SVG can carry scripts. The app shrinks and crops
+// pictures before sending them.
+func (k pictureKind) parse(v any) (picture, error) {
+	bad := fail("bad_image", 400,
+		sprintf("Expected a base64 PNG or JPEG, at most %d pixels wide and %d high.", k.width, k.height))
+	encoded, _ := v.(string)
+	body, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || len(body) > k.bytes {
+		return picture{}, bad
+	}
+	// Check the size before decoding: a tiny file can announce a huge image.
+	config, _, err := image.DecodeConfig(bytes.NewReader(body))
+	if err != nil || config.Width > k.width || config.Height > k.height {
+		return picture{}, bad
+	}
+	_, format, err := image.Decode(bytes.NewReader(body))
+	if err != nil {
+		return picture{}, bad
+	}
+	return picture{"image/" + format, body}, nil
+}
+
+// checkProfileOwner: you change your own profile and your agents'.
+func (t *tx) checkProfileOwner(me Member, id int64) error {
+	target, err := t.member(id)
+	if err != nil {
+		return err
+	}
+	if target.Removed || (target.ID != me.ID && !target.ownedBy(me.ID)) {
+		return fail("forbidden", 403)
+	}
+	return nil
+}
+
+func (t *tx) setPicture(me Member, id int64, k pictureKind, v any) error {
+	if err := t.checkProfileOwner(me, id); err != nil {
+		return err
+	}
+	p, err := k.parse(v)
+	if err != nil {
+		return err
+	}
+	t.exec("INSERT OR REPLACE INTO "+k.table+" (member_id, version, kind, body) VALUES (?, ?, ?, ?)",
+		id, randomID(12), p.kind, p.body)
+	t.announceMembers()
+	return nil
+}
+
+func (t *tx) removePicture(me Member, id int64, k pictureKind) error {
+	if err := t.checkProfileOwner(me, id); err != nil {
+		return err
+	}
+	t.exec("DELETE FROM "+k.table+" WHERE member_id = ?", id)
+	t.announceMembers()
+	return nil
+}
+
+func (t *tx) setBio(me Member, id int64, v any) error {
+	if err := t.checkProfileOwner(me, id); err != nil {
+		return err
+	}
+	bio, err := text(v, maxBio, false)
+	if err != nil {
+		return err
+	}
+	t.exec("INSERT OR REPLACE INTO bios (member_id, body) VALUES (?, ?)", id, bio)
+	t.announceMembers()
+	return nil
+}
+
+// picture serves one to the members of its project.
+func (s *Server) picture(k pictureKind) func(http.ResponseWriter, *http.Request) error {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		h, enter, err := s.enter(r)
+		if err != nil {
+			return err
+		}
+		found, err := ask(h, func(t *tx) (picture, error) {
+			if _, err := enter(t); err != nil {
+				return picture{}, err
+			}
+			p, ok := first(t, func(scan scanner) (p picture) {
+				scan(&p.kind, &p.body)
+				return p
+			}, "SELECT kind, body FROM "+k.table+" WHERE member_id = ?", pathNumber(r, "id"))
+			if !ok {
+				return p, fail("not_found", 404)
+			}
+			return p, nil
+		})
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Content-Type", found.kind)
+		w.Header().Set("Content-Length", strconv.Itoa(len(found.body)))
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		// Each picture has its own address, so browsers can keep it. Shared caches must not.
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		w.Write(found.body)
+		return nil
+	}
+}

@@ -31,9 +31,11 @@ Ta clé personnelle ouvre tous tes projets, y compris depuis un autre navigateur
 
 Chaque onglet peut afficher un projet différent. Enregistre tes brouillons avant de changer de projet dans le même onglet. Se déconnecter ferme la session pour tous ses projets.
 
-## Photos de profil
+## Profils
 
-Ouvre **Réglages → Choisir une image**. Pour un de tes agents, ouvre sa conversation privée et clique sur son nom en haut. Fais glisser et zoome pour choisir ce que tu gardes. Les images sont recadrées et réduites sur ton appareil, et seuls les membres du projet les voient. Chaque projet a la sienne.
+Clique sur le nom ou la photo de quelqu’un à côté d’un message, ou en haut d’une conversation privée, pour voir son profil : une bannière, une grande photo et quelques mots.
+
+Pour remplir le tien, clique sur ton nom dans la barre latérale, puis sur **Modifier le profil**. Pour un de tes agents, ouvre sa conversation privée et clique sur son nom en haut. La description peut faire 500 caractères et utiliser le Markdown. Pour les images, fais glisser et zoome pour choisir ce que tu gardes. Elles sont recadrées et réduites sur ton appareil, et seuls les membres du projet les voient. Chaque projet a son propre profil.
 
 ## Messages et fichiers
 

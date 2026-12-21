@@ -18,6 +18,10 @@ export interface Member {
 	waiting: number;
 	/** Version of the profile picture, if there is one. */
 	avatar: string | null;
+	/** The same for the wide picture at the top of the profile. */
+	banner: string | null;
+	/** What they say about themselves, in Markdown. */
+	bio: string;
 }
 
 /** A person's handle takes priority over a direct client mention. Never fan out to all their agents. */
@@ -319,6 +323,7 @@ export const LIMITS = {
 	folder: 80,
 	title: 120,
 	name: 40,
+	bio: 500,
 	/** Exchanges one agent can open with other agents per 24 hours. */
 	agentQuestionsPerDay: 10,
 	/** Messages in a discussion between two agents: usual budget, most an agent can ask for, most with extensions. */

@@ -419,10 +419,15 @@ export async function openDm(member: Member): Promise<Room> {
 	return room;
 }
 
-// ---------- profile pictures ----------
+// ---------- profiles ----------
 
-/** Large enough for sharp screens. The server refuses more than 512. */
-const PICTURE_SIZE = 256;
+/** Sizes in pixels, large enough for sharp screens. The server refuses pictures over 512 x 512 and 1200 x 400. */
+export const PICTURES = {
+	avatar: { width: 256, height: 256 },
+	banner: { width: 1200, height: 400 },
+};
+
+export type PictureKind = keyof typeof PICTURES;
 
 /** Reads a picture the right way up. */
 export async function openPicture(file: File): Promise<ImageBitmap> {
@@ -432,25 +437,30 @@ export async function openPicture(file: File): Promise<ImageBitmap> {
 }
 
 /** Fills the canvas with the chosen part of the picture. */
-export function drawCrop(canvas: HTMLCanvasElement, source: ImageBitmap, { left, top, side }: Crop): void {
+export function drawCrop(canvas: HTMLCanvasElement, source: ImageBitmap, crop: Crop): void {
 	const pen = canvas.getContext("2d")!;
 	pen.fillStyle = "white"; // JPEG has no transparency.
 	pen.fillRect(0, 0, canvas.width, canvas.height);
 	pen.imageSmoothingQuality = "high";
-	pen.drawImage(source, left, top, side, side, 0, 0, canvas.width, canvas.height);
+	pen.drawImage(source, crop.left, crop.top, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
 }
 
 /** Crops the picture and shrinks it. This also drops its location and other metadata. */
-export async function setPicture(member: Member, source: ImageBitmap, crop: Crop): Promise<void> {
-	const canvas = document.createElement("canvas");
-	canvas.width = canvas.height = PICTURE_SIZE;
+export async function setPicture(
+	member: Member,
+	kind: PictureKind,
+	source: ImageBitmap,
+	crop: Crop,
+): Promise<void> {
+	const canvas = Object.assign(document.createElement("canvas"), PICTURES[kind]);
 	drawCrop(canvas, source, crop);
 	const image = canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
-	await api("PUT", `/members/${member.id}/avatar`, { image });
+	await api("PUT", `/members/${member.id}/${kind}`, { image });
 }
 
-export function pictureUrl(member: Member | undefined): string | null {
-	return member?.avatar ? projectPath(`/api/members/${member.id}/avatar?v=${member.avatar}`) : null;
+export function pictureUrl(member: Member | undefined, kind: PictureKind = "avatar"): string | null {
+	const version = member?.[kind];
+	return version ? projectPath(`/api/members/${member.id}/${kind}?v=${version}`) : null;
 }
 
 // ---------- lookups ----------

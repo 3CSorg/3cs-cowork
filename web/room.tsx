@@ -6,7 +6,7 @@ import { LIMITS, channelRecipients } from "./shared.ts";
 import type { Answered, Ask, Member, Message, Room, Source } from "./shared.ts";
 import { Aside } from "./aside.tsx";
 import { Changes } from "./changes.tsx";
-import { AddAgent, MemberInfo } from "./dialogs.tsx";
+import { AddAgent, Profile } from "./dialogs.tsx";
 import { ago, clock, currentLang, dayLabel, fullDate, t } from "./i18n.ts";
 import { Files, Uploads, addFiles } from "./files.tsx";
 import { Markdown } from "./markdown.tsx";
@@ -125,7 +125,7 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 				{room.exchange && <ExchangeBar room={room} />}
 				{(room.kind === "channel" || (other && !other.removed)) && <Composer key={room.id} room={room} />}
 			</footer>
-			{info !== null && <MemberInfo id={info} onClose={() => setInfo(null)} />}
+			{info !== null && <Profile key={info} id={info} onClose={() => setInfo(null)} />}
 		</div>
 	);
 	return room.kind === "channel" ? (
@@ -299,7 +299,20 @@ function MessageItem(props: {
 			)}
 			{isNew && <p className="new-line">{t("newMessages")}</p>}
 			<article id={`m-${message.id}`} className={`message ${message.kind} ${grouped ? "grouped" : ""}`}>
-				{grouped ? <span className="gutter" /> : <Avatar member={identity} />}
+				{grouped ? (
+					<span className="gutter" />
+				) : (
+					// The name next to it does the same, so keyboards and screen readers only get that one.
+					<button
+						type="button"
+						className="avatar-button"
+						tabIndex={-1}
+						aria-hidden="true"
+						onClick={() => props.onAuthor(identity?.id ?? message.authorId)}
+					>
+						<Avatar member={identity} />
+					</button>
+				)}
 				<div className="message-main">
 					{!grouped && (
 						<p className="byline">
@@ -781,7 +794,7 @@ function Composer({ room }: { room: Room }) {
 								pick(member);
 							}}
 						>
-							<Avatar member={member} small />
+							<Avatar member={member} size="small" />
 							<span>{member.name}</span>
 							<span className="muted">@{member.handle}</span>
 						</li>

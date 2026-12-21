@@ -69,6 +69,39 @@ describe("getting in", () => {
 		expect(await seen()).toBe(null);
 	});
 
+	it("shows a description and a banner on profiles, which only their owner changes", async () => {
+		const greg = await newSpace();
+		const adam = await invite(greg, "Adam");
+		const { me, space } = await greg.me();
+		const bot = (await greg.agent("Claude")).member;
+		const seen = async (id = me.id) => (await adam.me()).members.find((m) => m.id === id);
+		expect(await seen()).toMatchObject({ bio: "", banner: null });
+
+		await greg.call("PUT", `/members/${me.id}/bio`, { bio: "  I like **maps**.\nAsk me about Go.  " });
+		await greg.call("PUT", `/members/${bot.id}/bio`, { bio: "Greg's helper" });
+		expect((await seen())?.bio).toBe("I like **maps**.\nAsk me about Go.");
+		expect((await seen(bot.id))?.bio).toBe("Greg's helper");
+		expect((await adam.raw("PUT", `/members/${me.id}/bio`, { bio: "x" })).status).toBe(403);
+		expect((await greg.raw("PUT", `/members/${me.id}/bio`, { bio: "x".repeat(501) })).status).toBe(400);
+		await greg.call("PUT", `/members/${me.id}/bio`, { bio: "" });
+		expect((await seen())?.bio).toBe("");
+
+		const image =
+			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+		const path = `/members/${me.id}/banner`;
+		expect((await adam.raw("PUT", path, { image })).status).toBe(403);
+		await greg.call("PUT", path, { image });
+		const member = await seen();
+		expect(typeof member?.banner).toBe("string");
+		expect(member?.avatar).toBe(null);
+		expect((await adam.raw("GET", `${path}?project=${space.id}`)).headers.get("content-type")).toBe(
+			"image/png",
+		);
+		expect((await request(`/api${path}?project=${space.id}`)).status).toBe(401);
+		await greg.call("DELETE", path);
+		expect((await seen())?.banner).toBe(null);
+	});
+
 	it("ends the session on sign-out", async () => {
 		const greg = await newSpace();
 		await greg.call("POST", "/logout");

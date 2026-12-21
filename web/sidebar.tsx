@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Member, Room } from "./shared.ts";
 import { Projects } from "./projects.tsx";
-import { AddAgent, Invite, NewChannel, Settings } from "./dialogs.tsx";
+import { AddAgent, Invite, NewChannel, Profile, Settings } from "./dialogs.tsx";
 import { t } from "./i18n.ts";
 import { projectPath, attempt, openDm, partner, roomTitle, useStore, waitingCount } from "./store.ts";
 import { usePlace } from "./place.ts";
@@ -18,7 +18,9 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 	const { boot } = useStore();
 	const router = useRouter();
 	const path = usePlace();
-	const [dialog, setDialog] = useState<"projects" | "channel" | "agent" | "invite" | "settings" | null>(null);
+	const [dialog, setDialog] = useState<
+		"projects" | "channel" | "agent" | "invite" | "settings" | "profile" | null
+	>(null);
 	if (!boot) {
 		return null;
 	}
@@ -101,7 +103,12 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 				<div className="nav-group">
 					<GroupTitle text={t("people")} action={t("invite")} onAction={() => setDialog("invite")} />
 					{people.map((person) => (
-						<Person key={person.id} member={person} current={path} onOpen={open} />
+						<Person
+							key={person.id}
+							member={person}
+							current={path}
+							onOpen={person.id === boot.me.id ? () => setDialog("profile") : open}
+						/>
 					))}
 					{agents.length > 0 && (
 						<details>
@@ -141,6 +148,7 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 			{dialog === "agent" && <AddAgent onClose={close} />}
 			{dialog === "invite" && <Invite onClose={close} />}
 			{dialog === "settings" && <Settings onClose={close} />}
+			{dialog === "profile" && <Profile id={boot.me.id} onClose={close} />}
 		</nav>
 	);
 }
@@ -167,7 +175,7 @@ function Item(props: ItemProps) {
 	);
 }
 
-/** A person or agent. Opens the private chat with them. */
+/** A person or agent. Opens the private chat with them, or your own profile. */
 function Person(props: { member: Member; current: string; onOpen: (member: Member) => void }) {
 	const { boot } = useStore();
 	const { member } = props;
@@ -179,10 +187,10 @@ function Person(props: { member: Member; current: string; onOpen: (member: Membe
 			type="button"
 			className={`nav-item ${member.kind === "agent" ? "nested" : ""} ${isNew ? "unread" : ""}`}
 			aria-current={room && props.current === `/room?id=${room.id}` ? "page" : undefined}
-			disabled={isMe}
+			aria-haspopup={isMe ? "dialog" : undefined}
 			onClick={() => props.onOpen(member)}
 		>
-			<Avatar member={member} small />
+			<Avatar member={member} size="small" />
 			<span className="grow">
 				{member.name}
 				{member.ownerId && " · " + boot?.members.find((m) => m.id === member.ownerId)?.name}

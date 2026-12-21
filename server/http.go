@@ -61,7 +61,8 @@ func (s *Server) handler(web http.Handler) http.Handler {
 	handle("POST /api/projects/join", s.joinProject)
 	handle("GET /api/ws", s.live)
 	handle("POST /hooks/{space}/{id}", s.hook)
-	handle("GET /api/members/{id}/avatar", s.avatar)
+	handle("GET /api/members/{id}/avatar", s.picture(avatars))
+	handle("GET /api/members/{id}/banner", s.picture(banners))
 	handle("POST /api/rooms/{id}/files", s.upload)
 	handle("GET /api/files/{id}", s.file)
 	handle("/mcp", s.mcp)
@@ -198,9 +199,20 @@ var api = map[string]func(*call) (any, error){
 	},
 	"POST /api/members/{id}/remove": func(c *call) (any, error) { return done, c.removeMember(c.me, c.id()) },
 	"PUT /api/members/{id}/avatar": func(c *call) (any, error) {
-		return done, c.setAvatar(c.me, c.id(), c.body["image"])
+		return done, c.setPicture(c.me, c.id(), avatars, c.body["image"])
 	},
-	"DELETE /api/members/{id}/avatar": func(c *call) (any, error) { return done, c.removeAvatar(c.me, c.id()) },
+	"DELETE /api/members/{id}/avatar": func(c *call) (any, error) {
+		return done, c.removePicture(c.me, c.id(), avatars)
+	},
+	"PUT /api/members/{id}/banner": func(c *call) (any, error) {
+		return done, c.setPicture(c.me, c.id(), banners, c.body["image"])
+	},
+	"DELETE /api/members/{id}/banner": func(c *call) (any, error) {
+		return done, c.removePicture(c.me, c.id(), banners)
+	},
+	"PUT /api/members/{id}/bio": func(c *call) (any, error) {
+		return done, c.setBio(c.me, c.id(), c.body["bio"])
+	},
 	"POST /api/invites": func(c *call) (any, error) {
 		return map[string]string{"code": c.createInvite(c.me)}, nil
 	},

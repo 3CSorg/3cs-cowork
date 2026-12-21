@@ -9,11 +9,13 @@ import (
 const selectMembers = `SELECT m.id, m.kind, m.handle, m.name, m.owner_id, NULLIF(m.model, ''), m.is_admin, m.last_seen,
 	m.removed_at IS NOT NULL, m.lang,
 	(SELECT COUNT(*) FROM asks a WHERE a.agent_id = m.id AND a.status = 'open'),
-	(SELECT version FROM avatars v WHERE v.member_id = m.id) FROM members m `
+	(SELECT version FROM avatars v WHERE v.member_id = m.id),
+	(SELECT version FROM banners b WHERE b.member_id = m.id),
+	COALESCE((SELECT body FROM bios WHERE member_id = m.id), '') FROM members m `
 
 func readMember(scan scanner) (m Member) {
 	scan(&m.ID, &m.Kind, &m.Handle, &m.Name, &m.OwnerID, &m.Model, &m.IsAdmin, &m.LastSeen, &m.Removed, &m.Lang,
-		&m.Waiting, &m.Avatar)
+		&m.Waiting, &m.Avatar, &m.Banner, &m.Bio)
 	return m
 }
 

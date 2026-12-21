@@ -5,9 +5,10 @@ import type { PointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import { LIMITS } from "./shared.ts";
 import type { Member, Room } from "./shared.ts";
-import { adjustCrop, centredCrop, MAX_ZOOM } from "./crop.ts";
+import { adjustCrop, centredCrop, MAX_ZOOM, zoomOf } from "./crop.ts";
 import { LangPicker } from "./entry.tsx";
 import { ago, t, type TextKey } from "./i18n.ts";
+import { Markdown } from "./markdown.tsx";
 import {
 	projectPath,
 	api,
@@ -19,12 +20,16 @@ import {
 	nameOf,
 	openPicture,
 	openDm,
+	partner,
+	PICTURES,
+	pictureUrl,
 	setPicture,
 	signedOut,
 	state,
 	useStore,
+	type PictureKind,
 } from "./store.ts";
-import { Avatar, CopyBlock, Dialog, Field, Form } from "./ui.tsx";
+import { Avatar, CopyBlock, Dialog, Field, Form, toneOf } from "./ui.tsx";
 
 interface Props {
 	onClose: () => void;
@@ -196,11 +201,12 @@ const ARROWS: Record<string, [number, number]> = {
 };
 
 /** Choose which part of a picture to keep, by dragging, pinching or with the keyboard. */
-function CropPicture({ member, source, onClose }: Props & { member: Member; source: ImageBitmap }) {
+function CropPicture(props: Props & { member: Member; kind: PictureKind; source: ImageBitmap }) {
+	const { member, kind, source, onClose } = props;
+	const { width, height } = PICTURES[kind];
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const pointers = useRef(new Map<number, { x: number; y: number }>());
-	const [crop, setCrop] = useState(() => centredCrop(source));
-	const largest = Math.min(source.width, source.height);
+	const [crop, setCrop] = useState(() => centredCrop(source, width / height));
 	useEffect(() => drawCrop(canvas.current!, source, crop), [source, crop]);
 
 	/** Where the fingers are: their middle, and how far apart they are. */
@@ -213,14 +219,14 @@ function CropPicture({ member, source, onClose }: Props & { member: Member; sour
 		const before = grip();
 		pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
 		const after = grip();
-		const width = canvas.current!.clientWidth;
+		const shown = canvas.current!.clientWidth;
 		setCrop((now) => {
-			const scale = now.side / width;
+			const scale = now.width / shown;
 			const pinch = before.spread && after.spread ? after.spread / before.spread : 1;
 			return adjustCrop(source, now, {
 				x: (before.x - after.x) * scale,
 				y: (before.y - after.y) * scale,
-				zoom: (largest / now.side) * pinch,
+				zoom: zoomOf(source, now) * pinch,
 			});
 		});
 	};
@@ -232,12 +238,12 @@ function CropPicture({ member, source, onClose }: Props & { member: Member; sour
 				submit="save"
 				onCancel={onClose}
 				action={async () => {
-					await setPicture(member, source, crop);
+					await setPicture(member, kind, source, crop);
 					onClose();
 				}}
 			>
 				<div
-					className={`crop ${member.kind}`}
+					className={`crop ${kind === "banner" ? "wide" : ""}`}
 					role="group"
 					aria-label={t("cropHint")}
 					tabIndex={0}
@@ -254,12 +260,12 @@ function CropPicture({ member, source, onClose }: Props & { member: Member; sour
 						if (!arrow) return;
 						event.preventDefault();
 						setCrop((now) => {
-							const step = now.side / 20;
+							const step = now.width / 20;
 							return adjustCrop(source, now, { x: arrow[0] * step, y: arrow[1] * step });
 						});
 					}}
 				>
-					<canvas ref={canvas} width={560} height={560} />
+					<canvas ref={canvas} width={width} height={height} />
 				</div>
 				<p className="hint crop-hint">{t("cropHint")}</p>
 				<label className="crop-zoom">
@@ -269,7 +275,7 @@ function CropPicture({ member, source, onClose }: Props & { member: Member; sour
 						min={1}
 						max={MAX_ZOOM}
 						step={0.01}
-						value={largest / crop.side}
+						value={zoomOf(source, crop)}
 						onChange={(event) => {
 							const zoom = event.currentTarget.valueAsNumber;
 							setCrop((now) => adjustCrop(source, now, { zoom }));
@@ -281,51 +287,49 @@ function CropPicture({ member, source, onClose }: Props & { member: Member; sour
 	);
 }
 
-/** Your picture, or one of your agents'. */
-function PicturePicker({ id }: { id: number }) {
-	useStore(); // The new picture arrives as an event.
+/** Changes a picture on your profile, or on one of your agents'. */
+function PicturePicker({ member, kind }: { member: Member; kind: PictureKind }) {
 	const input = useRef<HTMLInputElement>(null);
 	const [busy, setBusy] = useState(false);
 	const [source, setSource] = useState<ImageBitmap | null>(null);
-	const member = memberById(id);
-	if (!member) {
-		return null;
-	}
 	const run = async (action: () => Promise<unknown>) => {
 		setBusy(true);
 		await attempt(action);
 		setBusy(false);
 	};
 	return (
-		<div className="member-info">
-			<Avatar member={member} />
-			<input
-				ref={input}
-				type="file"
-				accept="image/*"
-				hidden
-				onChange={(event) => {
-					const file = event.currentTarget.files?.[0];
-					event.currentTarget.value = ""; // So the same file can be chosen again.
-					if (file) void run(async () => setSource(await openPicture(file)));
-				}}
-			/>
-			<button type="button" disabled={busy} onClick={() => input.current?.click()}>
-				{t("choosePicture")}
-			</button>
-			{member.avatar && (
-				<button
-					type="button"
-					className="quiet"
-					disabled={busy}
-					onClick={() => void run(() => api("DELETE", `/members/${id}/avatar`))}
-				>
-					{t("removePicture")}
+		<div className="field">
+			<span className="label">{t(kind === "avatar" ? "picture" : "banner")}</span>
+			<div className="row">
+				<input
+					ref={input}
+					type="file"
+					accept="image/*"
+					hidden
+					onChange={(event) => {
+						const file = event.currentTarget.files?.[0];
+						event.currentTarget.value = ""; // So the same file can be chosen again.
+						if (file) void run(async () => setSource(await openPicture(file)));
+					}}
+				/>
+				<button type="button" disabled={busy} onClick={() => input.current?.click()}>
+					{t("choosePicture")}
 				</button>
-			)}
+				{member[kind] && (
+					<button
+						type="button"
+						className="quiet"
+						disabled={busy}
+						onClick={() => void run(() => api("DELETE", `/members/${member.id}/${kind}`))}
+					>
+						{t("removePicture")}
+					</button>
+				)}
+			</div>
 			{source && (
 				<CropPicture
 					member={member}
+					kind={kind}
 					source={source}
 					onClose={() => {
 						setSource(null);
@@ -337,16 +341,53 @@ function PicturePicker({ id }: { id: number }) {
 	);
 }
 
-/** Details of a person or agent, with what you're allowed to do about them. */
-export function MemberInfo({ id, onClose }: Props & { id: number }) {
+/** Pictures are saved as soon as they are cropped, the description with the button. */
+function EditProfile({ member, onDone }: { member: Member; onDone: () => void }) {
+	const [bio, setBio] = useState(member.bio);
+	return (
+		<>
+			<PicturePicker member={member} kind="avatar" />
+			<PicturePicker member={member} kind="banner" />
+			<Form
+				submit="save"
+				onCancel={onDone}
+				action={async () => {
+					await api("PUT", `/members/${member.id}/bio`, { bio });
+					onDone();
+				}}
+			>
+				<label className="field">
+					<span className="label">{t("bio")}</span>
+					<textarea
+						name="bio"
+						rows={5}
+						value={bio}
+						maxLength={LIMITS.bio}
+						onChange={(event) => setBio(event.currentTarget.value)}
+					/>
+					<span className="hint">{t("bioHint", { n: LIMITS.bio })}</span>
+				</label>
+			</Form>
+		</>
+	);
+}
+
+/** A person or agent: who they are, and what you're allowed to do about them. */
+export function Profile({ id, onClose, edit = false }: Props & { id: number; edit?: boolean }) {
+	const router = useRouter();
+	const { boot } = useStore(); // New pictures arrive as an event.
 	const [key, setKey] = useState("");
+	const [editing, setEditing] = useState(edit);
 	const member = memberById(id);
-	const me = state.boot?.me;
+	const me = boot?.me;
 	if (!member || !me) {
 		return null;
 	}
+	const isMe = member.id === me.id;
 	const mine = member.ownerId === me.id;
-	const canRemove = member.id !== me.id && (mine || me.isAdmin);
+	const canRemove = !isMe && !member.removed && (mine || me.isAdmin);
+	const canEdit = (isMe || mine) && !member.removed;
+	const banner = pictureUrl(member, "banner");
 	const remove = async () => {
 		const question = member.kind === "agent" ? "removeConfirm" : "removePersonConfirm";
 		if (!confirm(t(question, { name: member.name }))) {
@@ -355,60 +396,96 @@ export function MemberInfo({ id, onClose }: Props & { id: number }) {
 		await api("POST", `/members/${id}/remove`);
 		onClose();
 	};
+	const write = async () => {
+		const room = boot.rooms.find((r) => partner(r)?.id === id) ?? (await openDm(member));
+		onClose();
+		router.push(projectPath(`/room?id=${room.id}`));
+	};
 	return (
-		<Dialog title={member.name} onClose={onClose} keep={key !== ""}>
-			<div className="member-info">
-				<Avatar member={member} />
-				<div>
-					<p className="strong">@{member.handle}</p>
-					{member.kind === "agent" && (
-						<p>
-							{mine ? t("yourAgent") : t("agentOf", { owner: nameOf(member.ownerId) })}
-							{member.model && ` · ${member.model}`}
-							{" · "}
-							{member.lastSeen ? t("lastSeen", { time: ago(member.lastSeen) }) : t("neverSeen")}
-						</p>
-					)}
-				</div>
-			</div>
-			{!key && (mine || member.id === me.id) && !member.removed && <PicturePicker id={id} />}
-			{key && <ConnectSteps agentKey={key} />}
-			{!key && (mine || canRemove) && (
-				<div className="actions start">
-					{mine && (
-						<button
-							type="button"
-							title={t("replaceKeyHint")}
-							onClick={() =>
-								void attempt(async () => {
-									setKey((await api<{ key: string }>("POST", `/agents/${id}/key`)).key);
-								})
-							}
-						>
-							{t("replaceKey")}
-						</button>
-					)}
-					{canRemove && (
-						<button type="button" className="danger" onClick={() => void attempt(remove)}>
-							{t("remove")}
-						</button>
-					)}
-				</div>
+		<Dialog title={member.name} className="profile" onClose={onClose} keep={key !== ""}>
+			<div className={`banner ${toneOf(member)}`}>{banner && <img key={banner} src={banner} alt="" />}</div>
+			<Avatar member={member} size="large" />
+			<h2 className="profile-name">{member.name}</h2>
+			<p className="muted">
+				@{member.handle}
+				{isMe && ` · ${t("you")}`}
+				{member.removed && ` · ${t("removed")}`}
+			</p>
+			{member.kind === "agent" && (
+				<p className="muted">
+					{mine ? t("yourAgent") : t("agentOf", { owner: nameOf(member.ownerId) })}
+					{member.model && ` · ${member.model}`}
+					{" · "}
+					{member.lastSeen ? t("lastSeen", { time: ago(member.lastSeen) }) : t("neverSeen")}
+				</p>
 			)}
-			{!key && mine && <p className="hint">{t("replaceKeyHint")}</p>}
+			{key ? (
+				<ConnectSteps agentKey={key} />
+			) : editing && canEdit ? (
+				<EditProfile member={member} onDone={() => setEditing(false)} />
+			) : (
+				<>
+					{member.bio ? (
+						<div className="bio">
+							<Markdown source={member.bio} />
+						</div>
+					) : (
+						canEdit && <p className="bio muted">{t("noBio")}</p>
+					)}
+					<div className="actions start">
+						{canEdit && (
+							<button type="button" className={isMe ? "primary" : ""} onClick={() => setEditing(true)}>
+								{t("editProfile")}
+							</button>
+						)}
+						{!isMe && !member.removed && (
+							<button type="button" className="primary" onClick={() => void attempt(write)}>
+								{t("writeTo")}
+							</button>
+						)}
+						{mine && !member.removed && (
+							<button
+								type="button"
+								title={t("replaceKeyHint")}
+								onClick={() =>
+									void attempt(async () => {
+										setKey((await api<{ key: string }>("POST", `/agents/${id}/key`)).key);
+									})
+								}
+							>
+								{t("replaceKey")}
+							</button>
+						)}
+						{canRemove && (
+							<button type="button" className="danger" onClick={() => void attempt(remove)}>
+								{t("remove")}
+							</button>
+						)}
+					</div>
+					{mine && !member.removed && <p className="hint">{t("replaceKeyHint")}</p>}
+				</>
+			)}
 		</Dialog>
 	);
 }
 
 export function Settings({ onClose }: Props) {
+	const { boot } = useStore();
+	const [profile, setProfile] = useState(false);
 	const [key, setKey] = useState("");
 	return (
 		<Dialog title={t("settings")} onClose={onClose} keep={key !== ""}>
-			{state.boot && (
+			{boot && (
 				<>
-					<h3>{t("picture")}</h3>
-					<PicturePicker id={state.boot.me.id} />
-					<p className="hint">{t("pictureHint")}</p>
+					<h3>{t("profile")}</h3>
+					<div className="row">
+						<Avatar member={memberById(boot.me.id)} />
+						<button type="button" onClick={() => setProfile(true)}>
+							{t("editProfile")}
+						</button>
+					</div>
+					<p className="hint">{t("profileHint")}</p>
+					{profile && <Profile id={boot.me.id} edit onClose={() => setProfile(false)} />}
 				</>
 			)}
 			<h3>{t("language")}</h3>
@@ -466,7 +543,7 @@ export function PickAgent(props: { hint: TextKey; draft: string; onClose: () => 
 				{agents.map((agent) => (
 					<li key={agent.id}>
 						<button type="button" className="nav-item" onClick={() => void attempt(() => choose(agent))}>
-							<Avatar member={agent} small />
+							<Avatar member={agent} size="small" />
 							<span className="grow">{agent.name}</span>
 							<span className="muted">
 								{agent.ownerId === boot?.me.id

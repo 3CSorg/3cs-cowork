@@ -83,7 +83,7 @@ function Card({ message, children }: { message: Message; children: ReactNode }) 
 	return (
 		<article className="card">
 			<p className="row">
-				<Avatar member={memberById(message.authorId)} small />
+				<Avatar member={memberById(message.authorId)} size="small" />
 				<span className="strong">{nameOf(message.authorId)}</span>
 				<Link href={projectPath(`/room?id=${message.roomId}&m=${message.id}`)}>
 					{roomLabel(message.roomId)}
