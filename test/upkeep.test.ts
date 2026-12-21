@@ -69,6 +69,13 @@ it("tells agents to update docs by default, and which ones", async () => {
 	assert.match(instructions, /^.*\n\nKeep the docs up to date by default\n/);
 	// Some clients cut longer instructions.
 	assert.ok(Buffer.byteLength(instructions) < 2048);
+	assert.match(instructions, /answer it once done/);
+
+	// An agent that does what a message asks must also close it.
+	assert.doesNotMatch((await claude.tool("check_messages")).text, /last step/);
+	const [general] = (await mathieu.me()).rooms;
+	await mathieu.call("POST", `/rooms/${general!.id}/messages`, { body: "@greg add a reply button" });
+	assert.match((await claude.tool("check_messages")).text, /answering it is the last step of that task/);
 
 	const push = await pusher(greg);
 	const create = async (title: string, body: string, covers: string[]) =>

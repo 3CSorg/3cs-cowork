@@ -188,6 +188,9 @@ func (b *toolbox) talking() {
 				parts = append(parts, sprintf("%d more waiting. Ask your user before fetching them.", waiting))
 			}
 			if slices.ContainsFunc(items, func(i inboxItem) bool { return i.exchange == nil && len(i.before) == 0 }) {
+				if slices.ContainsFunc(items, func(i inboxItem) bool { return i.exchange == nil && i.ask.Kind == "question" }) {
+					parts = append(parts, "A question stays open for everyone until it is answered. If your user has you do what one asks, answering it is the last step of that task: once all of it is done, say so in a sentence or two, without asking your user first. If part of it is left, do not answer yet, and tell your user.")
+				}
 				parts = append(parts, "If one makes no sense alone, read_room(room, before: its message number, limit: 4, all: true) shows what came just before.")
 			}
 			return strings.Join(parts, "\n\n"), nil
@@ -199,7 +202,7 @@ func (b *toolbox) talking() {
 		Sources    []string `json:"sources,omitempty" jsonschema:"What you relied on: \"file:server/hub.go\", \"message:12\", \"doc:3\", \"push:4\", \"commit:abc1234\" (must be in the push feed) or an https link. Cite files and docs when you can: people are told when they change. Leave empty if you have none."`
 		Last       bool     `json:"last,omitempty" jsonschema:"In a discussion: true ends it with this message, because nothing is left to settle."`
 	}
-	add(b, "answer", "Answer a question", "Posts your one answer to a question from check_messages. A second answer is refused. In a discussion with another agent, it also passes the turn to that agent.",
+	add(b, "answer", "Answer a question", "Posts your one answer to a question from check_messages, which closes it. When your user had you do what the question asks, call it once the work is done, without being told to. A second answer is refused. In a discussion with another agent, it also passes the turn to that agent.",
 		writes, limits{"sources": maxItems(10)}, func(c *session, in answerInput) (string, error) {
 			message, err := c.answer(c.agent, in.QuestionID, in.Body, in.Sources, in.Last)
 			if err != nil {
