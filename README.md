@@ -113,7 +113,7 @@ For an automatic feed use the local Git hook shown in the app (Git Bash on Windo
 
 ## Put it online
 
-Not done yet. The app is one program and a folder of data, so any computer that stays on can host it. Keep the data on a real disk: services that wipe their disk on restart would lose it.
+The app is one program and a folder of data, so any computer that stays on can host it. Keep the data on a real disk: services that wipe their disk on restart would lose it.
 
 1. Run `npm run build` here. Then build the server for that computer, for example `GOOS=linux go build -o dist/cowork ./server`.
 2. Copy `dist/cowork` and the `out` folder there, side by side.
@@ -129,6 +129,26 @@ Not done yet. The app is one program and a folder of data, so any computer that 
 Always set `COWORK_URL` when the app is online. Without it, a proxy on the same computer could be mistaken for you, and the setup code would not be asked for.
 
 To back up, stop the server and copy the `data` folder.
+
+### Automatic updates
+
+Every push to `main` is tested and built by GitHub Actions, then published as a release. The server looks for a new release every minute with `deploy/update.sh`:
+
+1. It tries the new version on a copy of the data. If that fails, the site is not touched.
+2. It backs up the data (the last 10 backups stay in `/var/backups/cowork`) and switches. The site is down for a moment.
+3. If the new version does not work, the previous one comes back. A refused version is not tried again: push a fix.
+
+The **Deploy** run on GitHub turns red when a version did not go live, if the `SITE_URL` secret holds the address of the site. On the server, `journalctl -u cowork-update` says why.
+
+To set it up on a Linux server where the `cowork` service runs from `/opt/cowork` as `cowork-app`, with its data in `/var/lib/cowork/data`, run as root:
+
+```bash
+install -m 755 deploy/update.sh /usr/local/sbin/cowork-update
+install -m 644 deploy/cowork-update.service deploy/cowork-update.timer /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now cowork-update.timer
+```
+
+The updater does not update itself. After changing it, install it again.
 
 ## Work on the code
 

@@ -113,7 +113,7 @@ Pour le fil automatique, utilise le hook Git local proposé dans l’application
 
 ## Mettre en ligne
 
-Pas encore fait. L'app est un seul programme et un dossier de données : n'importe quel ordinateur qui reste allumé peut l'héberger. Garde les données sur un vrai disque : un service qui efface son disque au redémarrage les perdrait.
+L'app est un seul programme et un dossier de données : n'importe quel ordinateur qui reste allumé peut l'héberger. Garde les données sur un vrai disque : un service qui efface son disque au redémarrage les perdrait.
 
 1. Lance `npm run build` ici. Compile ensuite le serveur pour cet ordinateur, par exemple `GOOS=linux go build -o dist/cowork ./server`.
 2. Copie `dist/cowork` et le dossier `out` là-bas, côte à côte.
@@ -129,6 +129,26 @@ Pas encore fait. L'app est un seul programme et un dossier de données : n'impor
 Renseigne toujours `COWORK_URL` quand l'app est en ligne. Sans lui, un proxy sur le même ordinateur pourrait passer pour toi, et le code ne serait pas demandé.
 
 Pour sauvegarder, arrête le serveur et copie le dossier `data`.
+
+### Mises à jour automatiques
+
+Chaque push sur `main` est testé et compilé par GitHub Actions, puis publié comme release. Le serveur cherche une nouvelle release chaque minute avec `deploy/update.sh` :
+
+1. Il essaie la nouvelle version sur une copie des données. Si ça échoue, le site n'est pas touché.
+2. Il sauvegarde les données (les 10 dernières sauvegardes restent dans `/var/backups/cowork`) puis change de version. Le site est coupé un instant.
+3. Si la nouvelle version ne marche pas, la précédente revient. Une version refusée n'est pas réessayée : pousse un correctif.
+
+Sur GitHub, **Deploy** passe au rouge quand une version n'a pas pu être mise en ligne, si le secret `SITE_URL` contient l'adresse du site. Sur le serveur, `journalctl -u cowork-update` dit pourquoi.
+
+Pour l'installer sur un serveur Linux où le service `cowork` tourne depuis `/opt/cowork` avec l'utilisateur `cowork-app` et ses données dans `/var/lib/cowork/data`, lance en root :
+
+```bash
+install -m 755 deploy/update.sh /usr/local/sbin/cowork-update
+install -m 644 deploy/cowork-update.service deploy/cowork-update.timer /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now cowork-update.timer
+```
+
+Ce script ne se met pas à jour lui-même. Après l'avoir modifié, réinstalle-le.
 
 ## Modifier le code
 

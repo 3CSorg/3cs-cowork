@@ -1,0 +1,9 @@
+[Unit]
+Description=Install the latest Cowork release
+After=network-online.target cowork.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/cowork-update
+TimeoutStartSec=15min
