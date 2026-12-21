@@ -37,6 +37,7 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 	const scroller = useRef<HTMLDivElement>(null);
 	const pinned = useRef(target === null);
 	const [info, setInfo] = useState<number | null>(null);
+	const [touched, setTouched] = useState<number | null>(null);
 	const [firstUnread] = useState(room && room.lastReadId > 0 ? room.lastReadId : Number.MAX_SAFE_INTEGER);
 
 	useEffect(() => {
@@ -50,6 +51,15 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 		if (loaded && target !== null) void jump(id, target);
 	}, [loaded, target]);
 
+	useLayoutEffect(() => {
+		const list = scroller.current;
+		if (!list) return;
+		const observer = new ResizeObserver(() => {
+			if (pinned.current && matchMedia("(max-width: 760px)").matches) list.scrollTop = list.scrollHeight;
+		});
+		observer.observe(list);
+		return () => observer.disconnect();
+	}, [room?.id]);
 	const lastId = thread?.list.at(-1)?.id;
 	useLayoutEffect(() => {
 		const element = scroller.current;
@@ -121,6 +131,8 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 						firstUnread={firstUnread}
 						canReply={canWrite}
 						onAuthor={setInfo}
+						touched={touched === message.id}
+						onTouch={() => setTouched(touched === message.id ? null : message.id)}
 					/>
 				))}
 			</div>
@@ -280,6 +292,9 @@ function MessageItem(props: {
 	firstUnread: number;
 	canReply: boolean;
 	onAuthor: (id: number) => void;
+	/** Its buttons show, on a phone. */
+	touched: boolean;
+	onTouch: () => void;
 }) {
 	const { message, previous } = props;
 	const [editing, setEditing] = useState(false);
@@ -315,6 +330,7 @@ function MessageItem(props: {
 		state.replies.set(message.roomId, { ...message });
 		update();
 	};
+	const touching = useRef(false);
 	const canReply = props.canReply && !message.deleted;
 	const actions: MenuItem[] = [];
 	if (canReply) actions.push({ icon: "reply", label: t("reply"), action: reply });
@@ -337,8 +353,18 @@ function MessageItem(props: {
 			{isNew && <p className="new-line">{t("newMessages")}</p>}
 			<article
 				id={`m-${message.id}`}
-				className={`message ${message.kind} ${grouped ? "grouped" : ""}`}
+				className={`message ${message.kind} ${grouped ? "grouped" : ""} ${props.touched ? "touched" : ""}`}
+				onPointerDown={(event) => {
+					touching.current = event.pointerType === "touch";
+				}}
+				onClick={(event) => {
+					const selected = getSelection()?.isCollapsed === false;
+					if (!touching.current || selected || has(event, "a, button, img, textarea, dialog, .context-menu"))
+						return;
+					props.onTouch();
+				}}
 				onDoubleClick={(event) => {
+					if (touching.current) return;
 					if (!canReply || editing || has(event, "a, button, img, textarea, dialog, .context-menu")) return;
 					getSelection()?.removeAllRanges(); // The word the double click selected.
 					reply();
@@ -347,7 +373,7 @@ function MessageItem(props: {
 					// The browser's own menu stays for links, pictures, selected text and long presses.
 					const touch = (event.nativeEvent as PointerEvent).pointerType === "touch";
 					const selected = getSelection()?.isCollapsed === false;
-					if (actions.length === 0 || editing || touch || selected) return;
+					if (actions.length === 0 || editing || touching.current || touch || selected) return;
 					if (has(event, "a, img, textarea, dialog, .context-menu")) return;
 					event.preventDefault();
 					setMenu({ x: event.clientX, y: event.clientY });
@@ -436,7 +462,10 @@ function MessageItem(props: {
 								className="quiet square"
 								aria-label={label}
 								title={label}
-								onClick={action}
+								onClick={() => {
+									if (props.touched) props.onTouch();
+									action();
+								}}
 							>
 								<Icon name={icon} />
 							</button>

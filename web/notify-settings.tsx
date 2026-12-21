@@ -69,12 +69,15 @@ function Device() {
 		};
 	}, []);
 	return (
-		<>
-			<h3>{t("notifyDevice")}</h3>
-			<p className="hint">{t(reason ?? (on ? "notifyOn" : "notifyOff"))}</p>
+		<div className="notify-device">
+			<div className="grow">
+				<p className="strong">{t("notifyDevice")}</p>
+				<p className="hint">{t(reason ?? (on ? "notifyOn" : "notifyOff"))}</p>
+			</div>
 			{!reason && (
 				<button
 					type="button"
+					className={on ? "" : "primary"}
 					disabled={busy}
 					onClick={() => {
 						setBusy(true);
@@ -91,7 +94,7 @@ function Device() {
 					{t(on ? "notifyDisable" : "notifyEnable")}
 				</button>
 			)}
-		</>
+		</div>
 	);
 }
 
@@ -102,12 +105,13 @@ async function loadSettings() {
 export function NotifySettings() {
 	const [open, setOpen] = useState(false);
 	return (
-		<div>
+		<>
+			<h3>{t("notifyTitle")}</h3>
 			<button type="button" onClick={() => setOpen(true)}>
-				{t("notifyTitle")}
+				{t("notifyChoose")}
 			</button>
 			{open && <Panel close={() => setOpen(false)} />}
-		</div>
+		</>
 	);
 }
 

@@ -31,7 +31,7 @@ import {
 	useStore,
 	type PictureKind,
 } from "./store.ts";
-import { Avatar, CopyBlock, Dialog, Field, Form, toneOf } from "./ui.tsx";
+import { Avatar, CopyBlock, Dialog, Field, Form, toneOf, leaveOverlay } from "./ui.tsx";
 
 interface Props {
 	onClose: () => void;
@@ -48,6 +48,7 @@ export function NewChannel({ onClose }: Props) {
 				onCancel={onClose}
 				action={async () => {
 					const room = await api<Room>("POST", "/rooms", { name, topic });
+					leaveOverlay();
 					onClose();
 					addRoom(room);
 					router.push(projectPath(`/room?id=${room.id}`));
@@ -400,6 +401,7 @@ export function Profile({ id, onClose, edit = false }: Props & { id: number; edi
 	};
 	const write = async () => {
 		const room = boot.rooms.find((r) => partner(r)?.id === id) ?? (await openDm(member));
+		leaveOverlay();
 		onClose();
 		router.push(projectPath(`/room?id=${room.id}`));
 	};
@@ -537,6 +539,7 @@ export function PickAgent(props: { hint: TextKey; draft: string; onClose: () => 
 	const choose = async (agent: Member) => {
 		const room = await openDm(agent);
 		drafts.set(room.id, props.draft);
+		leaveOverlay();
 		props.onClose();
 		router.push(projectPath(`/room?id=${room.id}`));
 	};

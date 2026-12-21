@@ -9,6 +9,7 @@ import type { TextKey } from "./i18n.ts";
 import { attempt, pictureUrl, state } from "./store.ts";
 
 const ICONS = {
+	chat: "M2 3h12v8H7l-4 3v-3H2z",
 	chevron: "M3 6l5 5 5-5",
 	plus: "M8 3v10M3 8h10",
 	doc: "M4 2.5h5L12.5 6v7.5h-8.500zM9 2.500V6h3.500M6 9h4M6 11h4",
@@ -79,6 +80,46 @@ export function Avatar({ member, size = "" }: { member: Member | undefined; size
 	);
 }
 
+export function needsBackFallback() {
+	return (
+		typeof CloseWatcher === "undefined" &&
+		typeof window !== "undefined" &&
+		matchMedia("(max-width: 760px)").matches
+	);
+}
+
+/** Call before closing a dialog to go to another page: undoing its history entry would cancel the move. */
+export function leaveOverlay() {
+	if (history.state?.coworkOverlay) history.replaceState(null, "");
+}
+
+// Browsers without native close requests navigate on a Back gesture.
+export function useBackFallback(active: boolean, close: () => void) {
+	const latest = useRef(close);
+	latest.current = close;
+	useLayoutEffect(() => {
+		if (!active || !needsBackFallback()) return;
+		const key = String(++layerId);
+		const url = location.href;
+		history.pushState({ coworkOverlay: key }, "");
+
+		// Only the top layer handles Back.
+		const previous = topLayer;
+		topLayer = key;
+		const pop = () => {
+			if (topLayer === key && history.state?.coworkOverlay !== key) latest.current();
+		};
+		window.addEventListener("popstate", pop);
+		return () => {
+			window.removeEventListener("popstate", pop);
+			if (topLayer === key) topLayer = previous;
+			if (location.href === url && history.state?.coworkOverlay === key) history.back();
+		};
+	}, [active]);
+}
+let layerId = 0;
+let topLayer: string | undefined;
+
 /** Clicking outside closes it, unless that would lose a long text or, with `keep`, a key shown only once. */
 export function Dialog(props: {
 	title: string;
@@ -88,6 +129,7 @@ export function Dialog(props: {
 	className?: string;
 }) {
 	const ref = useRef<HTMLDialogElement>(null);
+	useBackFallback(true, props.onClose);
 	const pressedOutside = useRef(false);
 	const isOutside = (event: MouseEvent) => {
 		const box = ref.current!.getBoundingClientRect();

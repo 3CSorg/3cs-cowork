@@ -57,6 +57,8 @@ const en = {
 	refutedBy: "No longer true, says {name}",
 	alreadyAnswered: "This may already be answered",
 
+	inboxTab: "For you",
+	chatsTab: "Chats",
 	forYou: "Waiting for you",
 	nothingForYou: "Nobody is waiting for you.",
 	nothingForYouHint: "Questions, new answers and discussions to extend show up here.",
@@ -344,6 +346,7 @@ const en = {
 	updateApp: "New version available. Reload",
 	offlinePage: "You're offline. Reconnect and reload this page.",
 	notifyTitle: "Notifications",
+	notifyChoose: "Choose what notifies you",
 	notifyFailed: "Couldn't load your settings. Close and reopen this panel to try again.",
 	notifyDevice: "This device",
 	notifyHome: "In Safari, tap Share, then Add to Home Screen. Open Cowork from there.",
@@ -449,6 +452,8 @@ const fr: Record<TextKey, string> = {
 	refutedBy: "Plus vrai, d'après {name}",
 	alreadyAnswered: "On a peut-être déjà répondu à ça",
 
+	inboxTab: "On t'attend",
+	chatsTab: "Salons",
 	forYou: "On t'attend",
 	nothingForYou: "Personne ne t'attend.",
 	nothingForYouHint: "Les questions, les nouvelles réponses et les discussions à prolonger arrivent ici.",
@@ -743,6 +748,7 @@ const fr: Record<TextKey, string> = {
 	updateApp: "Nouvelle version disponible. Recharger",
 	offlinePage: "Tu es hors ligne. Reconnecte-toi, puis recharge cette page.",
 	notifyTitle: "Notifications",
+	notifyChoose: "Choisir ce qui te prévient",
 	notifyFailed: "Impossible de charger tes réglages. Ferme et rouvre ce panneau pour réessayer.",
 	notifyDevice: "Cet appareil",
 	notifyHome:

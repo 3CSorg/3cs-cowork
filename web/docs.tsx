@@ -21,7 +21,7 @@ import {
 	update,
 	useStore,
 } from "./store.ts";
-import { Empty, Icon, Dialog, Field } from "./ui.tsx";
+import { Empty, Icon, Dialog, Field, leaveOverlay } from "./ui.tsx";
 
 function useFolders() {
 	const { docsVersion } = useStore();
@@ -235,8 +235,14 @@ export function DocsView({ openId }: { openId: number | null }) {
 		<div className="page docs-index">
 			<header className="page-head row">
 				<h1 className="grow">{t("docs")}</h1>
-				<button type="button" onClick={() => setDialog("import")}>
-					{t("importMarkdown")}
+				<button
+					type="button"
+					className="import"
+					title={t("importMarkdown")}
+					onClick={() => setDialog("import")}
+				>
+					<Icon name="push" />
+					<span>{t("importMarkdown")}</span>
 				</button>
 				<button type="button" className="primary" onClick={() => setDialog("new")}>
 					{t("newDoc")}
@@ -318,6 +324,7 @@ export function DocsView({ openId }: { openId: number | null }) {
 					importing={dialog === "import"}
 					close={() => setDialog(null)}
 					complete={(folder, id) => {
+						if (id) leaveOverlay();
 						setDialog(null);
 						setQuery("");
 						setArchived(false);
