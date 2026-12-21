@@ -303,9 +303,8 @@ const en = {
 	repoName: "Name of the repo",
 	continueGitHub: "Continue with GitHub",
 	githubIntro: "Sign in, pick your repos, and that's it. Private repos work too.",
-	githubFirst:
-		"The first time, GitHub asks you to create the app that links it to Cowork. Keep the suggested name and confirm. Nobody has to do it again on this server.",
-	githubCodeHint: "Asked only this once. Whoever put the app online has it.",
+	githubFirst: "The first time, GitHub shows a green “Create GitHub App” button. Just click it.",
+	githubAskAdmin: "{name} has to turn GitHub on for this project first. It takes one click, only once.",
 	pickRepoHint: "Everyone in this project will see the repo's commits, issues and pull requests.",
 	noReposShared: "Cowork can't see any of your repos yet. Choose which ones to share on GitHub.",
 	chooseRepos: "Choose repos on GitHub",
@@ -650,8 +649,8 @@ const fr: Record<TextKey, string> = {
 	continueGitHub: "Continuer avec GitHub",
 	githubIntro: "Connecte-toi, choisis tes repos, et c'est tout. Les repos privés marchent aussi.",
 	githubFirst:
-		"La première fois, GitHub te demande de créer l'appli qui le relie à Cowork. Garde le nom proposé et confirme. Personne n'aura à le refaire sur ce serveur.",
-	githubCodeHint: "Demandé une seule fois. La personne qui a mis l'appli en ligne l'a.",
+		"La première fois, GitHub affiche un bouton vert « Create GitHub App ». Clique dessus, c'est tout.",
+	githubAskAdmin: "{name} doit d'abord activer GitHub pour ce projet. Ça prend un clic, une seule fois.",
 	pickRepoHint: "Tout le projet verra les commits, les issues et les pull requests du repo.",
 	noReposShared: "Cowork ne voit encore aucun de tes repos. Choisis sur GitHub ceux à partager.",
 	chooseRepos: "Choisir les repos sur GitHub",

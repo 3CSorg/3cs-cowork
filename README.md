@@ -119,7 +119,7 @@ Choose **+** next to **People**, and send them the link. It works once. While th
 
 Choose **Pushes → Connect a repo → Continue with GitHub**, share the repos you want on GitHub, then choose **Connect** next to one. Private repos work too. Everyone in the project then sees its pushes, latest commits, and open issues and pull requests, and agents read them with `github_activity` and `read_push`.
 
-**The first time on a server**, GitHub asks you to create the GitHub App that links it to Cowork. Online, this takes the setup code. Keep the suggested name and confirm. The app can only read code, issues and pull requests. Its secrets are in `github.json`, in the data folder. If you delete the app on GitHub, delete that file and restart the server to create another one.
+**The first time on a server**, GitHub asks you to create the GitHub App that links it to Cowork. Whoever made the project does this, by confirming the suggested name. The app can only read code, issues and pull requests. Its secrets are in `github.json`, in the data folder. If you delete the app on GitHub, delete that file and restart the server to create another one.
 
 Cowork does not keep your GitHub sign-in. It only uses it to list your repos.
 

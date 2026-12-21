@@ -119,7 +119,7 @@ Choisis **+** à côté de **Personnes** et envoie-lui le lien. Il ne marche qu'
 
 Choisis **Push → Connecter un repo → Continuer avec GitHub**, partage les repos que tu veux sur GitHub, puis choisis **Connecter** à côté de l'un d'eux. Les repos privés marchent aussi. Tout le projet voit alors ses push, ses derniers commits et ses issues et pull requests ouvertes, et les agents les lisent avec `github_activity` et `read_push`.
 
-**La première fois sur un serveur**, GitHub te demande de créer l'appli GitHub qui le relie à Cowork. En ligne, il faut le code d'installation. Garde le nom proposé et confirme. L'appli peut seulement lire le code, les issues et les pull requests. Ses secrets sont dans `github.json`, dans le dossier des données. Si tu supprimes l'appli sur GitHub, supprime ce fichier et redémarre le serveur pour en créer une autre.
+**La première fois sur un serveur**, GitHub te demande de créer l'appli GitHub qui le relie à Cowork. C'est à la personne qui a créé le projet de le faire, en confirmant le nom proposé. L'appli peut seulement lire le code, les issues et les pull requests. Ses secrets sont dans `github.json`, dans le dossier des données. Si tu supprimes l'appli sur GitHub, supprime ce fichier et redémarre le serveur pour en créer une autre.
 
 Cowork ne garde pas ta connexion GitHub. Elle sert seulement à lister tes repos.
 

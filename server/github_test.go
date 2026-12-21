@@ -114,6 +114,15 @@ func (b *browser) send(method, path, body string, want int, into any) {
 	}
 }
 
+// overHTTP keeps the session, whose cookie is marked for HTTPS only. These tests do not use it.
+func (b *browser) overHTTP() {
+	at, _ := url.Parse("https://" + strings.TrimPrefix(b.base, "http://"))
+	cookies := b.Jar.Cookies(at)
+	at.Scheme = "http"
+	b.Jar, _ = cookiejar.New(nil)
+	b.Jar.SetCookies(at, cookies)
+}
+
 // follow opens a page that sends the browser on, and returns where to.
 func (b *browser) follow(path string) *url.URL {
 	b.t.Helper()
@@ -147,19 +156,20 @@ func TestConnectWithGitHub(t *testing.T) {
 	greg, other := newBrowser(t, app.URL), newBrowser(t, app.URL)
 	greg.send("POST", "/api/spaces", `{"spaceName":"Ours","name":"Greg","setupCode":"right"}`, 200, nil)
 	other.send("POST", "/api/spaces", `{"spaceName":"Theirs","name":"Eve","setupCode":"right"}`, 200, nil)
-	// The cookie is marked for HTTPS only, which this test does not use.
-	for _, b := range []*browser{greg, other} {
-		at, _ := url.Parse("https://" + strings.TrimPrefix(app.URL, "http://"))
-		cookies := b.Jar.Cookies(at)
-		at.Scheme = "http"
-		b.Jar, _ = cookiejar.New(nil)
-		b.Jar.SetCookies(at, cookies)
-	}
+	greg.overHTTP()
+	other.overHTTP()
 
-	// Creating the app takes the setup code, and only works for whoever started.
-	greg.send("POST", "/api/github/setup", `{"setupCode":"wrong"}`, 403, nil)
+	// Creating the app is for whoever made the project, and only works for whoever started.
+	var me Bootstrap
+	var invite struct{ Code string }
+	greg.send("GET", "/api/me", "", 200, &me)
+	greg.send("POST", "/api/invites", "{}", 200, &invite)
+	friend := newBrowser(t, app.URL)
+	friend.send("POST", "/api/join", sprintf(`{"space":%q,"code":%q,"name":"Friend"}`, me.Space.ID, invite.Code), 200, nil)
+	friend.overHTTP()
+	friend.send("POST", "/api/github/setup", "{}", 403, nil)
 	var setup struct{ URL, Manifest string }
-	greg.send("POST", "/api/github/setup", `{"setupCode":"right"}`, 200, &setup)
+	greg.send("POST", "/api/github/setup", "{}", 200, &setup)
 	for _, part := range []string{`"https://cowork.example/hooks/github"`, `"contents":"read"`} {
 		if !strings.Contains(setup.Manifest, part) {
 			t.Errorf("no %s in %s", part, setup.Manifest)
@@ -174,7 +184,7 @@ func TestConnectWithGitHub(t *testing.T) {
 	if to.Path != "/apps/cowork-test/installations/new" {
 		t.Fatal(to)
 	}
-	greg.send("POST", "/api/github/setup", `{"setupCode":"right"}`, 403, nil)
+	greg.send("POST", "/api/github/setup", "{}", 403, nil)
 	if again, err := openGitHub(file); err != nil || again.app.WebhookSecret != "hook-secret" {
 		t.Fatal("the app was not saved", err)
 	}
@@ -211,7 +221,6 @@ func TestConnectWithGitHub(t *testing.T) {
 
 	// A repo connected by hand becomes the same one, whatever the case.
 	greg.send("POST", "/api/sources", `{"repo":"Org/Private"}`, 200, nil)
-	var me Bootstrap
 	for range 2 {
 		greg.send("POST", "/api/github/connect", `{"repo":42}`, 200, nil)
 		me = Bootstrap{}

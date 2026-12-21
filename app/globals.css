@@ -444,8 +444,14 @@ textarea {
 	overflow: auto;
 	flex: 1;
 }
-.nav-item.settings {
+.nav-foot {
+	display: flex;
+	align-items: center;
+	gap: 4px;
 	margin-top: 8px;
+}
+.fold-nav {
+	color: var(--muted);
 }
 .nav-group {
 	margin-bottom: 16px;
@@ -608,7 +614,6 @@ textarea {
 .bar-fold.flip .icon {
 	rotate: 180deg;
 }
-.edge-nav > .bar-fold,
 .folded:is(.edge-aside, .edge-panel) > .bar-fold {
 	left: -15px;
 	border-radius: var(--radius) 0 0 var(--radius);
@@ -633,6 +638,9 @@ textarea {
 			height: 1px;
 			flex: none;
 			clip-path: inset(50%);
+		}
+		.nav-foot {
+			flex-direction: column;
 		}
 		.nav-title,
 		.nav-item > .muted,
@@ -1917,6 +1925,12 @@ dialog.preview {
 	min-height: 44px;
 	margin-top: var(--gap);
 }
+.button.wide {
+	width: 100%;
+}
+.hint.after {
+	margin-top: 10px;
+}
 .github-mark {
 	width: 20px;
 	height: 20px;
@@ -2109,7 +2123,8 @@ dialog.profile {
 	:root {
 		font-size: 15px;
 	}
-	.bar-edge {
+	.bar-edge,
+	.fold-nav {
 		display: none;
 	}
 	button,

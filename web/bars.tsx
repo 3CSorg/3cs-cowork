@@ -67,6 +67,28 @@ export function loadBars(): void {
 	show();
 }
 
+/** Folds the navigation. It sits at the bottom, away from the project menu. */
+export function FoldNav() {
+	useStore();
+	const { folded } = barOf("nav");
+	const label = t(folded ? "unfoldBar" : "foldBar");
+	return (
+		<button
+			type="button"
+			className="quiet square fold-nav"
+			aria-label={label}
+			aria-expanded={!folded}
+			title={label}
+			onClick={() => {
+				setBar("nav", { folded: !folded });
+				saveBars();
+			}}
+		>
+			<Icon name="sidebar" />
+		</button>
+	);
+}
+
 /** The edge of a bar. Drag it to resize, double-click for the usual width, or use the button to fold the bar. */
 export function BarEdge({ name, canFold = true }: { name: BarName; canFold?: boolean }) {
 	useStore();
@@ -131,7 +153,7 @@ export function BarEdge({ name, canFold = true }: { name: BarName; canFold?: boo
 				onKeyDown={press}
 				onDoubleClick={() => change({ width: usual, ...(canFold ? { folded: false } : {}) })}
 			/>
-			{canFold && (
+			{canFold && name !== "nav" && (
 				<button
 					type="button"
 					className={`bar-fold ${(side === "left") === folded ? "flip" : ""}`}

@@ -234,11 +234,10 @@ function ConnectRepo({ onClose }: { onClose: () => void }) {
 
 /** GitHub creates the app from a description the server writes. It only takes a form sent from the browser. */
 function SetUpGitHub() {
-	const [setupCode, setSetupCode] = useState("");
+	const { boot } = useStore();
+	const [busy, setBusy] = useState(false);
 	const submit = async () => {
-		const { url, manifest } = await api<{ url: string; manifest: string }>("POST", "/github/setup", {
-			setupCode,
-		});
+		const { url, manifest } = await api<{ url: string; manifest: string }>("POST", "/github/setup");
 		const form = Object.assign(document.createElement("form"), { method: "post", action: url });
 		form.append(
 			Object.assign(document.createElement("input"), { type: "hidden", name: "manifest", value: manifest }),
@@ -246,21 +245,26 @@ function SetUpGitHub() {
 		document.body.append(form);
 		form.submit();
 	};
+	if (!boot?.me.isAdmin) {
+		const admin = boot?.members.find((member) => member.isAdmin && !member.removed);
+		return <p>{t("githubAskAdmin", { name: admin?.name ?? "?" })}</p>;
+	}
 	return (
 		<>
-			<p>{t("githubFirst")}</p>
-			<Form submit="continueGitHub" action={submit}>
-				{!isLocal() && (
-					<Field
-						name="setup"
-						label="setupCode"
-						hint="githubCodeHint"
-						value={setupCode}
-						onInput={setSetupCode}
-						secret
-					/>
-				)}
-			</Form>
+			<p>{t("githubIntro")}</p>
+			<button
+				type="button"
+				className="button primary big wide"
+				disabled={busy}
+				onClick={() => {
+					setBusy(true);
+					void attempt(submit).then((worked) => worked || setBusy(false));
+				}}
+			>
+				<GitHubMark />
+				{t("continueGitHub")}
+			</button>
+			<p className="hint after">{t("githubFirst")}</p>
 		</>
 	);
 }

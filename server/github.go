@@ -22,8 +22,8 @@ import (
 	"time"
 )
 
-// GitHub connects repos through a GitHub App that belongs to this server. Someone with the setup code
-// creates it once, from the app. After that, anyone signs in on GitHub and picks repos, and GitHub
+// GitHub connects repos through a GitHub App that belongs to this server. Whoever made a
+// project creates it once, from the app. After that, anyone signs in on GitHub and picks repos, and GitHub
 // reports every push by itself.
 //
 // Nobody's GitHub sign-in is kept: it only serves to list the repos that person can open.
@@ -378,18 +378,15 @@ func (s *Server) githubState(w http.ResponseWriter, r *http.Request) error {
 }
 
 // githubSetup describes the app for GitHub to create. The person confirms it there. Whoever creates it
-// can read every repo people share with it, so this takes the setup code.
+// can read every repo people share with it, so this is for whoever made the project: online, that already
+// took the setup code.
 func (s *Server) githubSetup(w http.ResponseWriter, r *http.Request) error {
-	h, _, account, err := s.member(r)
+	h, me, account, err := s.member(r)
 	if err != nil {
 		return err
 	}
-	body, err := readBody(w, r)
-	if err != nil {
-		return err
-	}
-	if err := s.checkSetupCode(r, body); err != nil {
-		return err
+	if !me.IsAdmin {
+		return fail("forbidden", 403, "Only the person who made the project can do this.")
 	}
 	if s.github.current() != nil {
 		return fail("forbidden", 403, "This server already has its GitHub App.")

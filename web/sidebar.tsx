@@ -7,7 +7,7 @@ import { useState } from "react";
 import type { Member, Room } from "./shared.ts";
 import { Projects } from "./projects.tsx";
 import { AddAgent, Invite, NewChannel, Profile, Settings } from "./dialogs.tsx";
-import { BarEdge } from "./bars.tsx";
+import { BarEdge, FoldNav } from "./bars.tsx";
 import { t } from "./i18n.ts";
 import { projectPath, attempt, openDm, partner, roomTitle, useStore, waitingCount } from "./store.ts";
 import { usePlace } from "./place.ts";
@@ -155,15 +155,18 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 					</div>
 				)}
 			</div>
-			<button
-				type="button"
-				className="nav-item settings"
-				title={t("settings")}
-				onClick={() => setDialog("settings")}
-			>
-				<Icon name="gear" />
-				<span className="grow">{t("settings")}</span>
-			</button>
+			<div className="nav-foot">
+				<button
+					type="button"
+					className="nav-item settings"
+					title={t("settings")}
+					onClick={() => setDialog("settings")}
+				>
+					<Icon name="gear" />
+					<span className="grow">{t("settings")}</span>
+				</button>
+				<FoldNav />
+			</div>
 			{dialog === "channel" && <NewChannel onClose={close} />}
 			{dialog === "agent" && <AddAgent onClose={close} />}
 			{dialog === "invite" && <Invite onClose={close} />}
