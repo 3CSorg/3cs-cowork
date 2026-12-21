@@ -1,5 +1,6 @@
 "use client";
 
+import { closeNotifications } from "./notify.ts";
 import { useSyncExternalStore } from "react";
 import type { Project, Bootstrap, HubEvent, Lang, Member, Message, Push, Room, Waiting } from "./shared.ts";
 import type { Upload } from "./files.tsx";
@@ -207,10 +208,11 @@ export async function start(): Promise<void> {
 			}
 			await loadBoot();
 		}
-		update({ status: "ready" });
+		update({ status: "ready", online: true });
 		listen();
 	} catch (error) {
 		if (error instanceof ApiError && error.code === "unauthorized") return signedOut();
+		update({ online: false });
 		setTimeout(() => void start(), 2000);
 	}
 }
@@ -219,6 +221,12 @@ async function loadBoot(): Promise<void> {
 	const boot = await api<Bootstrap>("GET", "/me");
 	sessionStorage.setItem("cowork-project", boot.space.id);
 	setLang(boot.me.lang);
+	// The installed app opens on "/". A notification finds its window by the project in its address.
+	const url = new URL(location.href);
+	if (url.pathname !== "/join" && !url.searchParams.has("project")) {
+		url.searchParams.set("project", boot.space.id);
+		history.replaceState(history.state, "", url);
+	}
 	update({ boot });
 	refreshWaiting();
 }
@@ -413,6 +421,7 @@ export async function loadMessages(roomId: number, before?: number): Promise<voi
 
 export function markRead(room: Room): void {
 	if (room.lastReadId >= room.lastMessageId) return;
+	void closeNotifications(state.boot?.space.id + ":" + room.id).catch(() => {});
 	room.lastReadId = room.lastMessageId;
 	update();
 	api("POST", `/rooms/${room.id}/read`, { messageId: room.lastMessageId })

@@ -2299,7 +2299,7 @@ dialog.profile {
 	}
 }
 
-/* Lot 1 — PWA */
+/* A new version is ready. */
 .pwa-update {
 	position: fixed;
 	z-index: 20;
@@ -2309,4 +2309,43 @@ dialog.profile {
 	background: var(--card);
 	color: var(--accent);
 	border: 1px solid var(--border);
+}
+
+/* Notification settings */
+.notify fieldset {
+	border: 0;
+	padding: 0;
+	margin: 0;
+	min-width: 0;
+}
+.notify label,
+.notify summary {
+	display: block;
+	margin-top: 12px;
+	overflow-wrap: anywhere;
+}
+.notify summary {
+	display: list-item;
+	cursor: pointer;
+	font-weight: 600;
+}
+.notify select {
+	display: block;
+	width: 100%;
+	margin-top: 4px;
+	padding: 8px;
+	font: inherit;
+	color: inherit;
+	background: var(--card);
+	border: 1px solid var(--border);
+	border-radius: 6px;
+}
+.notify input[type="checkbox"] {
+	margin-right: 8px;
+	accent-color: var(--accent);
+}
+.notify-days {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 12px;
 }

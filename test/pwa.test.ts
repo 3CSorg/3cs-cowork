@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import test from "node:test";
 import { request as fetchHub } from "./helpers.ts";
 
@@ -7,7 +6,11 @@ function request(path: string) {
 	return fetchHub(path, { headers: { Connection: "close" } });
 }
 
-test("the hub serves the installable export", { skip: !existsSync("out/index.html") }, async () => {
+test("the hub serves the installable export", async (t) => {
+	const built = await request("/sw.js");
+	const script = await built.text();
+	if (!built.ok || script.includes('"BUILD_ID"'))
+		return t.skip("The web app was not built before the server started.");
 	const response = await request("/manifest.webmanifest");
 	assert.equal(response.headers.get("content-type"), "application/manifest+json");
 	const manifest = await response.json();
@@ -31,7 +34,7 @@ test("the hub serves the installable export", { skip: !existsSync("out/index.htm
 		const png = Buffer.from(await icon.arrayBuffer());
 		assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [size, size]);
 	}
-	const worker = await (await request("/sw.js")).text();
+	const worker = script;
 	assert.ok(worker.startsWith('importScripts("/sw-push.js");'));
 	assert.ok(worker.includes('"/room.txt"'));
 	assert.ok(worker.includes('"/_next/static/'));
