@@ -61,6 +61,7 @@ func (s *Server) handler(web http.Handler) http.Handler {
 	handle("POST /api/projects/join", s.joinProject)
 	handle("GET /api/ws", s.live)
 	handle("POST /hooks/{space}/{id}", s.hook)
+	handle("GET /api/members/{id}/avatar", s.avatar)
 	handle("/mcp", s.mcp)
 	for pattern, f := range api {
 		handle(pattern, s.inProject(f))
@@ -182,6 +183,10 @@ var api = map[string]func(*call) (any, error){
 		return map[string]string{"key": key}, err
 	},
 	"POST /api/members/{id}/remove": func(c *call) (any, error) { return done, c.removeMember(c.me, c.id()) },
+	"PUT /api/members/{id}/avatar": func(c *call) (any, error) {
+		return done, c.setAvatar(c.me, c.id(), c.body["image"])
+	},
+	"DELETE /api/members/{id}/avatar": func(c *call) (any, error) { return done, c.removeAvatar(c.me, c.id()) },
 	"POST /api/invites": func(c *call) (any, error) {
 		return map[string]string{"code": c.createInvite(c.me)}, nil
 	},

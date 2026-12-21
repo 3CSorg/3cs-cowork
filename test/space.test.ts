@@ -32,6 +32,43 @@ describe("getting in", () => {
 		expect(asAgent.status).toBe(401);
 	});
 
+	it("shows profile pictures to the project only, and lets you change yours and your agents'", async () => {
+		const greg = await newSpace();
+		const adam = await invite(greg, "Adam");
+		const outsider = await newSpace("Other");
+		const { me, space } = await greg.me();
+		const bot = (await greg.agent("Claude")).member;
+		const image =
+			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+		const path = `/members/${me.id}/avatar`;
+		const seen = async () => (await adam.me()).members.find((m) => m.id === me.id)?.avatar;
+		expect(await seen()).toBe(null);
+		expect((await greg.raw("GET", path)).status).toBe(404);
+
+		expect((await adam.raw("PUT", path, { image })).status).toBe(403);
+		const svg = Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>").toString("base64");
+		const huge = Buffer.from(image, "base64");
+		huge.writeUInt32BE(100_000, 16);
+		for (const bad of [undefined, "", "?", svg, huge.toString("base64"), "A".repeat(500_000)])
+			expect((await greg.raw("PUT", path, { image: bad })).status).toBe(400);
+		await greg.call("PUT", path, { image });
+		await greg.call("PUT", `/members/${bot.id}/avatar`, { image });
+		const version = await seen();
+		expect(typeof version).toBe("string");
+
+		const picture = await adam.raw("GET", `${path}?v=${version}&project=${space.id}`);
+		expect(picture.headers.get("content-type")).toBe("image/png");
+		expect(Buffer.from(await picture.arrayBuffer()).toString("base64")).toBe(image);
+		expect((await request(`/api${path}?project=${space.id}`)).status).toBe(401);
+		expect((await outsider.raw("GET", `${path}?project=${space.id}`)).status).toBe(403);
+
+		await greg.call("PUT", path, { image });
+		expect((await seen()) === version).toBe(false);
+		expect((await adam.raw("DELETE", path)).status).toBe(403);
+		await greg.call("DELETE", path);
+		expect(await seen()).toBe(null);
+	});
+
 	it("ends the session on sign-out", async () => {
 		const greg = await newSpace();
 		await greg.call("POST", "/logout");

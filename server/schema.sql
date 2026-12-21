@@ -29,6 +29,13 @@ CREATE TABLE IF NOT EXISTS tokens (
 	created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS tokens_member ON tokens (member_id);
+-- A new picture gets a new version, which is part of its address.
+CREATE TABLE IF NOT EXISTS avatars (
+	member_id INTEGER PRIMARY KEY,
+	version TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	body BLOB NOT NULL
+);
 CREATE TABLE IF NOT EXISTS invites (
 	hash TEXT PRIMARY KEY,
 	created_by INTEGER NOT NULL,

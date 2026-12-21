@@ -15,8 +15,10 @@ type Member struct {
 	LastSeen *int64  `json:"lastSeen"`
 	Removed  bool    `json:"removed"`
 	// Open questions and leads addressed to this person or client.
-	Waiting int64  `json:"waiting"`
-	Lang    string `json:"-"`
+	Waiting int64 `json:"waiting"`
+	// Version of the profile picture, if there is one.
+	Avatar *string `json:"avatar"`
+	Lang   string  `json:"-"`
 }
 
 func (m *Member) isAgent() bool { return m.Kind == "agent" }

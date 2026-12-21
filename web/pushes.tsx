@@ -199,7 +199,7 @@ function ConnectRepo({ onClose }: { onClose: () => void }) {
 		`[ -e "$hook" ] && echo "This repo already has a pre-push hook: $hook" || { curl -fsS ${location.origin}/push-hook.sh -o "$hook" && chmod +x "$hook"; }`,
 	];
 	return (
-		<Dialog title={t("repoReady", { repo: made.source.repo })} onClose={onClose}>
+		<Dialog title={t("repoReady", { repo: made.source.repo })} onClose={onClose} keep>
 			<p className="note">{t("repoSecretHint")}</p>
 			<h3>GitHub CLI</h3>
 			<p>{t("ghHint")}</p>

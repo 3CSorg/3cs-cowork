@@ -16,6 +16,8 @@ export interface Member {
 	removed: boolean;
 	/** Open questions and leads addressed to this person or client. */
 	waiting: number;
+	/** Version of the profile picture, if there is one. */
+	avatar: string | null;
 }
 
 /** A person's handle takes priority over a direct client mention. Never fan out to all their agents. */
@@ -234,6 +236,7 @@ export type ErrorCode =
 	| "daily_limit"
 	| "bad_source"
 	| "bad_path"
+	| "bad_image"
 	| "doc_conflict"
 	| "doc_exists"
 	| "text_not_found"

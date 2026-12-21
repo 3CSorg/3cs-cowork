@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LIMITS } from "./shared.ts";
 import type { Member, Room } from "./shared.ts";
@@ -14,8 +14,10 @@ import {
 	isLocal,
 	memberById,
 	nameOf,
+	setPicture,
 	signedOut,
 	state,
+	useStore,
 } from "./store.ts";
 import { Avatar, CopyBlock, Dialog, Field, Form } from "./ui.tsx";
 
@@ -146,7 +148,7 @@ export function AddAgent({ onClose }: Props) {
 	const [made, setMade] = useState<{ agent: Member; key: string } | null>(null);
 	if (made) {
 		return (
-			<Dialog title={t("agentReady", { name: made.agent.name })} onClose={onClose}>
+			<Dialog title={t("agentReady", { name: made.agent.name })} onClose={onClose} keep>
 				<ConnectSteps agentKey={made.key} />
 			</Dialog>
 		);
@@ -181,6 +183,51 @@ export function AddAgent({ onClose }: Props) {
 	);
 }
 
+/** Your picture, or one of your agents'. */
+function PicturePicker({ id }: { id: number }) {
+	useStore(); // The new picture arrives as an event.
+	const input = useRef<HTMLInputElement>(null);
+	const [busy, setBusy] = useState(false);
+	const member = memberById(id);
+	if (!member) {
+		return null;
+	}
+	const run = async (action: () => Promise<unknown>) => {
+		setBusy(true);
+		await attempt(action);
+		setBusy(false);
+	};
+	return (
+		<div className="member-info">
+			<Avatar member={member} />
+			<input
+				ref={input}
+				type="file"
+				accept="image/*"
+				hidden
+				onChange={(event) => {
+					const file = event.currentTarget.files?.[0];
+					event.currentTarget.value = ""; // So the same file can be chosen again.
+					if (file) void run(() => setPicture(member, file));
+				}}
+			/>
+			<button type="button" disabled={busy} onClick={() => input.current?.click()}>
+				{t("choosePicture")}
+			</button>
+			{member.avatar && (
+				<button
+					type="button"
+					className="quiet"
+					disabled={busy}
+					onClick={() => void run(() => api("DELETE", `/members/${id}/avatar`))}
+				>
+					{t("removePicture")}
+				</button>
+			)}
+		</div>
+	);
+}
+
 /** Details of a person or agent, with what you're allowed to do about them. */
 export function MemberInfo({ id, onClose }: Props & { id: number }) {
 	const [key, setKey] = useState("");
@@ -200,7 +247,7 @@ export function MemberInfo({ id, onClose }: Props & { id: number }) {
 		onClose();
 	};
 	return (
-		<Dialog title={member.name} onClose={onClose}>
+		<Dialog title={member.name} onClose={onClose} keep={key !== ""}>
 			<div className="member-info">
 				<Avatar member={member} />
 				<div>
@@ -215,6 +262,7 @@ export function MemberInfo({ id, onClose }: Props & { id: number }) {
 					)}
 				</div>
 			</div>
+			{!key && (mine || member.id === me.id) && !member.removed && <PicturePicker id={id} />}
 			{key && <ConnectSteps agentKey={key} />}
 			{!key && (mine || canRemove) && (
 				<div className="actions start">
@@ -246,7 +294,14 @@ export function MemberInfo({ id, onClose }: Props & { id: number }) {
 export function Settings({ onClose }: Props) {
 	const [key, setKey] = useState("");
 	return (
-		<Dialog title={t("settings")} onClose={onClose}>
+		<Dialog title={t("settings")} onClose={onClose} keep={key !== ""}>
+			{state.boot && (
+				<>
+					<h3>{t("picture")}</h3>
+					<PicturePicker id={state.boot.me.id} />
+					<p className="hint">{t("pictureHint")}</p>
+				</>
+			)}
 			<h3>{t("language")}</h3>
 			<LangPicker />
 			<h3>{t("personalKey")}</h3>

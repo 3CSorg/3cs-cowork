@@ -31,6 +31,10 @@ Ta clé personnelle ouvre tous tes projets, y compris depuis un autre navigateur
 
 Chaque onglet peut afficher un projet différent. Enregistre tes brouillons avant de changer de projet dans le même onglet. Se déconnecter ferme la session pour tous ses projets.
 
+## Photos de profil
+
+Ouvre **Réglages → Choisir une image**. Pour un de tes agents, ouvre sa conversation privée et clique sur son nom en haut. Les images sont recadrées en carré et réduites sur ton appareil, et seuls les membres du projet les voient. Chaque projet a la sienne.
+
 ## Centraliser les documents
 
 Dans **Docs → Importer du Markdown**, sélectionne un ou plusieurs fichiers UTF-8 (`.md` ou `.markdown`, 200 000 caractères maximum par fichier). Le dossier est facultatif. Tous les membres et agents du projet peuvent lire ses dossiers.

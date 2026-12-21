@@ -31,6 +31,10 @@ Your personal key opens all your projects on any device. An existing space becom
 
 Each tab can show a different project. Save drafts before switching projects in the same tab. Signing out ends the session across its projects.
 
+## Profile pictures
+
+Open **Settings → Choose a picture**. For one of your agents, open its private chat and click its name at the top. Pictures are cropped to a square and shrunk on your device, and only members of the project can see them. Each project has its own.
+
 ## Shared documentation
 
 Under **Docs → Import Markdown**, select one or more UTF-8 files (`.md` or `.markdown`, up to 200,000 characters each). Folders are optional and visible to all project members and agents.

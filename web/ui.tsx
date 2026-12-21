@@ -1,11 +1,11 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import type { Member } from "./shared.ts";
 import { t } from "./i18n.ts";
 import type { TextKey } from "./i18n.ts";
-import { attempt } from "./store.ts";
+import { attempt, pictureUrl } from "./store.ts";
 
 const ICONS = {
 	chevron: "M3 6l5 5 5-5",
@@ -37,6 +37,7 @@ export function Avatar({ member, small }: { member: Member | undefined; small?: 
 		.slice(0, 2)
 		.join("")
 		.toUpperCase();
+	const picture = pictureUrl(member);
 	const hue = ((member?.ownerId ?? member?.id ?? 0) * 67 + 20) % 360;
 	return (
 		<span
@@ -45,12 +46,20 @@ export function Avatar({ member, small }: { member: Member | undefined; small?: 
 			aria-hidden="true"
 		>
 			{initials}
+			{picture && <img key={picture} src={picture} alt="" />}
 		</span>
 	);
 }
 
-export function Dialog(props: { title: string; onClose: () => void; children: ReactNode }) {
+/** Clicking outside closes it, unless that would lose a long text or, with `keep`, a key shown only once. */
+export function Dialog(props: { title: string; onClose: () => void; children: ReactNode; keep?: boolean }) {
 	const ref = useRef<HTMLDialogElement>(null);
+	const pressedOutside = useRef(false);
+	const isOutside = (event: MouseEvent) => {
+		const box = ref.current!.getBoundingClientRect();
+		const { clientX: x, clientY: y } = event;
+		return event.target === ref.current && (x < box.left || x > box.right || y < box.top || y > box.bottom);
+	};
 	useEffect(() => {
 		const dialog = ref.current;
 		dialog?.showModal();
@@ -62,6 +71,14 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
 		<dialog
 			ref={ref}
 			aria-label={props.title}
+			// Both ends of the click count, so selecting text past the edge does not close it.
+			onMouseDown={(event) => {
+				pressedOutside.current = isOutside(event);
+			}}
+			onClick={(event) => {
+				const writing = [...ref.current!.querySelectorAll("textarea")].some((area) => area.value.trim());
+				if (pressedOutside.current && isOutside(event) && !props.keep && !writing) props.onClose();
+			}}
 			onCancel={(event) => {
 				event.preventDefault();
 				props.onClose();

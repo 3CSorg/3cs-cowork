@@ -396,6 +396,34 @@ export async function openDm(member: Member): Promise<Room> {
 	return room;
 }
 
+// ---------- profile pictures ----------
+
+/** Large enough for sharp screens. The server refuses more than 512. */
+const PICTURE_SIZE = 256;
+
+/** Crops the picture to a centred square and shrinks it. This also drops its location and other metadata. */
+export async function setPicture(member: Member, file: File): Promise<void> {
+	const source = await createImageBitmap(file).catch(() => {
+		throw new ApiError("bad_image");
+	});
+	const side = Math.min(source.width, source.height);
+	const canvas = document.createElement("canvas");
+	canvas.width = canvas.height = PICTURE_SIZE;
+	const pen = canvas.getContext("2d")!;
+	pen.fillStyle = "white"; // JPEG has no transparency.
+	pen.fillRect(0, 0, PICTURE_SIZE, PICTURE_SIZE);
+	pen.imageSmoothingQuality = "high";
+	const [left, top] = [(source.width - side) / 2, (source.height - side) / 2];
+	pen.drawImage(source, left, top, side, side, 0, 0, PICTURE_SIZE, PICTURE_SIZE);
+	source.close();
+	const image = canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
+	await api("PUT", `/members/${member.id}/avatar`, { image });
+}
+
+export function pictureUrl(member: Member | undefined): string | null {
+	return member?.avatar ? projectPath(`/api/members/${member.id}/avatar?v=${member.avatar}`) : null;
+}
+
 // ---------- lookups ----------
 
 export function memberById(id: number | null): Member | undefined {
