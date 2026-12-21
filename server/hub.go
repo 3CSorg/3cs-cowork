@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
 	"sync"
 
 	_ "modernc.org/sqlite"
@@ -67,6 +68,11 @@ func migrate(t *tx) error {
 	for _, column := range []string{"edited_at", "deleted_at"} { // Messages from before they could change.
 		if !has("messages", column) {
 			t.exec("ALTER TABLE messages ADD COLUMN " + column + " INTEGER")
+		}
+	}
+	for _, column := range []string{"github_id", "installation_id"} { // Repos from before the GitHub App.
+		if !has("sources", column) {
+			t.exec("ALTER TABLE sources ADD COLUMN " + column + " INTEGER")
 		}
 	}
 	// Spaces made before folders existed: keep their docs and history unclassified.
@@ -334,6 +340,25 @@ func (hs *Hubs) get(id string) (*Hub, error) {
 		return nil, err
 	}
 	return hs.load(id)
+}
+
+// all opens every project.
+func (hs *Hubs) all() ([]*Hub, error) {
+	files, err := filepath.Glob(filepath.Join(hs.dir, "*.db"))
+	if err != nil {
+		return nil, err
+	}
+	hubs := []*Hub{}
+	for _, file := range files {
+		h, err := hs.get(strings.TrimSuffix(filepath.Base(file), ".db"))
+		if err != nil {
+			return nil, err
+		}
+		if h != nil {
+			hubs = append(hubs, h)
+		}
+	}
+	return hubs, nil
 }
 
 func (hs *Hubs) load(id string) (*Hub, error) {

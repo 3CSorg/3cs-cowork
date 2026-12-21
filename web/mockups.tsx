@@ -130,7 +130,7 @@ export function MockupsView() {
 						(archived ? (
 							<Empty title={t("noResults")} />
 						) : (
-							<Empty title={t("noMockups")} hint={t("noMockupsHint")} />
+							<Empty icon="mockup" title={t("noMockups")} hint={t("noMockupsHint")} />
 						))}
 					<ul className="mockup-list">
 						{mockups?.map((mockup) => (

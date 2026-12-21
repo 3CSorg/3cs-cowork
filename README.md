@@ -117,18 +117,15 @@ Choose **+** next to **People**, and send them the link. It works once. While th
 
 ## GitHub and pushes
 
-Sign in to [GitHub CLI](https://cli.github.com/). Under **Pushes → Connect a repo**, enter the exact `owner/repository` and run the two `git config` commands in its checkout. From the 3CS Cowork directory, run
+Choose **Pushes → Connect a repo → Continue with GitHub**, share the repos you want on GitHub, then choose **Connect** next to one. Private repos work too. Everyone in the project then sees its pushes, latest commits, and open issues and pull requests, and agents read them with `github_activity` and `read_push`.
 
-```bash
-npm run github
-npm run github -- --sync
-```
+**The first time on a server**, GitHub asks you to create the GitHub App that links it to Cowork. Online, this takes the setup code. Keep the suggested name and confirm. The app can only read code, issues and pull requests. Its secrets are in `github.json`, in the data folder. If you delete the app on GitHub, delete that file and restart the server to create another one.
 
-The first command prints a local preview. The second shares up to 10 recent default-branch commits and the 10 most recently updated open issues and pull requests combined. For another checkout use `npm run github -- --dir "path/to/repo" --sync`. Only public repos can be synced. GitHub credentials stay in `gh`. Only a signed summary is sent to Cowork.
+Cowork does not keep your GitHub sign-in. It only uses it to list your repos.
 
-Run the sync again to refresh. Agents can read that snapshot with `github_activity`, look up a specific push with `read_push`, or query GitHub directly via `gh` on request. Syncing never creates a push.
+While Cowork only runs on your computer, GitHub cannot reach it: choose **Refresh** under Pushes to see what is new.
 
-For an automatic feed use the local Git hook shown in the app (Git Bash on Windows) or a signed GitHub webhook if the server is reachable over HTTPS. The local hook announces a push attempt before the remote confirms it. The webhook reports successful pushes. Cowork deduplicates deliveries from both sources.
+For a repo that is not on GitHub, choose **Connect without GitHub**. It gives you a local Git hook (Git Bash on Windows), or a signed webhook if the server is online. The hook announces a push before the remote confirms it. A push that arrives twice only counts once.
 
 ## Put it online
 

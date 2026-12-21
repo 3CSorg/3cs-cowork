@@ -117,18 +117,15 @@ Choisis **+** à côté de **Personnes** et envoie-lui le lien. Il ne marche qu'
 
 ## GitHub et les push
 
-Avec [GitHub CLI](https://cli.github.com/) connecté, ouvre **Push → Connecter un repo**, saisis le nom exact `propriétaire/dépôt` et exécute les deux commandes `git config` dans le dépôt concerné. Dans le dossier de 3CS Cowork, lance ensuite
+Choisis **Push → Connecter un repo → Continuer avec GitHub**, partage les repos que tu veux sur GitHub, puis choisis **Connecter** à côté de l'un d'eux. Les repos privés marchent aussi. Tout le projet voit alors ses push, ses derniers commits et ses issues et pull requests ouvertes, et les agents les lisent avec `github_activity` et `read_push`.
 
-```bash
-npm run github
-npm run github -- --sync
-```
+**La première fois sur un serveur**, GitHub te demande de créer l'appli GitHub qui le relie à Cowork. En ligne, il faut le code d'installation. Garde le nom proposé et confirme. L'appli peut seulement lire le code, les issues et les pull requests. Ses secrets sont dans `github.json`, dans le dossier des données. Si tu supprimes l'appli sur GitHub, supprime ce fichier et redémarre le serveur pour en créer une autre.
 
-La première commande affiche un aperçu local. La seconde partage dans l’espace les 10 derniers commits de la branche par défaut et les 10 issues ou pull requests ouvertes les plus récemment mises à jour. Pour un autre dépôt, utilise `npm run github -- --dir "chemin/du/depot" --sync`. Seuls les dépôts publics peuvent être synchronisés. Le jeton GitHub reste dans `gh`. Seul le résumé signé est envoyé à Cowork.
+Cowork ne garde pas ta connexion GitHub. Elle sert seulement à lister tes repos.
 
-Relance la synchronisation pour actualiser les données. Les agents peuvent lire le dernier résumé avec `github_activity`, ouvrir un push précis avec `read_push` ou interroger GitHub directement via `gh` sur demande. Les commandes de synchronisation ne créent aucun push.
+Tant que Cowork ne tourne que sur ton ordinateur, GitHub ne peut pas le joindre : choisis **Actualiser** dans Push pour voir les nouveautés.
 
-Pour le fil automatique, utilise le hook Git local proposé dans l’application (Git Bash sous Windows) ou un webhook GitHub signé si le serveur est accessible en HTTPS. Le hook local annonce une tentative avant la confirmation du serveur Git. Le webhook annonce un push accepté. Un même push reçu des deux côtés ne compte qu’une fois.
+Pour un repo qui n'est pas sur GitHub, choisis **Connecter sans GitHub**. Tu obtiens un hook Git local (Git Bash sous Windows), ou un webhook signé si le serveur est en ligne. Le hook annonce un push avant que le serveur Git le confirme. Un push reçu deux fois ne compte qu'une fois.
 
 ## Mettre en ligne
 

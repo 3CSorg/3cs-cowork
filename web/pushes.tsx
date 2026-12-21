@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { LIMITS } from "./shared.ts";
 import type { Push, PushSource } from "./shared.ts";
-import { ago, fullDate, t } from "./i18n.ts";
-import { api, attempt, isLocal, nameOf, update, useStore } from "./store.ts";
+import { ago, errorText, fullDate, t } from "./i18n.ts";
+import { api, attempt, isLocal, nameOf, projectPath, showToast, update, useStore } from "./store.ts";
 import { PickAgent } from "./dialogs.tsx";
-import { CopyBlock, Dialog, Empty, Field, Form } from "./ui.tsx";
+import { CopyBlock, Dialog, Empty, Field, Form, Icon } from "./ui.tsx";
 
 const PAGE = 50;
 
@@ -27,6 +27,15 @@ export function PushesView() {
 			void attempt(load);
 		}
 	}, [!pushes]);
+
+	useEffect(() => {
+		// Back from GitHub.
+		const result = new URLSearchParams(location.search).get("github");
+		if (!result) return;
+		history.replaceState(null, "", projectPath("/pushes"));
+		if (result === "repos") setConnecting(true);
+		else showToast(errorText("github_failed"));
+	}, []);
 
 	const disconnect = (source: PushSource) => {
 		if (!confirm(t("disconnectConfirm", { repo: source.repo }))) {
@@ -62,7 +71,13 @@ export function PushesView() {
 					)}
 					{boot?.sources.map((source) => source.github && <GitHubSummary key={source.id} source={source} />)}
 					{pushes?.length === 0 && !boot?.sources.some((source) => source.github) && (
-						<Empty title={t("noPushes")} hint={t("noPushesHint")} />
+						<Empty icon="push" title={t("noPushes")} hint={t("noPushesHint")}>
+							{boot?.sources.length === 0 && (
+								<button type="button" className="primary" onClick={() => setConnecting(true)}>
+									{t("connectRepo")}
+								</button>
+							)}
+						</Empty>
 					)}
 					{pushes?.map((push) => (
 						<article key={push.id} className="push">
@@ -128,13 +143,24 @@ function GitHubSummary({ source }: { source: PushSource }) {
 						{source.repo}
 					</a>
 				</h2>
-				<time
-					className="muted"
-					dateTime={new Date(data.syncedAt).toISOString()}
-					title={fullDate(data.syncedAt)}
-				>
-					{t("ghSync", { when: ago(data.syncedAt) })}
-				</time>
+				<span className="muted">
+					<time dateTime={new Date(data.syncedAt).toISOString()} title={fullDate(data.syncedAt)}>
+						{t("ghSync", { when: ago(data.syncedAt) })}
+					</time>
+					{/* GitHub cannot tell an app on this computer that something changed. */}
+					{source.linked && isLocal() && (
+						<>
+							{" · "}
+							<button
+								type="button"
+								className="link"
+								onClick={() => void attempt(() => api("POST", `/sources/${source.id}/refresh`))}
+							>
+								{t("refresh")}
+							</button>
+						</>
+					)}
+				</span>
 			</header>
 			{data.commits.length > 0 && (
 				<ul>
@@ -167,13 +193,156 @@ function GitHubSummary({ source }: { source: PushSource }) {
 	);
 }
 
+interface GitHubState {
+	/** Whether this server has its GitHub App, which has to be created once. */
+	ready: boolean;
+	/** Null until I sign in on GitHub. */
+	repos: { id: number; name: string; private: boolean }[] | null;
+}
+
 function ConnectRepo({ onClose }: { onClose: () => void }) {
+	const [github, setGitHub] = useState<GitHubState | null>(null);
+	const [byHand, setByHand] = useState(false);
+	useEffect(() => {
+		void attempt(async () => setGitHub(await api("GET", "/github"))).then((worked) => worked || onClose());
+	}, []);
+	if (byHand) return <ConnectByHand onClose={onClose} />;
+	return (
+		<Dialog key={github ? "ready" : "loading"} title={t("connectRepo")} onClose={onClose}>
+			{!github && <p className="muted">{t("loading")}</p>}
+			{github && !github.ready && <SetUpGitHub />}
+			{github?.ready && !github.repos && (
+				<>
+					<p>{t("githubIntro")}</p>
+					<a className="button primary big" href={projectPath("/api/github/start")}>
+						<GitHubMark />
+						{t("continueGitHub")}
+					</a>
+				</>
+			)}
+			{github?.repos && <PickRepo repos={github.repos} />}
+			{github && (
+				<p className="by-hand">
+					<button type="button" className="link muted" onClick={() => setByHand(true)}>
+						{t("withoutGitHub")}
+					</button>
+				</p>
+			)}
+		</Dialog>
+	);
+}
+
+/** GitHub creates the app from a description the server writes. It only takes a form sent from the browser. */
+function SetUpGitHub() {
+	const [setupCode, setSetupCode] = useState("");
+	const submit = async () => {
+		const { url, manifest } = await api<{ url: string; manifest: string }>("POST", "/github/setup", {
+			setupCode,
+		});
+		const form = Object.assign(document.createElement("form"), { method: "post", action: url });
+		form.append(
+			Object.assign(document.createElement("input"), { type: "hidden", name: "manifest", value: manifest }),
+		);
+		document.body.append(form);
+		form.submit();
+	};
+	return (
+		<>
+			<p>{t("githubFirst")}</p>
+			<Form submit="continueGitHub" action={submit}>
+				{!isLocal() && (
+					<Field
+						name="setup"
+						label="setupCode"
+						hint="githubCodeHint"
+						value={setupCode}
+						onInput={setSetupCode}
+						secret
+					/>
+				)}
+			</Form>
+		</>
+	);
+}
+
+function PickRepo({ repos }: { repos: NonNullable<GitHubState["repos"]> }) {
+	const { boot } = useStore();
+	const [query, setQuery] = useState("");
+	const [busy, setBusy] = useState<number | null>(null);
+	const isConnected = (name: string) =>
+		boot?.sources.some((source) => source.linked && source.repo.toLowerCase() === name.toLowerCase());
+	const shown = repos.filter((repo) => repo.name.toLowerCase().includes(query.trim().toLowerCase()));
+	const connect = async (repo: number) => {
+		setBusy(repo);
+		await attempt(() => api("POST", "/github/connect", { repo }));
+		setBusy(null);
+	};
+	return (
+		<>
+			<p className="muted">{t(repos.length > 0 ? "pickRepoHint" : "noReposShared")}</p>
+			{repos.length > 6 && (
+				<div className="search pick">
+					<Icon name="search" />
+					<input
+						type="search"
+						value={query}
+						placeholder={t("findRepo")}
+						aria-label={t("findRepo")}
+						onChange={(event) => setQuery(event.currentTarget.value)}
+					/>
+				</div>
+			)}
+			{repos.length > 0 && (
+				<ul className="repo-list">
+					{shown.map((repo) => (
+						<li key={repo.id}>
+							<span className="grow">
+								{repo.name} {repo.private && <span className="muted">{t("privateRepo")}</span>}
+							</span>
+							{isConnected(repo.name) ? (
+								<span className="muted">{t("repoConnected")}</span>
+							) : (
+								<button
+									type="button"
+									className="small"
+									disabled={busy !== null}
+									aria-label={`${t("connect")} ${repo.name}`}
+									onClick={() => void connect(repo.id)}
+								>
+									{t(busy === repo.id ? "connecting" : "connect")}
+								</button>
+							)}
+						</li>
+					))}
+					{shown.length === 0 && <li className="muted">{t("noResults")}</li>}
+				</ul>
+			)}
+			<a
+				className={repos.length > 0 ? "" : "button primary big"}
+				href={projectPath("/api/github/start?share=1")}
+			>
+				{t(repos.length > 0 ? "missingRepo" : "chooseRepos")}
+			</a>
+		</>
+	);
+}
+
+function GitHubMark() {
+	return (
+		<svg className="github-mark" viewBox="0 0 16 16" aria-hidden="true">
+			<path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8" />
+		</svg>
+	);
+}
+
+/** For repos that are not on GitHub: a Git hook or a signed webhook. */
+function ConnectByHand({ onClose }: { onClose: () => void }) {
 	const { boot } = useStore();
 	const [repo, setRepo] = useState("");
 	const [made, setMade] = useState<{ source: PushSource; secret: string } | null>(null);
 	if (!made) {
 		return (
-			<Dialog title={t("connectRepo")} onClose={onClose}>
+			<Dialog title={t("withoutGitHub")} onClose={onClose}>
 				<Form
 					submit="connect"
 					onCancel={onClose}
@@ -202,17 +371,13 @@ function ConnectRepo({ onClose }: { onClose: () => void }) {
 	return (
 		<Dialog title={t("repoReady", { repo: made.source.repo })} onClose={onClose} keep>
 			<p className="note">{t("repoSecretHint")}</p>
-			<h3>GitHub CLI</h3>
-			<p>{t("ghHint")}</p>
-			<CopyBlock value={commands.slice(0, 2).join("\n")} />
-			<CopyBlock value={'npm run github -- --sync --dir "path/to/repo"'} />
 			<h3>{t("thisComputer")} · Git Bash</h3>
 			<p>{t("thisComputerHint")}</p>
 			<CopyBlock value={commands.join("\n")} />
-			<h3>{t("github")}</h3>
-			<p>{isLocal() ? t("githubLocal") : t("githubHint")}</p>
 			{!isLocal() && (
 				<>
+					<h3>{t("webhook")}</h3>
+					<p>{t("webhookHint")}</p>
 					<CopyBlock label="Payload URL" value={url} />
 					<CopyBlock label="Secret" value={made.secret} />
 				</>

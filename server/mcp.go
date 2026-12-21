@@ -370,7 +370,7 @@ func (b *toolbox) reading() {
 	type githubInput struct {
 		Repo string `json:"repo,omitempty" jsonschema:"owner/repository"`
 	}
-	add(b, "github_activity", "Read shared GitHub activity", "Last GitHub CLI sync for connected repositories. Lists commits and open issues and PRs. Cite the HTTPS links. No live queries.",
+	add(b, "github_activity", "Read shared GitHub activity", "Latest known state of the connected repositories. Lists commits and open issues and PRs. Cite the HTTPS links. No live queries.",
 		reads, nil, func(c *session, in githubInput) (string, error) {
 			sections := []string{}
 			for _, source := range c.sources() {
@@ -414,7 +414,7 @@ func (b *toolbox) reading() {
 
 // noActivity says why github_activity has nothing to show, and what would change that.
 func (c *session) noActivity(repo string) string {
-	const sync = "Someone with the repo has to run `npm run github -- --sync` from the 3CS Cowork directory."
+	const sync = "Someone with the repo can connect it with GitHub in the app, under Pushes."
 	repos := []string{}
 	for _, source := range c.sources() {
 		if repo != "" && strings.EqualFold(source.Repo, repo) {

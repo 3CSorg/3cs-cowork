@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -40,7 +41,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	github, err := openGitHub(filepath.Join(data, "github.json"))
+	if err != nil {
+		return err
+	}
 	s := &Server{
+		github:    github,
 		hubs:      &Hubs{dir: data, open: map[string]*Hub{}},
 		publicURL: strings.TrimSuffix(os.Getenv("COWORK_URL"), "/"),
 		setupCode: os.Getenv("SETUP_CODE"),

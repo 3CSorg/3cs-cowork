@@ -23,7 +23,7 @@ export function WaitingView() {
 			<div className="scroll">
 				<div className="column waiting">
 					{questions.length + answers.length + stuck.length === 0 && (
-						<Empty title={t("nothingForYou")} hint={t("nothingForYouHint")} />
+						<Empty icon="inbox" title={t("nothingForYou")} hint={t("nothingForYouHint")} />
 					)}
 					{questions.length > 0 && (
 						<section aria-label={t("questionsForYou")}>

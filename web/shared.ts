@@ -251,6 +251,8 @@ export interface PushSource {
 	id: number;
 	repo: string;
 	ownerId: number;
+	/** Connected through GitHub, rather than with a Git hook or webhook set up by hand. */
+	linked: boolean;
 	github?: GitHubActivity;
 }
 
@@ -312,6 +314,7 @@ export type ErrorCode =
 	| "doc_exists"
 	| "text_not_found"
 	| "bad_signature"
+	| "github_failed"
 	| "server_error";
 
 export const LIMITS = {

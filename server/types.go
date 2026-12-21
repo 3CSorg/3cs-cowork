@@ -173,10 +173,12 @@ type Push struct {
 }
 
 type PushSource struct {
-	ID      int64           `json:"id"`
-	Repo    string          `json:"repo"`
-	OwnerID int64           `json:"ownerId"`
-	GitHub  *GitHubActivity `json:"github,omitempty"`
+	ID      int64  `json:"id"`
+	Repo    string `json:"repo"`
+	OwnerID int64  `json:"ownerId"`
+	// Connected through GitHub, rather than with a Git hook or webhook set up by hand.
+	Linked bool            `json:"linked"`
+	GitHub *GitHubActivity `json:"github,omitempty"`
 }
 
 type GitHubActivity struct {

@@ -156,7 +156,10 @@ CREATE TABLE IF NOT EXISTS sources (
 	repo TEXT NOT NULL,
 	secret TEXT NOT NULL,
 	owner_id INTEGER NOT NULL,
-	removed_at INTEGER
+	removed_at INTEGER,
+	-- GitHub's own numbers, for repos connected through the GitHub App.
+	github_id INTEGER,
+	installation_id INTEGER
 );
 CREATE TABLE IF NOT EXISTS github_activity (
 	source_id INTEGER PRIMARY KEY,

@@ -53,7 +53,7 @@ func policyOf(html []byte) string {
 		"style-src 'self' 'unsafe-inline'",
 		"object-src 'none'",
 		"base-uri 'none'",
-		"form-action 'self'",
+		"form-action 'self' https://github.com", // Creating the GitHub App is a form sent there.
 		"frame-ancestors 'none'",
 	}, "; ")
 }

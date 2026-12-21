@@ -129,8 +129,7 @@ func (t *tx) receive(sourceID int64, body []byte, header func(string) string) er
 		if err != nil {
 			return err
 		}
-		t.exec("INSERT OR REPLACE INTO github_activity (source_id, snapshot) VALUES (?, ?)", sourceID, toJSON(activity))
-		t.broadcast(event{"type": "sources", "sources": t.sources()})
+		t.saveActivity(sourceID, activity)
 		return nil
 	}
 	parse := parseGitHub
@@ -143,6 +142,10 @@ func (t *tx) receive(sourceID int64, body []byte, header func(string) string) er
 	if err != nil || push == nil {
 		return err
 	}
+	return t.savePush(sourceID, push, head)
+}
+
+func (t *tx) savePush(sourceID int64, push *Push, head string) error {
 	// The same push can arrive from both GitHub and the local hook; keep the first.
 	id, isNew := value[int64](t, `INSERT INTO pushes (source_id, branch, head, pusher, commits, total, url, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id`,
@@ -185,12 +188,12 @@ func (t *tx) push(id int64) (Push, error) {
 func (t *tx) sources() []PushSource {
 	return list(t, func(scan scanner) (s PushSource) {
 		var snapshot *string
-		scan(&s.ID, &s.Repo, &s.OwnerID, &snapshot)
+		scan(&s.ID, &s.Repo, &s.OwnerID, &s.Linked, &snapshot)
 		if snapshot != nil {
 			s.GitHub = fromJSON[*GitHubActivity](*snapshot)
 		}
 		return s
-	}, `SELECT s.id, s.repo, s.owner_id, g.snapshot FROM sources s
+	}, `SELECT s.id, s.repo, s.owner_id, s.github_id IS NOT NULL, g.snapshot FROM sources s
 		LEFT JOIN github_activity g ON s.id = g.source_id WHERE s.removed_at IS NULL ORDER BY s.repo`)
 }
 

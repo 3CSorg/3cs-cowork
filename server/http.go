@@ -23,6 +23,7 @@ const cookieName = "cowork_session"
 // Server is the whole app: the API, the agents' endpoint, webhooks and the web pages.
 type Server struct {
 	hubs      *Hubs
+	github    *GitHub
 	publicURL string // Where people open the app once it is online. Empty on a personal computer.
 	setupCode string // Needed to create a project once the app is online.
 	devOrigin string // `npm run dev` serves the web app from another port.
@@ -61,6 +62,15 @@ func (s *Server) handler(web http.Handler) http.Handler {
 	handle("POST /api/projects/join", s.joinProject)
 	handle("GET /api/ws", s.live)
 	handle("POST /hooks/{space}/{id}", s.hook)
+	handle("POST /hooks/github", s.githubHook)
+	handle("GET /api/github", s.githubState)
+	handle("POST /api/github/setup", s.githubSetup)
+	handle("GET /api/github/start", s.githubStart)
+	handle("GET /api/github/created", s.fromGitHub(s.githubCreated))
+	handle("GET /api/github/installed", s.fromGitHub(s.githubInstalled))
+	handle("GET /api/github/back", s.fromGitHub(s.githubBack))
+	handle("POST /api/github/connect", s.connectRepo)
+	handle("POST /api/sources/{id}/refresh", s.refreshRepo)
 	handle("GET /api/members/{id}/avatar", s.picture(avatars))
 	handle("GET /api/members/{id}/banner", s.picture(banners))
 	handle("POST /api/rooms/{id}/files", s.upload)

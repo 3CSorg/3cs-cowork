@@ -51,7 +51,7 @@ export function SearchView() {
 							/>
 						</div>
 					</div>
-					{!results && <Empty title={t("searchHint")} />}
+					{!results && <Empty icon="search" title={t("searchHint")} />}
 					{results && results.messages.length + results.docs.length === 0 && <Empty title={t("noResults")} />}
 					{results && results.docs.length > 0 && (
 						<section aria-label={t("docs")}>

@@ -218,9 +218,20 @@ export function Form(props: {
 	);
 }
 
-export function Empty({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) {
+export function Empty(props: {
+	title: string;
+	hint?: string;
+	icon?: keyof typeof ICONS;
+	children?: ReactNode;
+}) {
+	const { title, hint, icon, children } = props;
 	return (
 		<div className="empty">
+			{icon && (
+				<span className="empty-icon">
+					<Icon name={icon} />
+				</span>
+			)}
 			<p className="empty-title">{title}</p>
 			{hint && <p>{hint}</p>}
 			{children}
