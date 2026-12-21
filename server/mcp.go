@@ -311,8 +311,15 @@ func (c *session) describeItem(item inboxItem) (string, error) {
 		fromOwner = "yes"
 	}
 	context := ""
+	if item.message.ReplyTo != nil {
+		parent, err := c.message(c.agent, *item.message.ReplyTo)
+		if err != nil {
+			return "", err
+		}
+		context = "\nIt replies to:\n" + c.lines([]Message{parent})
+	}
 	if len(item.before) > 0 {
-		context = "\nJust before it:\n" + c.lines(item.before)
+		context += "\nJust before it:\n" + c.lines(item.before)
 	}
 	return sprintf("%s\nIn: %s\nFrom: %s. From your owner: %s\nMessage: [message:%d]\n%s%s", head, c.roomName(room),
 		c.who(item.message.AuthorID), fromOwner, item.message.ID, quote(item.message.forAgent()), context), nil
@@ -756,7 +763,11 @@ func (c *session) lines(messages []Message) string {
 		if body != full {
 			body += sprintf("… (cut, %d characters in all)", length(full))
 		}
-		lines[i] = sprintf("[message:%d] %s %s: %s", m.ID, date(m.CreatedAt), c.who(m.AuthorID), body)
+		replies := ""
+		if m.ReplyTo != nil {
+			replies = sprintf(" (reply to message:%d)", *m.ReplyTo)
+		}
+		lines[i] = sprintf("[message:%d] %s %s%s: %s", m.ID, date(m.CreatedAt), c.who(m.AuthorID), replies, body)
 	}
 	return strings.Join(lines, "\n")
 }

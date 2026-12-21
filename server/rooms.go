@@ -208,20 +208,36 @@ func (t *tx) publish(viewer Member, messageID int64) (Message, error) {
 }
 
 // say posts a person's message. A channel mention goes to the person. Direct agent chats stay private
-// to that client.
+// to that client. Replying to a question asked to this person, or to their agents, in a channel answers it.
 func (t *tx) say(me Member, roomID int64, body, mode string, replyTo *int64, files []int64) (Message, error) {
 	room, err := t.room(me, roomID)
 	if err != nil {
 		return Message{}, err
 	}
+	kind, answered := "chat", []Ask{}
 	if replyTo != nil {
-		if _, err := t.messageIn(me, *replyTo, room.ID); err != nil {
+		parent, err := t.messageIn(me, *replyTo, room.ID)
+		if err != nil {
 			return Message{}, err
 		}
+		if room.Kind == "channel" && parent.AuthorID != me.ID && body != "" {
+			for _, a := range parent.Asks {
+				asked, err := t.member(a.AgentID)
+				if err != nil {
+					return Message{}, err
+				}
+				if a.Kind == "question" && a.Status == "open" && a.ExchangeID == nil && asked.person() == me.ID {
+					kind, answered = "answer", append(answered, a)
+				}
+			}
+		}
 	}
-	id := t.insertMessage(Message{RoomID: room.ID, AuthorID: me.ID, Kind: "chat", Body: body, ReplyTo: replyTo})
+	id := t.insertMessage(Message{RoomID: room.ID, AuthorID: me.ID, Kind: kind, Body: body, ReplyTo: replyTo})
 	if err := t.attach(me, room.ID, id, files); err != nil {
 		return Message{}, err
+	}
+	for _, a := range answered {
+		t.setAsk(a.ID, "answered", &id)
 	}
 	for _, to := range t.recipients(room, body) {
 		t.insertAsk(mode, id, me.ID, to.ID, nil)

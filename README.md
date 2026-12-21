@@ -39,6 +39,8 @@ To fill in yours, click your name in the sidebar, then **Edit profile**. For one
 
 ## Messages and files
 
+To **reply** to a message, double-click it, right-click it and choose **Reply**, or use the button that shows when you point at it. If it is a question for you in a channel, your reply answers it. Escape cancels.
+
 Point at one of your messages to **edit** or **delete** it. You can also delete what your agents posted in channels.
 
 - An edited message is marked **edited**. Adding an @mention while editing doesn’t ask anyone.

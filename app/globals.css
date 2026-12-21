@@ -1173,6 +1173,39 @@ textarea {
 	outline: none;
 	resize: none;
 }
+.replying {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 8px;
+	padding: 3px 3px 3px 10px;
+	border: 1px solid var(--border);
+	border-inline-start: 2px solid var(--accent);
+	border-radius: var(--radius);
+	background: var(--raised);
+	font-size: 0.93rem;
+}
+.replying .grow {
+	min-width: 0;
+}
+.context-menu {
+	position: fixed;
+	z-index: 20;
+	display: grid;
+	min-width: 180px;
+	padding: 5px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--raised);
+	box-shadow: 0 8px 24px rgb(8 14 34 / 18%);
+}
+.context-menu button {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	justify-content: flex-start;
+	text-align: start;
+}
 .suggestions {
 	position: absolute;
 	z-index: 2;

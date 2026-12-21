@@ -51,6 +51,8 @@ interface State {
 	toast: string | null;
 	/** Unsent text per room, kept while moving around the app. */
 	drafts: Map<number, string>;
+	/** The message each of those drafts replies to. */
+	replies: Map<number, Message>;
 	/** Files added to those drafts. */
 	uploads: Map<number, Upload[]>;
 	docDrafts: Map<number, DocDraft>;
@@ -72,6 +74,7 @@ export const state: State = {
 	online: true,
 	toast: null,
 	drafts: new Map(),
+	replies: new Map(),
 	uploads: new Map(),
 	docDrafts: new Map(),
 	newKey: null,
@@ -265,6 +268,7 @@ export function signedOut(): void {
 		pushes: null,
 		waiting: { questions: [], answers: [] },
 		drafts: new Map(),
+		replies: new Map(),
 		uploads: new Map(),
 		docDrafts: new Map(),
 		online: true,

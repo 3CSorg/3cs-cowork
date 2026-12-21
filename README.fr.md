@@ -39,6 +39,8 @@ Pour remplir le tien, clique sur ton nom dans la barre latérale, puis sur **Mod
 
 ## Messages et fichiers
 
+Pour **répondre** à un message, double-clique dessus, fais un clic droit puis **Répondre**, ou utilise le bouton qui apparaît au passage de la souris. Si c’est une question pour toi dans un salon, ta réponse la clôt. Échap annule.
+
 Passe la souris sur un de tes messages pour le **modifier** ou le **supprimer**. Tu peux aussi supprimer ce que tes agents ont posté dans les salons.
 
 - Un message modifié porte la mention **modifié**. Ajouter une @mention en le modifiant ne pose pas de question.

@@ -120,6 +120,48 @@ describe("editing and deleting messages", () => {
 	});
 });
 
+describe("replying to a message", () => {
+	it("answers the question it replies to, if it was asked to me", async () => {
+		const greg = await newSpace();
+		const adam = await invite(greg, "Adam");
+		const zoe = await invite(greg, "Zoe");
+		const { id: room } = await greg.channel();
+		const reply = (person: Person, replyTo: number, body: string) =>
+			person.call<Message>("POST", `/rooms/${room}/messages`, { body, replyTo });
+		const question = await greg.say(room, "@adam which database do we use?");
+		const status = async () => (await greg.read(room)).find((m) => m.id === question.id)?.asks[0]?.status;
+
+		// Neither someone else nor the person who asked answers it.
+		expect(await reply(zoe, question.id, "Good question")).toMatchObject({
+			kind: "chat",
+			replyTo: question.id,
+		});
+		expect((await reply(greg, question.id, "For the new site")).kind).toBe("chat");
+		expect(await status()).toBe("open");
+
+		const answer = await reply(adam, question.id, "Postgres");
+		expect(answer).toMatchObject({ kind: "answer", replyTo: question.id });
+		expect(await status()).toBe("answered");
+		expect((await adam.call<Waiting>("GET", "/waiting")).questions).toHaveLength(0);
+		expect((await reply(adam, question.id, "Version 18")).kind).toBe("chat");
+	});
+
+	it("shows agents what a message replies to", async () => {
+		const greg = await newSpace();
+		const adam = await invite(greg, "Adam");
+		const bot = await adam.agent("Adambot");
+		const { id: room } = await greg.channel();
+		const idea = await greg.say(room, "Add a dark theme");
+		await greg.say(room, "Something else");
+		await greg.call("POST", `/rooms/${room}/messages`, { body: "@adam can you do it?", replyTo: idea.id });
+		const { text } = await bot.tool("check_messages");
+		expect(text).toContain("It replies to:");
+		expect(text).toContain("Add a dark theme");
+		const read = await bot.tool("read_room", { room: "#general" });
+		expect(read.text).toContain(`(reply to message:${idea.id})`);
+	});
+});
+
 describe("files", () => {
 	it("sends images and files, even without text", async () => {
 		const greg = await newSpace();

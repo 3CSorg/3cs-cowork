@@ -1,7 +1,8 @@
 "use client";
 
 import type { MouseEvent, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Member } from "./shared.ts";
 import { t } from "./i18n.ts";
 import type { TextKey } from "./i18n.ts";
@@ -21,6 +22,7 @@ const ICONS = {
 	inbox: "M2.500 9.500 4.500 3h7l2 6.500V13h-11zM2.500 9.500H6l1 1.500h2l1-1.500h3.500",
 	attach:
 		"M12.500 7.500 7.700 12.300a2.900 2.900 0 0 1-4.100-4.100L9 2.800a1.950 1.950 0 0 1 2.750 2.750L6.500 10.800a1 1 0 0 1-1.400-1.400L9.700 4.800",
+	reply: "M6.5 3.5 3 7l3.5 3.5M3 7h6a4 4 0 0 1 4 4v1.5",
 	edit: "M3 13l.7-3L10.500 3.200l2.300 2.300L6 12.300z",
 	trash: "M3 4.500h10M6.500 4.500V3h3v1.500M4.500 4.500l.5 8.500h6l.5-8.500",
 	mockup: "M2.500 3h11v10h-11zM2.500 6h11M6 6v7",
@@ -127,6 +129,74 @@ export function Dialog(props: {
 			</header>
 			{props.children}
 		</dialog>
+	);
+}
+
+export interface MenuItem {
+	icon: keyof typeof ICONS;
+	label: string;
+	action: () => void;
+}
+
+/** A menu where the pointer is. Anything done elsewhere closes it. */
+export function ContextMenu(props: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
+	const { x, y, items, onClose } = props;
+	const ref = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		const menu = ref.current!;
+		menu.style.left = `${Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8))}px`;
+		menu.style.top = `${Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8))}px`;
+		menu.querySelector("button")?.focus({ preventScroll: true });
+	}, [x, y]);
+	useEffect(() => {
+		const before = (event: Event) => {
+			if (!ref.current?.contains(event.target as Node)) onClose();
+		};
+		const listening = new AbortController();
+		const { signal } = listening;
+		addEventListener("pointerdown", before, { capture: true, signal });
+		addEventListener("wheel", before, { passive: true, signal });
+		addEventListener("resize", onClose, { signal });
+		addEventListener("blur", onClose, { signal });
+		return () => listening.abort();
+	});
+	return createPortal(
+		<div
+			ref={ref}
+			className="context-menu"
+			role="menu"
+			onContextMenu={(event) => event.preventDefault()}
+			onKeyDown={(event) => {
+				const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+				if (move) {
+					event.preventDefault();
+					const buttons = [...ref.current!.querySelectorAll("button")];
+					const at = buttons.indexOf(document.activeElement as HTMLButtonElement) + move;
+					buttons.at(at % buttons.length)?.focus();
+				}
+				if (event.key === "Escape" || event.key === "Tab") {
+					event.preventDefault();
+					onClose();
+				}
+			}}
+		>
+			{items.map(({ icon, label, action }) => (
+				<button
+					key={label}
+					type="button"
+					role="menuitem"
+					className="quiet"
+					onClick={() => {
+						onClose();
+						action();
+					}}
+				>
+					<Icon name={icon} />
+					{label}
+				</button>
+			))}
+		</div>,
+		document.body,
 	);
 }
 

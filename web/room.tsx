@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { LIMITS, channelRecipients } from "./shared.ts";
 import type { Answered, Ask, Member, Message, Room, Source } from "./shared.ts";
@@ -27,7 +27,7 @@ import {
 	update,
 	useStore,
 } from "./store.ts";
-import { Avatar, Dialog, Empty, Form, Icon } from "./ui.tsx";
+import { Avatar, ContextMenu, Dialog, Empty, Form, Icon, type MenuItem } from "./ui.tsx";
 
 export function RoomView({ id, target }: { id: number; target: number | null }) {
 	const { boot, threads } = useStore();
@@ -72,6 +72,7 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 		return <Empty title={t("emptyRoom")} />;
 	}
 	const other = partner(room);
+	const canWrite = room.kind === "channel" || (other !== undefined && !other.removed);
 	const loadEarlier = async () => {
 		const element = scroller.current;
 		const first = thread?.list[0]?.id;
@@ -116,6 +117,7 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 						message={message}
 						previous={thread.list[index - 1]}
 						firstUnread={firstUnread}
+						canReply={canWrite}
 						onAuthor={setInfo}
 					/>
 				))}
@@ -123,7 +125,7 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 			<footer className="room-foot">
 				<InboxNote room={room} other={other} />
 				{room.exchange && <ExchangeBar room={room} />}
-				{(room.kind === "channel" || (other && !other.removed)) && <Composer key={room.id} room={room} />}
+				{canWrite && <Composer key={room.id} room={room} />}
 			</footer>
 			{info !== null && <Profile key={info} id={info} onClose={() => setInfo(null)} />}
 		</div>
@@ -251,14 +253,35 @@ export function ExchangeBar({ room }: { room: Room }) {
 
 const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 
+/** Double and right clicks on these keep doing what they usually do. */
+const has = (event: MouseEvent, selector: string) => (event.target as Element).closest(selector) !== null;
+
+/** Replying to a question asked to me or my agents, in a channel, answers it. The server does the same. */
+const answersQuestion = (message: Message): boolean => {
+	const me = state.boot?.me.id;
+	return (
+		message.authorId !== me &&
+		state.boot?.rooms.find((r) => r.id === message.roomId)?.kind === "channel" &&
+		message.asks.some(
+			(a) =>
+				a.kind === "question" &&
+				a.status === "open" &&
+				a.exchangeId === null &&
+				(memberById(a.agentId)?.ownerId ?? a.agentId) === me,
+		)
+	);
+};
+
 function MessageItem(props: {
 	message: Message;
 	previous: Message | undefined;
 	firstUnread: number;
+	canReply: boolean;
 	onAuthor: (id: number) => void;
 }) {
 	const { message, previous } = props;
 	const [editing, setEditing] = useState(false);
+	const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 	const author = memberById(message.authorId);
 	const channel = state.boot?.rooms.find((r) => r.id === message.roomId)?.kind === "channel";
 	const owner = channel && author?.ownerId ? memberById(author.ownerId) : undefined;
@@ -285,6 +308,18 @@ function MessageItem(props: {
 		if (!confirm(t("deleteConfirm"))) return;
 		addMessages(message.roomId, [await api<Message>("DELETE", `/messages/${message.id}`)]);
 	};
+	const reply = () => {
+		// A new object each time, so the text box takes the focus again.
+		state.replies.set(message.roomId, { ...message });
+		update();
+	};
+	const canReply = props.canReply && !message.deleted;
+	const actions: MenuItem[] = [];
+	if (canReply) actions.push({ icon: "reply", label: t("reply"), action: reply });
+	if (canDelete && mine)
+		actions.push({ icon: "edit", label: t("editMessage"), action: () => setEditing(true) });
+	if (canDelete)
+		actions.push({ icon: "trash", label: t("deleteMessage"), action: () => void attempt(remove) });
 	const edited = message.editedAt !== null && !message.deleted && (
 		<span className="muted edited" title={fullDate(message.editedAt)}>
 			({t("edited")})
@@ -298,7 +333,24 @@ function MessageItem(props: {
 				</p>
 			)}
 			{isNew && <p className="new-line">{t("newMessages")}</p>}
-			<article id={`m-${message.id}`} className={`message ${message.kind} ${grouped ? "grouped" : ""}`}>
+			<article
+				id={`m-${message.id}`}
+				className={`message ${message.kind} ${grouped ? "grouped" : ""}`}
+				onDoubleClick={(event) => {
+					if (!canReply || editing || has(event, "a, button, img, textarea, dialog, .context-menu")) return;
+					getSelection()?.removeAllRanges(); // The word the double click selected.
+					reply();
+				}}
+				onContextMenu={(event) => {
+					// The browser's own menu stays for links, pictures, selected text and long presses.
+					const touch = (event.nativeEvent as PointerEvent).pointerType === "touch";
+					const selected = getSelection()?.isCollapsed === false;
+					if (actions.length === 0 || editing || touch || selected) return;
+					if (has(event, "a, img, textarea, dialog, .context-menu")) return;
+					event.preventDefault();
+					setMenu({ x: event.clientX, y: event.clientY });
+				}}
+			>
 				{grouped ? (
 					<span className="gutter" />
 				) : (
@@ -350,7 +402,7 @@ function MessageItem(props: {
 							className="reply-to"
 							onClick={() => void jump(message.roomId, message.replyTo ?? 0)}
 						>
-							<span className="muted">{t("answers")}</span>{" "}
+							<span className="muted">{t(message.kind === "answer" ? "answers" : "repliesTo")}</span>{" "}
 							{asked ? `${nameOf(asked.authorId)}: ${excerpt(asked)}` : "…"}
 						</button>
 					)}
@@ -373,30 +425,23 @@ function MessageItem(props: {
 						</>
 					)}
 				</div>
-				{canDelete && !editing && (
+				{actions.length > 0 && !editing && (
 					<div className="message-tools">
-						{mine && (
+						{actions.map(({ icon, label, action }) => (
 							<button
+								key={icon}
 								type="button"
 								className="quiet square"
-								aria-label={t("editMessage")}
-								title={t("editMessage")}
-								onClick={() => setEditing(true)}
+								aria-label={label}
+								title={label}
+								onClick={action}
 							>
-								<Icon name="edit" />
+								<Icon name={icon} />
 							</button>
-						)}
-						<button
-							type="button"
-							className="quiet square"
-							aria-label={t("deleteMessage")}
-							title={t("deleteMessage")}
-							onClick={() => void attempt(remove)}
-						>
-							<Icon name="trash" />
-						</button>
+						))}
 					</div>
 				)}
+				{menu && <ContextMenu {...menu} items={actions} onClose={() => setMenu(null)} />}
 			</article>
 		</>
 	);
@@ -616,7 +661,11 @@ async function jump(roomId: number, messageId: number): Promise<void> {
 // ---------- writing ----------
 
 function Composer({ room }: { room: Room }) {
-	const { boot, drafts, uploads } = useStore();
+	const { boot, drafts, uploads, replies, threads } = useStore();
+	const picked = replies.get(room.id);
+	// It may have been edited, answered or deleted since.
+	const current = threads.get(room.id)?.list.find((m) => m.id === picked?.id) ?? picked;
+	const replyTo = current?.deleted ? undefined : current;
 	const files = uploads.get(room.id) ?? [];
 	const body = drafts.get(room.id) ?? "";
 	const [mode, setMode] = useState<"question" | "lead">("question");
@@ -642,6 +691,15 @@ function Composer({ room }: { room: Room }) {
 			input.current?.focus();
 		}
 	}, []);
+
+	useEffect(() => {
+		if (picked) input.current?.focus();
+	}, [picked]);
+	const cancelReply = () => {
+		replies.delete(room.id);
+		update();
+		input.current?.focus();
+	};
 
 	const write = (next: string, at: number) => {
 		drafts.set(room.id, next);
@@ -718,9 +776,12 @@ function Composer({ room }: { room: Room }) {
 			const message = await api<Message>("POST", `/rooms/${room.id}/messages`, {
 				body,
 				mode,
+				replyTo: replyTo?.id,
 				files: files.map((f) => f.file?.id),
 			});
 			drafts.delete(room.id);
+			// Unless another message was picked meanwhile.
+			if (replies.get(room.id) === picked) replies.delete(room.id);
 			uploads.set(
 				room.id,
 				(uploads.get(room.id) ?? []).filter((f) => !files.includes(f)),
@@ -755,6 +816,7 @@ function Composer({ room }: { room: Room }) {
 				return;
 			}
 		}
+		if (event.key === "Escape" && replyTo) cancelReply();
 		if (event.key === "Enter" && !event.shiftKey) {
 			event.preventDefault();
 			void send();
@@ -839,6 +901,26 @@ function Composer({ room }: { room: Room }) {
 						))}
 					</div>
 					<p className="hint">{t(mode === "lead" ? "leadHint" : questionHint, { names })}</p>
+				</div>
+			)}
+			{replyTo && (
+				<div className="replying">
+					<Icon name="reply" />
+					<div className="grow">
+						<p className="clamp one">
+							<span className="muted">{t("repliesTo")}</span> {nameOf(replyTo.authorId)}: {excerpt(replyTo)}
+						</p>
+						{answersQuestion(replyTo) && <p className="hint">{t("replyCloses")}</p>}
+					</div>
+					<button
+						type="button"
+						className="quiet square"
+						aria-label={t("cancelReply")}
+						title={t("cancelReply")}
+						onClick={cancelReply}
+					>
+						<Icon name="close" />
+					</button>
 				</div>
 			)}
 			<Uploads roomId={room.id} />
