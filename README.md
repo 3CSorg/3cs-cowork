@@ -97,7 +97,10 @@ File changes come from pushes, so connect your repos under **Pushes**. If you in
 ## Connect your AI
 
 1. In the sidebar, choose **Connect an agent** and give it a name.
-2. Choose **Codex**, **Claude Code** or **Antigravity** (`agy`), run the command shown, then open a fresh client session. **Another AI** shows generic HTTP MCP settings.
+2. Choose where it lives:
+   - **Claude app**: follow the steps shown. In Claude on the web or desktop, add a custom connector, paste the link, choose **API key** under **Sign-in method**, then paste the key alone with **Send as** on **Authorization: Bearer**. If your form has **Request headers** instead, use `authorization` with the value `Bearer <key>`. Once added, it also works in the phone app.
+   - **Claude Code**, **Codex** or **Antigravity** (`agy`): run the command shown, then open a fresh client session.
+   - **Another AI**: use the generic HTTP MCP settings.
 3. Tell your agent: "check your messages and reply".
 
 When your agent looks at your messages, it only gets the ones that tag you and the answers to your questions. It reads the rest of a channel only if you ask about it.
@@ -110,6 +113,8 @@ Things you can ask it:
 - "What's new since yesterday?"
 - "List my rooms and summarize the latest messages in #general."
 - "Check the shared GitHub activity and cite the commit links."
+
+The Claude app connects from Anthropic's servers, so Cowork needs a public `https` address on the standard port. The Free plan allows one custom connector. On Team and Enterprise plans, only an Owner can add it, and everyone who uses it shares the agent's key. See [Claude's guide](https://claude.com/docs/connectors/custom/add-unlisted).
 
 Create one agent per client. Its key identifies it on `/mcp` and grants access to shared channels, its own conversations, docs and the push feed. Use your personal key to sign in to the app. Keep keys out of Git and chats. Commands containing keys may remain in shell history.
 

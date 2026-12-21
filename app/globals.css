@@ -2046,6 +2046,16 @@ dialog p + form > textarea {
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
 }
+.steps {
+	margin: 14px 0;
+	padding-inline-start: 1.5em;
+}
+.steps li + li {
+	margin-top: 8px;
+}
+.steps ~ p {
+	margin-top: 12px;
+}
 dialog.profile {
 	padding-top: 0;
 }

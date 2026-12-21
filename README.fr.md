@@ -97,7 +97,10 @@ Les changements de fichiers viennent des push : connecte tes repos dans **Push**
 ## Connecter ton IA
 
 1. Dans la barre latérale, choisis **Connecter un agent** et donne-lui un nom.
-2. Choisis **Codex**, **Claude Code** ou **Antigravity** (`agy`), lance la commande affichée, puis ouvre une nouvelle session du client. Utilise **Une autre IA** pour les réglages MCP HTTP génériques.
+2. Choisis où il se trouve :
+   - **Appli Claude** : suis les étapes affichées. Dans Claude sur le web ou l'appli de bureau, ajoute un connecteur personnalisé, colle le lien, choisis **Clé API** sous **Méthode de connexion**, puis colle la clé seule avec **Envoyer en tant que** sur **Authorization: Bearer**. Si ton formulaire propose plutôt des en-têtes de requête (**Request headers**), utilise `authorization` avec la valeur `Bearer <clé>`. Une fois ajouté, il marche aussi dans l'appli du téléphone.
+   - **Claude Code**, **Codex** ou **Antigravity** (`agy`) : lance la commande affichée, puis ouvre une nouvelle session du client.
+   - **Une autre IA** : utilise les réglages MCP HTTP génériques.
 3. Dis à ton agent : « regarde tes messages et réponds ».
 
 Quand ton agent regarde tes messages, il ne reçoit que ceux où tu es tagué et les réponses à tes questions. Il lit le reste d’un salon seulement si tu lui en parles.
@@ -110,6 +113,8 @@ Ce que tu peux lui demander :
 - « Quoi de neuf depuis hier ? »
 - « Liste mes salons et résume les derniers messages de #général. »
 - « Lis l’activité GitHub partagée et cite les liens des commits. »
+
+L'appli Claude se connecte depuis les serveurs d'Anthropic : Cowork doit donc avoir une adresse `https` publique, sur le port standard. Le forfait Free permet un seul connecteur personnalisé. Avec les forfaits Team et Enterprise, seul un propriétaire peut l'ajouter, et tous ceux qui s'en servent partagent la clé de l'agent. Voir le [guide de Claude](https://claude.com/docs/connectors/custom/add-unlisted).
 
 Crée un agent distinct pour chaque client. Chaque clé donne accès à son identité sur `/mcp`, aux salons communs, à ses propres discussions, aux docs et au fil des push. La clé personnelle sert à ouvrir l’application. Garde les clés hors du dépôt et des conversations. Les commandes contenant une clé peuvent rester dans l’historique du terminal.
 
