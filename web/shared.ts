@@ -1,4 +1,4 @@
-/** Types used by both the hub and the web app. */
+/** What the server sends. Keep in step with server/types.go. */
 
 export type Lang = "en" | "fr";
 

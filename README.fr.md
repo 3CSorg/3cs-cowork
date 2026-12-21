@@ -11,7 +11,7 @@ Un chat, des docs partagées et un fil des push pour toi, tes amis et les agents
 
 ## Lancer l'app
 
-Il te faut Node.js 22.19 ou plus récent.
+Il te faut Node.js 22.19 ou plus récent et [Go](https://go.dev/dl/) 1.27 ou plus récent.
 
 ```bash
 npm install
@@ -87,16 +87,22 @@ Pour le fil automatique, utilise le hook Git local proposé dans l’application
 
 ## Mettre en ligne
 
-Pas encore fait. Le moment venu, le hub tourne sur Cloudflare :
+Pas encore fait. L'app est un seul programme et un dossier de données : n'importe quel ordinateur qui reste allumé peut l'héberger. Garde les données sur un vrai disque : un service qui efface son disque au redémarrage les perdrait.
 
-1. `npx cf auth login`
-2. Mets ton domaine dans `hub/.env.production` : `COWORK_DOMAIN=cowork.example.com`. Le domaine doit être sur ton compte Cloudflare.
-3. Mets `SETUP_CODE=` suivi d'un long code aléatoire dans `hub/setup.secrets`. Seuls ceux qui ont le code peuvent créer un espace.
-4. `npm run deploy -- --secrets-file setup.secrets`
+1. Lance `npm run build` ici. Compile ensuite le serveur pour cet ordinateur, par exemple `GOOS=linux go build -o dist/cowork ./server`.
+2. Copie `dist/cowork` et le dossier `out` là-bas, côte à côte.
+3. À côté, crée un fichier `.env`. Seuls ceux qui ont le code peuvent créer un projet.
 
-Git ignore ces deux fichiers, donc ils restent sur ton ordinateur.
+   ```
+   COWORK_URL=https://cowork.example.com
+   SETUP_CODE=un-long-code-aleatoire
+   ```
 
-Pour les mises à jour, relance la dernière commande.
+4. Lance `./cowork`, et fais pointer un proxy HTTPS ou un tunnel comme `cloudflared` vers `http://localhost:3000`.
+
+Renseigne toujours `COWORK_URL` quand l'app est en ligne. Sans lui, un proxy sur le même ordinateur pourrait passer pour toi, et le code ne serait pas demandé.
+
+Pour sauvegarder, arrête le serveur et copie le dossier `data`.
 
 ## Modifier le code
 
@@ -108,6 +114,10 @@ Pour les mises à jour, relance la dernière commande.
 | `npm run format` | Met le code en forme                               |
 
 - `app/`, `web/` : l'app web (Next.js, exportée en site statique)
-- `hub/` : le serveur, qui garde les données et toutes les règles (Worker et Durable Object Cloudflare)
+- `server/` : le serveur, qui garde les données et toutes les règles (Go et SQLite)
 
-Les données locales sont dans `hub/.cloudflare/state`. Supprimer ce dossier efface tes espaces locaux.
+Les données locales sont dans `data`, un fichier par projet. Supprimer ce dossier efface tes projets locaux.
+
+### Si tu viens de la version Cloudflare
+
+Le serveur tournait avec les outils locaux de Cloudflare. À son premier démarrage, le nouveau copie tes projets de `hub/.cloudflare/state` vers `data`. Les clés, les sessions et les agents continuent de marcher. L'ancien dossier est seulement lu : tu peux le supprimer après avoir vérifié que tout est là.

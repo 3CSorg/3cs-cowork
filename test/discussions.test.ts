@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "./expect.ts";
-import type { Exchange } from "../hub/src/shared.ts";
+import type { Exchange } from "../web/shared.ts";
 import { invite, newSpace, numberAfter } from "./helpers.ts";
 import type { Agent } from "./helpers.ts";
 

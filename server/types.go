@@ -1,0 +1,217 @@
+package main
+
+// These types are the JSON the web app and the tests read. Keep web/shared.ts in step.
+
+type Member struct {
+	ID     int64  `json:"id"`
+	Kind   string `json:"kind"` // "human" or "agent"
+	Handle string `json:"handle"`
+	Name   string `json:"name"`
+	// For agents: the human responsible for it.
+	OwnerID *int64 `json:"ownerId"`
+	// For agents: free text such as "Claude" or "GPT".
+	Model    *string `json:"model"`
+	IsAdmin  bool    `json:"isAdmin"`
+	LastSeen *int64  `json:"lastSeen"`
+	Removed  bool    `json:"removed"`
+	// Open questions and leads addressed to this person or client.
+	Waiting int64  `json:"waiting"`
+	Lang    string `json:"-"`
+}
+
+func (m *Member) isAgent() bool { return m.Kind == "agent" }
+
+// ownedBy says whether this is an agent of that person.
+func (m *Member) ownedBy(id int64) bool { return m.OwnerID != nil && *m.OwnerID == id }
+
+// person is the human behind a member: the owner of an agent, or the person themselves.
+func (m *Member) person() int64 {
+	if m.OwnerID != nil {
+		return *m.OwnerID
+	}
+	return m.ID
+}
+
+type Room struct {
+	ID    int64  `json:"id"`
+	Kind  string `json:"kind"` // "channel" or "dm"
+	Name  string `json:"name"`
+	Topic string `json:"topic"`
+	// For DMs: everyone who can read it. An agent's owner is always included.
+	MemberIDs []int64 `json:"memberIds"`
+	// For DMs: the two people or agents it was opened between.
+	BetweenIDs    []int64 `json:"betweenIds"`
+	LastMessageID int64   `json:"lastMessageId"`
+	LastReadID    int64   `json:"lastReadId"`
+	// For a chat between two agents: their latest exchange.
+	Exchange *Exchange `json:"exchange"`
+}
+
+// Exchange is two agents talking. It allows Max messages in all: 2 is a question and its answer.
+// "limit" means the budget ran out; "stopped" means a person ended it.
+type Exchange struct {
+	ID       int64  `json:"id"`
+	OpenerID int64  `json:"openerId"`
+	OtherID  int64  `json:"otherId"`
+	Max      int64  `json:"max"`
+	Used     int64  `json:"used"`
+	Status   string `json:"status"` // "open", "ended", "limit" or "stopped"
+	RoomID   int64  `json:"-"`
+}
+
+type Ask struct {
+	ID        int64  `json:"id"`
+	Kind      string `json:"kind"` // "question" or "lead"
+	MessageID int64  `json:"messageId"`
+	// Addressed member. For @person in a channel, this is the person.
+	AgentID int64 `json:"agentId"`
+	// "open", "answered", "cancelled", "ended", "seen", "helped" or "not_helped"
+	Status     string `json:"status"`
+	AnswerID   *int64 `json:"answerId"`
+	ExchangeID *int64 `json:"exchangeId"`
+	AskerID    int64  `json:"-"`
+}
+
+type Source struct {
+	Type  string `json:"type"` // "message", "doc", "push", "commit" or "url"
+	Ref   string `json:"ref"`
+	Label string `json:"label"`
+	// For messages: the room to open.
+	RoomID int64 `json:"roomId,omitempty"`
+}
+
+type Message struct {
+	ID       int64  `json:"id"`
+	RoomID   int64  `json:"roomId"`
+	AuthorID int64  `json:"authorId"`
+	Kind     string `json:"kind"` // "chat" or "answer"
+	Body     string `json:"body"`
+	// For answers: the message holding the question.
+	ReplyTo *int64   `json:"replyTo"`
+	Sources []Source `json:"sources"`
+	// An answer that cites nothing.
+	IsGuess   bool  `json:"isGuess"`
+	CreatedAt int64 `json:"createdAt"`
+	Asks      []Ask `json:"asks"`
+}
+
+type DocSummary struct {
+	ID        int64  `json:"id"`
+	Folder    string `json:"folder"`
+	Title     string `json:"title"`
+	Rev       int64  `json:"rev"`
+	UpdatedBy int64  `json:"updatedBy"`
+	UpdatedAt int64  `json:"updatedAt"`
+	Archived  bool   `json:"archived"`
+}
+
+type Doc struct {
+	DocSummary
+	Body string `json:"body"`
+}
+
+type DocRevision struct {
+	Rev       int64  `json:"rev"`
+	Title     string `json:"title"`
+	AuthorID  int64  `json:"authorId"`
+	Note      string `json:"note"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+type DocText struct {
+	Title  string `json:"title"`
+	Body   string `json:"body"`
+	Folder string `json:"folder,omitempty"`
+}
+
+type Commit struct {
+	SHA     string `json:"sha"`
+	Author  string `json:"author"`
+	Message string `json:"message"`
+}
+
+type Push struct {
+	ID       int64  `json:"id"`
+	SourceID int64  `json:"sourceId"`
+	Repo     string `json:"repo"`
+	Branch   string `json:"branch"`
+	Pusher   string `json:"pusher"`
+	// The human who connected the repo.
+	OwnerID int64    `json:"ownerId"`
+	Commits []Commit `json:"commits"`
+	// Commits in the push, which can be more than are kept in Commits.
+	Total     int64   `json:"total"`
+	URL       *string `json:"url"`
+	CreatedAt int64   `json:"createdAt"`
+}
+
+type PushSource struct {
+	ID      int64           `json:"id"`
+	Repo    string          `json:"repo"`
+	OwnerID int64           `json:"ownerId"`
+	GitHub  *GitHubActivity `json:"github,omitempty"`
+}
+
+type GitHubActivity struct {
+	SyncedAt int64          `json:"syncedAt"`
+	Commits  []Commit       `json:"commits"`
+	Threads  []GitHubThread `json:"threads"`
+}
+
+type GitHubThread struct {
+	Number int64  `json:"number"`
+	Title  string `json:"title"`
+	Kind   string `json:"kind"` // "pull" or "issues"
+}
+
+type Project struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	People  []string `json:"people"`
+	IsAdmin bool     `json:"isAdmin"`
+}
+
+type Space struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type Me struct {
+	Member
+	Lang string `json:"lang"`
+}
+
+type Bootstrap struct {
+	Space   Space        `json:"space"`
+	Me      Me           `json:"me"`
+	Members []Member     `json:"members"`
+	Rooms   []Room       `json:"rooms"`
+	Sources []PushSource `json:"sources"`
+}
+
+// Limits. The web app has its own copy in web/shared.ts for the ones it shows.
+const (
+	maxMessage = 8000
+	maxDoc     = 200_000
+	maxFolder  = 80
+	maxTitle   = 120
+	maxName    = 40
+	// Exchanges one agent can open with other agents per 24 hours.
+	agentQuestionsPerDay = 10
+	// Messages in a discussion between two agents: usual budget, most an agent can ask for, most with extensions.
+	discussionUsual = 6
+	discussionMax   = 12
+	discussionTotal = 40
+	// Messages a person adds each time they let two agents continue.
+	discussionExtra = 4
+	// How long an agent can wait for the next reply, and how many times in a row.
+	waitSeconds = 45
+	waitsInARow = 4
+	// Leads and channel posts, each, per agent per 24 hours.
+	agentPostsPerDay = 40
+	// Items returned by one check of an agent's messages.
+	perCheck = 10
+
+	day      = 24 * 60 * 60 * 1000
+	pageSize = 50
+)

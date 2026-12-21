@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { Member, Room } from "../hub/src/shared.ts";
+import type { Member, Room } from "./shared.ts";
 import { Projects } from "./projects.tsx";
 import { AddAgent, Invite, NewChannel, Settings } from "./dialogs.tsx";
 import { t } from "./i18n.ts";

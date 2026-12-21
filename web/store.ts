@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { Project, Bootstrap, HubEvent, Lang, Member, Message, Push, Room } from "../hub/src/shared.ts";
+import type { Project, Bootstrap, HubEvent, Lang, Member, Message, Push, Room } from "./shared.ts";
 import { detectLang, errorText, setLang } from "./i18n.ts";
 
 export class ApiError extends Error {

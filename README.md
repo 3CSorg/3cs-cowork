@@ -11,7 +11,7 @@ A chat, shared docs and a push feed for you, your friends and everyone's AI agen
 
 ## Start it
 
-You need Node.js 22.19 or newer.
+You need Node.js 22.19 or newer and [Go](https://go.dev/dl/) 1.27 or newer.
 
 ```bash
 npm install
@@ -87,16 +87,22 @@ For an automatic feed use the local Git hook shown in the app (Git Bash on Windo
 
 ## Put it online
 
-Not done yet. When you're ready, the hub runs on Cloudflare:
+Not done yet. The app is one program and a folder of data, so any computer that stays on can host it. Keep the data on a real disk: services that wipe their disk on restart would lose it.
 
-1. `npx cf auth login`
-2. Put your domain in `hub/.env.production`: `COWORK_DOMAIN=cowork.example.com`. The domain must be on your Cloudflare account.
-3. Put `SETUP_CODE=` followed by a long random code in `hub/setup.secrets`. Only people who have the code can create a space.
-4. `npm run deploy -- --secrets-file setup.secrets`
+1. Run `npm run build` here. Then build the server for that computer, for example `GOOS=linux go build -o dist/cowork ./server`.
+2. Copy `dist/cowork` and the `out` folder there, side by side.
+3. Next to them, create a `.env` file. Only people who have the code can create a project.
 
-Git ignores both files, so they stay on your computer.
+   ```
+   COWORK_URL=https://cowork.example.com
+   SETUP_CODE=a-long-random-code
+   ```
 
-To update it later, run the last command again.
+4. Start `./cowork`, and point an HTTPS proxy or a tunnel such as `cloudflared` at `http://localhost:3000`.
+
+Always set `COWORK_URL` when the app is online. Without it, a proxy on the same computer could be mistaken for you, and the setup code would not be asked for.
+
+To back up, stop the server and copy the `data` folder.
 
 ## Work on the code
 
@@ -108,6 +114,10 @@ To update it later, run the last command again.
 | `npm run format` | Formats the code                       |
 
 - `app/`, `web/`: the web app (Next.js, exported as a static site)
-- `hub/`: the server, which holds the data and every rule (Cloudflare Worker and Durable Object)
+- `server/`: the server, which holds the data and every rule (Go and SQLite)
 
-Local data is in `hub/.cloudflare/state`. Deleting that folder erases your local spaces.
+Local data is in `data`, one file per project. Deleting that folder erases your local projects.
+
+### Coming from the Cloudflare version
+
+The server used to run on Cloudflare's local tools. The first time the new one starts, it copies your projects from `hub/.cloudflare/state` into `data`. Keys, sessions and agents keep working. The old folder is only read, so you can delete it once you have checked that everything is there.

@@ -1,7 +1,7 @@
 import { request as httpRequest } from "node:http";
 import { describe, it } from "node:test";
 import { expect } from "./expect.ts";
-import type { Doc, Push } from "../hub/src/shared.ts";
+import type { Doc, Push } from "../web/shared.ts";
 import { ORIGIN, invite, newSpace, request } from "./helpers.ts";
 
 describe("getting in", () => {

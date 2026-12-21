@@ -2,7 +2,7 @@ import { it } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { newSpace, invite, request, numberAfter } from "./helpers.ts";
-import type { Doc, DocRevision, Push, PushSource } from "../hub/src/shared.ts";
+import type { Doc, DocRevision, Push, PushSource } from "../web/shared.ts";
 
 it("routes @Mathieu to one shared question, filtered by Grégoire, with one answer in the original channel", async () => {
 	const greg = await newSpace("Grégoire");

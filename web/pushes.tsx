@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LIMITS } from "../hub/src/shared.ts";
-import type { Member, Push, PushSource, Room } from "../hub/src/shared.ts";
+import { LIMITS } from "./shared.ts";
+import type { Member, Push, PushSource, Room } from "./shared.ts";
 import { ago, fullDate, t } from "./i18n.ts";
 import { projectPath, api, attempt, isLocal, nameOf, openDm, update, useStore } from "./store.ts";
 import { Avatar, CopyBlock, Dialog, Empty, Field, Form } from "./ui.tsx";

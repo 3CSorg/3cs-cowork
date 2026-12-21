@@ -1,1 +1,4 @@
 *.sh text eol=lf
+*.go text eol=lf
+server/*.md text eol=lf
+server/*.sql text eol=lf

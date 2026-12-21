@@ -2,7 +2,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import type { Member } from "../hub/src/shared.ts";
+import type { Member } from "./shared.ts";
 import { t } from "./i18n.ts";
 import type { TextKey } from "./i18n.ts";
 import { attempt } from "./store.ts";

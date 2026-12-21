@@ -1,4 +1,4 @@
-import type { Bootstrap, Member, Message, Room } from "../hub/src/shared.ts";
+import type { Bootstrap, Member, Message, Room } from "../web/shared.ts";
 
 /** The hub that scripts/test.mjs started. */
 export const ORIGIN = process.env.HUB ?? "";

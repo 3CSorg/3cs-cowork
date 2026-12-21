@@ -1,0 +1,231 @@
+package main
+
+import (
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// ---------- rooms ----------
+
+func readRoom(scan scanner) (r Room) {
+	var key *string
+	scan(&r.ID, &r.Kind, &r.Name, &r.Topic, &key, &r.LastMessageID, &r.LastReadID)
+	r.BetweenIDs = []int64{}
+	if key != nil {
+		for part := range strings.SplitSeq(*key, ":") {
+			id, _ := strconv.ParseInt(part, 10, 64)
+			r.BetweenIDs = append(r.BetweenIDs, id)
+		}
+	}
+	return r
+}
+
+// visibleRooms finds the rooms a member can see. Channels are open to everyone here.
+func (t *tx) visibleRooms(viewerID int64, filter string, args ...any) []Room {
+	rooms := list(t, readRoom, `SELECT r.id, r.kind, r.name, r.topic, r.dm_key,
+		COALESCE((SELECT MAX(id) FROM messages WHERE room_id = r.id), 0),
+		COALESCE((SELECT last_id FROM reads WHERE room_id = r.id AND member_id = ?1), 0)
+		FROM rooms r WHERE (r.kind = 'channel' OR
+		EXISTS (SELECT 1 FROM room_members WHERE room_id = r.id AND member_id = ?1)) `+filter+` ORDER BY r.kind, r.id`,
+		append([]any{viewerID}, args...)...)
+	for i := range rooms {
+		rooms[i].MemberIDs = values[int64](t, "SELECT member_id FROM room_members WHERE room_id = ?", rooms[i].ID)
+		if x, ok := t.exchangeIn(rooms[i].ID); ok {
+			rooms[i].Exchange = &x
+		}
+	}
+	return rooms
+}
+
+func (t *tx) rooms(viewer Member) []Room { return t.visibleRooms(viewer.ID, "") }
+
+// room returns the room, if this member is allowed to see it.
+func (t *tx) room(viewer Member, id int64) (Room, error) {
+	rooms := t.visibleRooms(viewer.ID, "AND r.id = ?2", id)
+	if len(rooms) == 0 {
+		return Room{}, fail("not_found", 404, "No such room.")
+	}
+	return rooms[0], nil
+}
+
+func (t *tx) canSee(roomID, memberID int64) bool {
+	_, ok := value[int64](t, `SELECT 1 FROM rooms r WHERE r.id = ?1 AND (r.kind = 'channel' OR
+		EXISTS (SELECT 1 FROM room_members WHERE room_id = r.id AND member_id = ?2))`, roomID, memberID)
+	return ok
+}
+
+func (t *tx) insertRoom(kind, name, topic string, dmKey *string) int64 {
+	return t.insert("INSERT INTO rooms (kind, name, topic, dm_key, created_at) VALUES (?, ?, ?, ?, ?)",
+		kind, name, topic, dmKey, now())
+}
+
+func (t *tx) createChannel(me Member, body fields) (Room, error) {
+	name, err := text(body["name"], maxName, true)
+	if err != nil {
+		return Room{}, err
+	}
+	topic, err := text(body["topic"], maxTitle, false)
+	if err != nil {
+		return Room{}, err
+	}
+	name = strings.Join(strings.Fields(strings.ToLower(strings.TrimPrefix(name, "#"))), "-")
+	if name == "" {
+		return Room{}, fail("name_required", 400)
+	}
+	if _, taken := value[int64](t, "SELECT 1 FROM rooms WHERE kind = 'channel' AND name = ?", name); taken {
+		return Room{}, fail("name_taken", 409)
+	}
+	id := t.insertRoom("channel", name, topic, nil)
+	t.announceRoom(id)
+	return t.room(me, id)
+}
+
+// openDM opens the private room between two members, creating it the first time.
+func (t *tx) openDM(me Member, otherID int64) (Room, error) {
+	other, err := t.member(otherID)
+	if err != nil {
+		return Room{}, err
+	}
+	if other.ID == me.ID || other.Removed {
+		return Room{}, fail("bad_request", 400)
+	}
+	key := sprintf("%d:%d", min(me.ID, other.ID), max(me.ID, other.ID))
+	if id, ok := value[int64](t, "SELECT id FROM rooms WHERE dm_key = ?", key); ok {
+		return t.room(me, id)
+	}
+	id := t.insertRoom("dm", "", "", &key)
+	for _, reader := range []int64{me.ID, other.ID, me.person(), other.person()} {
+		t.exec("INSERT OR IGNORE INTO room_members (room_id, member_id) VALUES (?, ?)", id, reader)
+	}
+	t.announceRoom(id)
+	return t.room(me, id)
+}
+
+func (t *tx) announceRoom(id int64) {
+	for _, m := range t.members() {
+		if m.isAgent() || m.Removed {
+			continue
+		}
+		if room, err := t.room(m, id); err == nil {
+			t.send(m.ID, event{"type": "room", "room": room})
+		}
+	}
+}
+
+func (t *tx) markRead(me Member, roomID, messageID int64) error {
+	room, err := t.room(me, roomID)
+	if err != nil {
+		return err
+	}
+	t.exec(`INSERT INTO reads (room_id, member_id, last_id) VALUES (?1, ?2, ?3)
+		ON CONFLICT DO UPDATE SET last_id = MAX(last_id, ?3)`, roomID, me.ID, min(messageID, room.LastMessageID))
+	return nil
+}
+
+// ---------- messages ----------
+
+const selectMessages = `SELECT m.id, m.room_id, m.author_id, m.kind, m.body, m.reply_to, m.sources, m.is_guess,
+	m.created_at FROM messages m `
+
+func (t *tx) messages(query string, args ...any) []Message {
+	messages := list(t, func(scan scanner) (m Message) {
+		var sources string
+		scan(&m.ID, &m.RoomID, &m.AuthorID, &m.Kind, &m.Body, &m.ReplyTo, &sources, &m.IsGuess, &m.CreatedAt)
+		m.Sources = fromJSON[[]Source](sources)
+		return m
+	}, selectMessages+query, args...)
+	for i := range messages {
+		messages[i].Asks = t.asksOf(messages[i].ID)
+	}
+	return messages
+}
+
+const newest = math.MaxInt64
+
+// readRoom returns the messages just before one, oldest first.
+func (t *tx) readRoom(viewer Member, roomID, before int64, limit int) ([]Message, error) {
+	if _, err := t.room(viewer, roomID); err != nil {
+		return nil, err
+	}
+	messages := t.messages("WHERE m.room_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?", roomID, before, limit)
+	slices.Reverse(messages)
+	return messages, nil
+}
+
+func (t *tx) message(viewer Member, id int64) (Message, error) {
+	found := t.messages("WHERE m.id = ?", id)
+	if len(found) == 0 {
+		return Message{}, fail("not_found", 404, sprintf("There is no message %d.", id))
+	}
+	_, err := t.room(viewer, found[0].RoomID)
+	return found[0], err
+}
+
+func (t *tx) insertMessage(m Message) int64 {
+	if m.Sources == nil {
+		m.Sources = []Source{}
+	}
+	return t.insert(`INSERT INTO messages (room_id, author_id, kind, body, reply_to, sources, is_guess, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		m.RoomID, m.AuthorID, m.Kind, m.Body, m.ReplyTo, toJSON(m.Sources), m.IsGuess, now())
+}
+
+// publish sends the stored message to everyone who can see it and returns it.
+func (t *tx) publish(viewer Member, messageID int64) (Message, error) {
+	message, err := t.message(viewer, messageID)
+	if err != nil {
+		return message, err
+	}
+	t.broadcastIn(message.RoomID, event{"type": "message", "message": message})
+	if len(message.Asks) > 0 {
+		t.announceMembers()
+	}
+	return message, nil
+}
+
+// say posts a person's message. A channel mention goes to the person. Direct agent chats stay private
+// to that client.
+func (t *tx) say(me Member, roomID int64, body, mode string, replyTo *int64) (Message, error) {
+	room, err := t.room(me, roomID)
+	if err != nil {
+		return Message{}, err
+	}
+	if replyTo != nil {
+		if _, err := t.messageIn(me, *replyTo, room.ID); err != nil {
+			return Message{}, err
+		}
+	}
+	id := t.insertMessage(Message{RoomID: room.ID, AuthorID: me.ID, Kind: "chat", Body: body, ReplyTo: replyTo})
+	for _, to := range t.recipients(room, body) {
+		t.insertAsk(mode, id, me.ID, to.ID, nil)
+	}
+	if err := t.markRead(me, room.ID, id); err != nil {
+		return Message{}, err
+	}
+	return t.publish(me, id)
+}
+
+func (t *tx) recipients(room Room, body string) []Member {
+	members := t.members()
+	if room.Kind == "channel" {
+		return channelRecipients(body, members)
+	}
+	// A person's agent must never inherit access to their private conversations.
+	present := slices.DeleteFunc(members, func(m Member) bool {
+		return !m.isAgent() || m.Removed || !slices.Contains(room.BetweenIDs, m.ID)
+	})
+	if len(present) == 1 {
+		return present
+	}
+	return nil
+}
+
+func (t *tx) messageIn(viewer Member, messageID, roomID int64) (Message, error) {
+	message, err := t.message(viewer, messageID)
+	if err == nil && message.RoomID != roomID {
+		err = fail("bad_request", 400, "That message is in another room.")
+	}
+	return message, err
+}

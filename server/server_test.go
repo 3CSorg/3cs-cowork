@@ -1,0 +1,120 @@
+package main
+
+import (
+	"database/sql"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestImportKeepsProjects(t *testing.T) {
+	old, data := t.TempDir(), t.TempDir()
+	const id = "abcdefghjkmn"
+	db, err := sql.Open("sqlite", filepath.Join(old, "hash.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The oldest layout: docs had no folder.
+	oldSchema := strings.ReplaceAll(schema, "folder TEXT NOT NULL DEFAULT '',", "")
+	for _, q := range []string{oldSchema, "CREATE TABLE __miniflare_do_name (id INTEGER PRIMARY KEY, name TEXT)",
+		"INSERT INTO __miniflare_do_name VALUES (1, '" + id + "')", "INSERT INTO meta VALUES ('name', 'Ours')",
+		"INSERT INTO docs (title, body, rev, updated_by, updated_at) VALUES ('Plan', 'x', 1, 1, 1)"} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	for range 2 { // The second time must change nothing.
+		if err := importCloudflare(old, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hubs := &Hubs{dir: data, open: map[string]*Hub{}}
+	defer hubs.close()
+	h, err := hubs.get(id)
+	if err != nil || h == nil {
+		t.Fatal("not imported", err)
+	}
+	h.do(func(t2 *tx) error {
+		if t2.name() != "Ours" {
+			t.Errorf("name is %q", t2.name())
+		}
+		if docs := t2.docs("", false, nil); len(docs) != 1 || docs[0].Title != "Plan" {
+			t.Errorf("docs are %v", docs)
+		}
+		return nil
+	})
+}
+
+func TestFailedRequestsLeaveNoProject(t *testing.T) {
+	hubs := &Hubs{dir: t.TempDir(), open: map[string]*Hub{}}
+	defer hubs.close()
+	if _, err := hubs.create(func(t *tx) error { _, err := t.createSpace(fields{"spaceName": "X"}); return err }); err == nil {
+		t.Error("made a project without a person")
+	}
+	if h, err := hubs.get("abcdefghjkmn"); h != nil || err != nil {
+		t.Error("found a project that does not exist", err)
+	}
+	if left, _ := os.ReadDir(hubs.dir); len(left) > 0 {
+		t.Errorf("left %v", left)
+	}
+}
+
+func TestSetupCode(t *testing.T) {
+	local := func(change func(*http.Request)) *http.Request {
+		r := httptest.NewRequest("POST", "http://localhost:3000/api/spaces", nil)
+		r.RemoteAddr = "127.0.0.1:5000"
+		change(r)
+		return r
+	}
+	home, online := &Server{}, &Server{publicURL: "https://x.example", setupCode: "right"}
+	for name, c := range map[string]struct {
+		s    *Server
+		r    *http.Request
+		code string
+		ok   bool
+	}{
+		"this computer":     {home, local(func(*http.Request) {}), "", true},
+		"through a tunnel":  {home, local(func(r *http.Request) { r.Header.Set("X-Forwarded-For", "1.2.3.4") }), "", false},
+		"another computer":  {home, local(func(r *http.Request) { r.RemoteAddr = "192.168.1.9:5000" }), "", false},
+		"online, no code":   {online, local(func(*http.Request) {}), "", false},
+		"online, wrong":     {online, local(func(*http.Request) {}), "wrong", false},
+		"online, with code": {online, local(func(*http.Request) {}), "right", true},
+	} {
+		if err := c.s.checkSetupCode(c.r, fields{"setupCode": c.code}); (err == nil) != c.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestPages(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"docs.html": `<script>hi()</script><script src="/x.js"></script>`, "404.html": "lost", "x.js": "1"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	web, err := loadWeb(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		web.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w
+	}
+	if policy := get("/docs").Header().Get("Content-Security-Policy"); strings.Count(policy, "sha256-") != 1 {
+		t.Errorf("policy is %q", policy)
+	}
+	if kind := get("/x.js").Header().Get("Content-Type"); !strings.HasPrefix(kind, "text/javascript") {
+		t.Errorf("script type is %q", kind)
+	}
+	if w := get("/../server/main.go"); w.Code != 404 || w.Body.String() != "lost" {
+		t.Errorf("got %d %q", w.Code, w.Body)
+	}
+}

@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { LIMITS } from "../hub/src/shared.ts";
-import type { Member, Room } from "../hub/src/shared.ts";
+import { LIMITS } from "./shared.ts";
+import type { Member, Room } from "./shared.ts";
 import { LangPicker } from "./entry.tsx";
 import { ago, t } from "./i18n.ts";
 import {

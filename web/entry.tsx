@@ -3,8 +3,8 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
-import type { Lang } from "../hub/src/shared.ts";
-import { LIMITS } from "../hub/src/shared.ts";
+import type { Lang } from "./shared.ts";
+import { LIMITS } from "./shared.ts";
 import { currentLang, t } from "./i18n.ts";
 import { api, chooseLang, isLocal, start, update } from "./store.ts";
 import { CopyBlock, Field, Form } from "./ui.tsx";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LIMITS, type Project } from "../hub/src/shared.ts";
+import { LIMITS, type Project } from "./shared.ts";
 import { t, currentLang } from "./i18n.ts";
 import { api, ApiError, attempt, isLocal, openProject, state } from "./store.ts";
 import { Dialog, Field, Form, Icon } from "./ui.tsx";

@@ -1,7 +1,7 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
 import { newSpace, invite, Person, request } from "./helpers.ts";
-import type { Doc, Project } from "../hub/src/shared.ts";
+import type { Doc, Project } from "../web/shared.ts";
 
 class InProject extends Person {
 	project: string;

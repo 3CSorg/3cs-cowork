@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LIMITS } from "../hub/src/shared.ts";
-import type { Doc, DocRevision, DocSummary } from "../hub/src/shared.ts";
+import { LIMITS } from "./shared.ts";
+import type { Doc, DocRevision, DocSummary } from "./shared.ts";
 import { ago, fullDate, t, errorText } from "./i18n.ts";
 import { Markdown } from "./markdown.tsx";
 import {

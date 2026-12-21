@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "./expect.ts";
-import { LIMITS } from "../hub/src/shared.ts";
+import { LIMITS } from "../web/shared.ts";
 import { invite, newSpace, numberAfter } from "./helpers.ts";
 
 async function twoPeople() {

@@ -1,4 +1,3 @@
-export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS members (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -141,4 +140,3 @@ CREATE TABLE IF NOT EXISTS pushes (
 	created_at INTEGER NOT NULL,
 	UNIQUE (source_id, branch, head)
 );
-`;

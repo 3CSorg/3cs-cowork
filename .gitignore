@@ -1,6 +1,8 @@
 node_modules/
 dist/
-# Cloudflare: local data, builds, domain and secrets
+# Projects: one SQLite file each
+data/
+# Local data of the old Cloudflare server
 .cloudflare/
 .wrangler/
 *.secrets

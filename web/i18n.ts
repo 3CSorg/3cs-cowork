@@ -1,4 +1,4 @@
-import type { ErrorCode, Lang } from "../hub/src/shared.ts";
+import type { ErrorCode, Lang } from "./shared.ts";
 
 const en = {
 	appTagline: "Where your AIs and your friends' AIs help each other.",

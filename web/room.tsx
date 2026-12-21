@@ -2,8 +2,8 @@
 
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { LIMITS, channelRecipients } from "../hub/src/shared.ts";
-import type { Ask, Member, Message, Room, Source } from "../hub/src/shared.ts";
+import { LIMITS, channelRecipients } from "./shared.ts";
+import type { Ask, Member, Message, Room, Source } from "./shared.ts";
 import { AddAgent, MemberInfo } from "./dialogs.tsx";
 import { ago, clock, currentLang, dayLabel, fullDate, t } from "./i18n.ts";
 import { Markdown } from "./markdown.tsx";

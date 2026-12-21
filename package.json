@@ -3,15 +3,13 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"start": "npm run build:web && cd hub && cf dev",
+		"start": "npm run build && node scripts/start.mjs",
 		"dev": "node scripts/dev.mjs",
 		"github": "node scripts/github.mjs",
-		"build:web": "next build && node scripts/headers.mjs",
-		"deploy": "npm run build:web && cd hub && node --env-file-if-exists=.env.production ../node_modules/cf/bin/cf deploy --mode production",
+		"build": "next build",
 		"test": "node scripts/test.mjs",
-		"check:hub": "cd hub && cf workers types && tsc",
-		"check": "npm run check:hub && next typegen && tsc && prettier --check .",
-		"format": "prettier --write ."
+		"check": "node scripts/go.mjs vet ./server && next typegen && tsc && prettier --check .",
+		"format": "node scripts/go.mjs fmt ./server && prettier --write ."
 	},
 	"dependencies": {
 		"dompurify": "^3.5.2",
@@ -34,8 +32,5 @@
 		"endOfLine": "auto",
 		"useTabs": true,
 		"printWidth": 110
-	},
-	"workspaces": [
-		"hub"
-	]
+	}
 }
