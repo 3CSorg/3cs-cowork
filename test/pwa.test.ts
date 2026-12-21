@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import { request as fetchHub } from "./helpers.ts";
+
+// On Windows, Node crashes when --test-force-exit ends it right after a request.
+after(() => new Promise((resolve) => setTimeout(resolve, 200)));
 
 function request(path: string) {
 	return fetchHub(path, { headers: { Connection: "close" } });
@@ -34,10 +37,9 @@ test("the hub serves the installable export", async (t) => {
 		const png = Buffer.from(await icon.arrayBuffer());
 		assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [size, size]);
 	}
-	const worker = script;
-	assert.ok(worker.startsWith('importScripts("/sw-push.js");'));
-	assert.ok(worker.includes('"/room.txt"'));
-	assert.ok(worker.includes('"/_next/static/'));
+	assert.ok(script.startsWith('importScripts("/sw-push.js");'));
+	assert.ok(script.includes('"/room.txt"'));
+	assert.ok(script.includes('"/_next/static/'));
 	const push = await request("/sw-push.js");
 	assert.equal(push.status, 200);
 	await push.text();
