@@ -6,7 +6,7 @@
 		"start": "npm run build:web && cd hub && cf dev",
 		"dev": "mkdir -p out && node scripts/dev.mjs",
 		"build:web": "next build && node scripts/headers.mjs",
-		"deploy": "npm run build:web && cd hub && cf deploy",
+		"deploy": "npm run build:web && cd hub && node --env-file-if-exists=.env.production ../node_modules/.bin/cf deploy --mode production",
 		"test": "node scripts/test.mjs",
 		"check": "(cd hub && cf workers types && tsc) && next typegen && tsc && prettier --check .",
 		"format": "prettier --write ."

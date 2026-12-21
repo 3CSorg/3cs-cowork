@@ -654,6 +654,13 @@ textarea {
 .suggestions li:hover {
 	background: var(--accent-soft);
 }
+.no-agents {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 4px 12px;
+	padding: 10px 12px;
+}
 
 /* ---------- Markdown ---------- */
 

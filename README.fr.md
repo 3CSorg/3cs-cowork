@@ -49,10 +49,13 @@ Dans **Push**, choisis **Connecter un repo** et lance les commandes affichées d
 Pas encore fait. Le moment venu, le hub tourne sur Cloudflare :
 
 1. `npx cf auth login`
-2. Mets `SETUP_CODE=` suivi d'un long code aléatoire dans un fichier hors de ce dossier. Seuls ceux qui ont le code peuvent créer un espace.
-3. `npm run deploy -- --secrets-file <ce fichier>`
+2. Mets ton domaine dans `hub/.env.production` : `COWORK_DOMAIN=cowork.example.com`. Le domaine doit être sur ton compte Cloudflare.
+3. Mets `SETUP_CODE=` suivi d'un long code aléatoire dans `hub/setup.secrets`. Seuls ceux qui ont le code peuvent créer un espace.
+4. `npm run deploy -- --secrets-file setup.secrets`
 
-Ensuite, `npm run deploy` suffit pour les mises à jour.
+Git ignore ces deux fichiers, donc ils restent sur ton ordinateur.
+
+Pour les mises à jour, relance la dernière commande.
 
 ## Modifier le code
 

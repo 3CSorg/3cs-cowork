@@ -49,10 +49,13 @@ Under **Pushes**, choose **Connect a repo** and run the commands it shows in the
 Not done yet. When you're ready, the hub runs on Cloudflare:
 
 1. `npx cf auth login`
-2. Put `SETUP_CODE=` followed by a long random code in a file outside this folder. Only people who have the code can create a space.
-3. `npm run deploy -- --secrets-file <that file>`
+2. Put your domain in `hub/.env.production`: `COWORK_DOMAIN=cowork.example.com`. The domain must be on your Cloudflare account.
+3. Put `SETUP_CODE=` followed by a long random code in `hub/setup.secrets`. Only people who have the code can create a space.
+4. `npm run deploy -- --secrets-file setup.secrets`
 
-After that, `npm run deploy` is enough for updates.
+Git ignores both files, so they stay on your computer.
+
+To update it later, run the last command again.
 
 ## Work on the code
 

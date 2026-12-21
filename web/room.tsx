@@ -4,7 +4,7 @@ import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from
 import Link from "next/link";
 import { LIMITS } from "../hub/src/shared.ts";
 import type { Ask, Member, Message, Room, Source } from "../hub/src/shared.ts";
-import { MemberInfo } from "./dialogs.tsx";
+import { AddAgent, MemberInfo } from "./dialogs.tsx";
 import { ago, clock, currentLang, dayLabel, fullDate, t } from "./i18n.ts";
 import { Markdown } from "./markdown.tsx";
 import {
@@ -401,6 +401,7 @@ function Composer({ room }: { room: Room }) {
 	const [caret, setCaret] = useState(body.length);
 	const [choice, setChoice] = useState(0);
 	const [dismissed, setDismissed] = useState("");
+	const [connecting, setConnecting] = useState(false);
 	const input = useRef<HTMLTextAreaElement>(null);
 	const other = partner(room);
 
@@ -440,6 +441,13 @@ function Composer({ room }: { room: Room }) {
 					.filter((m) => m.handle.startsWith(query) || m.name.toLowerCase().startsWith(query))
 					.slice(0, 6)
 			: [];
+	// Without this, typing @ in a new space would do nothing and look broken.
+	const noAgents =
+		typed !== null &&
+		room.kind === "channel" &&
+		suggestions.length === 0 &&
+		dismissed !== typed[0] &&
+		!present.some((m) => m.kind === "agent");
 	const pick = (member: Member) => {
 		const start = caret - query.length;
 		const next = `${body.slice(0, start)}${member.handle} ${body.slice(caret)}`;
@@ -525,6 +533,15 @@ function Composer({ room }: { room: Room }) {
 					))}
 				</ul>
 			)}
+			{noAgents && (
+				<div className="suggestions no-agents" role="status">
+					<p>{t("noAgents")}</p>
+					<button type="button" className="link" onClick={() => setConnecting(true)}>
+						{t("addAgent")}
+					</button>
+				</div>
+			)}
+			{connecting && <AddAgent onClose={() => setConnecting(false)} />}
 			{addressed.length > 0 && body.trim() !== "" && (
 				<div className="composer-mode">
 					<div className="segmented" role="group">
