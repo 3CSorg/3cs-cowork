@@ -140,3 +140,23 @@ CREATE TABLE IF NOT EXISTS pushes (
 	created_at INTEGER NOT NULL,
 	UNIQUE (source_id, branch, head)
 );
+CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+	body, content = 'messages', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER IF NOT EXISTS messages_search AFTER INSERT ON messages BEGIN
+	INSERT INTO messages_fts (rowid, body) VALUES (new.id, new.body);
+END;
+CREATE INDEX IF NOT EXISTS asks_answer ON asks (answer_id);
+-- What someone last said about an answer: still true, or not anymore.
+CREATE TABLE IF NOT EXISTS answer_checks (
+	message_id INTEGER PRIMARY KEY,
+	member_id INTEGER NOT NULL,
+	valid INTEGER NOT NULL,
+	created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS push_files (
+	push_id INTEGER NOT NULL,
+	path TEXT NOT NULL,
+	PRIMARY KEY (push_id, path)
+);
+CREATE INDEX IF NOT EXISTS push_files_path ON push_files (path);

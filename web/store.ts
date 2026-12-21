@@ -294,8 +294,10 @@ function apply(event: HubEvent): void {
 			break;
 		case "doc":
 			state.docsVersion += 1;
+			refreshAnswers();
 			break;
 		case "push":
+			refreshAnswers();
 			if (state.pushes) state.pushes = [event.push, ...state.pushes];
 			break;
 		case "sources":
@@ -303,6 +305,13 @@ function apply(event: HubEvent): void {
 			break;
 	}
 	update();
+}
+
+/** A saved doc or a push can make answers out of date. The server knows which. */
+function refreshAnswers(): void {
+	for (const [roomId, thread] of state.threads) {
+		if (thread.list.some((m) => m.sources.length > 0)) void loadMessages(roomId).catch(() => {});
+	}
 }
 
 export function addRoom(room: Room): void {

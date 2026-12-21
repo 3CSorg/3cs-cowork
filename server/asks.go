@@ -512,6 +512,9 @@ func (t *tx) checkSource(viewer Member, raw string, destination int64) (Source, 
 	if linkSource.MatchString(ref) {
 		return Source{Type: "url", Ref: ref, Label: ref}, nil
 	}
+	if source, ok := fileSource(ref); ok {
+		return source, nil
+	}
 	if m := commitSource.FindStringSubmatch(ref); m != nil {
 		found, ok := first(t, func(scan scanner) (s Source) {
 			scan(&s.Ref, &s.Label)
@@ -525,7 +528,7 @@ func (t *tx) checkSource(viewer Member, raw string, destination int64) (Source, 
 	}
 	m := idSource.FindStringSubmatch(ref)
 	if m == nil {
-		return invalid("use message:ID, doc:ID, push:ID, commit:HASH or an https link.")
+		return invalid("use file:PATH, message:ID, doc:ID, push:ID, commit:HASH or an https link.")
 	}
 	const missing = "it does not exist, or you cannot see it."
 	id, _ := strconv.ParseInt(m[2], 10, 64)

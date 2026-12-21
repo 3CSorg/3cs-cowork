@@ -26,6 +26,8 @@ while read -r _ head remote_ref base; do
 	body=$(
 		printf '%s\n%s\n%s\n%s\n' "${remote_ref#refs/heads/}" "$head" "$(git config user.name)" "$total"
 		git log -20 --format="%H$sep%an$sep%s" "$@"
+		# The files it touches, so answers that rely on them can be marked as possibly out of date.
+		git -c core.quotePath=false log --name-only --format= "$@" | grep . | sort -u | head -1000 | sed "s/^/$sep/"
 	)
 	signature=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$secret" | sed 's/^.* //')
 	printf '%s' "$body" | curl -s -o /dev/null -m 3 -X POST "$url" \

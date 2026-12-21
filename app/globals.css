@@ -606,6 +606,49 @@ textarea {
 	max-width: 100%;
 	overflow-wrap: anywhere;
 }
+.trust {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 12px;
+	margin-top: 4px;
+	color: var(--muted);
+	font-size: 0.9rem;
+	overflow-wrap: anywhere;
+}
+.trust.doubt {
+	padding: 6px 10px;
+	border-radius: 8px;
+	background: var(--accent-soft);
+	color: inherit;
+}
+.past {
+	margin-bottom: 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--raised);
+	font-size: 0.9rem;
+}
+.past li {
+	margin-top: 6px;
+}
+.past a,
+.found a {
+	display: block;
+}
+.clamp {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow-wrap: anywhere;
+}
+.clamp.one {
+	-webkit-line-clamp: 1;
+}
+.found .muted {
+	margin-left: 0;
+}
 .flash {
 	animation: flash 1.6s ease-out;
 }

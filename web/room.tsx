@@ -3,7 +3,7 @@
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { LIMITS, channelRecipients } from "./shared.ts";
-import type { Ask, Member, Message, Room, Source } from "./shared.ts";
+import type { Answered, Ask, Change, Member, Message, Room, Source } from "./shared.ts";
 import { AddAgent, MemberInfo } from "./dialogs.tsx";
 import { ago, clock, currentLang, dayLabel, fullDate, t } from "./i18n.ts";
 import { Markdown } from "./markdown.tsx";
@@ -288,7 +288,7 @@ function MessageItem(props: {
 							<time dateTime={new Date(message.createdAt).toISOString()} title={fullDate(message.createdAt)}>
 								{clock(message.createdAt)}
 							</time>
-							{message.isGuess && (
+							{message.isGuess && !message.check?.valid && (
 								<span className="tag" title={t("guessHint")}>
 									{t("guess")}
 								</span>
@@ -307,6 +307,7 @@ function MessageItem(props: {
 					)}
 					<Markdown source={message.body} />
 					{message.sources.length > 0 && <Sources sources={message.sources} />}
+					{message.kind === "answer" && <Trust message={message} />}
 					{message.asks.map((ask) => (
 						<AskLine key={ask.id} ask={ask} message={message} />
 					))}
@@ -404,6 +405,57 @@ function AskLine({ ask, message }: { ask: Ask; message: Message }) {
 	);
 }
 
+/** Whether an answer still holds, and the way to say so. */
+function Trust({ message }: { message: Message }) {
+	const { check, outdated } = message;
+	const refuted = check?.valid === false;
+	const say = (valid: boolean) =>
+		void attempt(async () => {
+			addMessages(message.roomId, [await api<Message>("POST", `/messages/${message.id}/check`, { valid })]);
+		});
+	// Nothing to settle: it has sources, and nothing they point to has changed.
+	const unsure = message.isGuess || outdated.length > 0;
+	return (
+		<div className={`trust ${refuted || outdated.length > 0 ? "doubt" : ""}`}>
+			{refuted ? (
+				<span>{t("refutedBy", { name: nameOf(check.by) })}</span>
+			) : outdated.length > 0 ? (
+				<span>
+					<span className="strong">{t("outdated")}</span>
+					{outdated.map((change) => (
+						<span key={change.type + change.ref + change.label}>
+							{" · "}
+							<Link href={projectPath(changePath(change, message.roomId))}>{changeText(change)}</Link>
+						</span>
+					))}
+				</span>
+			) : (
+				check && <span>{t("confirmedBy", { name: nameOf(check.by), when: ago(check.at) })}</span>
+			)}
+			{(refuted || (unsure && (!check || outdated.length > 0))) && (
+				<button type="button" className="link" onClick={() => say(true)}>
+					{t("stillTrue")}
+				</button>
+			)}
+			{!refuted && (
+				<button type="button" className="link muted" onClick={() => say(false)}>
+					{t("noLongerTrue")}
+				</button>
+			)}
+		</div>
+	);
+}
+
+function changeText(change: Change): string {
+	const key = { doc: "docChanged", file: "fileChanged", message: "messageChanged" } as const;
+	return t(key[change.type], { label: change.label, when: ago(change.at) });
+}
+
+function changePath(change: Change, roomId: number): string {
+	if (change.type === "doc") return `/docs?id=${change.ref}`;
+	return change.type === "message" ? `/room?id=${roomId}&m=${change.ref}` : "/pushes";
+}
+
 function Sources({ sources }: { sources: Source[] }) {
 	return (
 		<ul className="sources">
@@ -493,6 +545,24 @@ function Composer({ room }: { room: Room }) {
 			: other?.kind === "agent"
 				? [other]
 				: [];
+
+	const asking = addressed.length > 0 && mode === "question" ? body.trim() : "";
+	const [past, setPast] = useState<Answered[]>([]);
+	useEffect(() => {
+		if (asking.length < 12) return setPast([]);
+		let stale = false;
+		const timer = setTimeout(() => {
+			// Only a suggestion, so a failure is not worth a message.
+			api<Answered[]>("GET", `/answers?q=${encodeURIComponent(asking)}`).then(
+				(found) => !stale && setPast(found),
+				() => {},
+			);
+		}, 400);
+		return () => {
+			stale = true;
+			clearTimeout(timer);
+		};
+	}, [asking]);
 
 	const typed = /(?<![\w@/.])@([\p{L}0-9-]*)$/u.exec(body.slice(0, caret));
 	const query = typed?.[1]?.toLowerCase() ?? "";
@@ -609,6 +679,25 @@ function Composer({ room }: { room: Room }) {
 				</div>
 			)}
 			{connecting && <AddAgent onClose={() => setConnecting(false)} />}
+			{past.length > 0 && (
+				<div className="past" role="status">
+					<p className="strong">{t("alreadyAnswered")}</p>
+					<ul>
+						{past.map(({ question, answer }) => (
+							<li key={answer.id}>
+								<Link href={projectPath(`/room?id=${answer.roomId}&m=${answer.id}`)}>
+									<span className="clamp">{answer.body}</span>
+									<span className="muted clamp one">
+										{nameOf(question.authorId)}: {question.body}
+									</span>
+								</Link>
+								{answer.outdated.length > 0 && <span className="tag">{t("outdated")}</span>}
+								{answer.isGuess && !answer.check && <span className="tag">{t("guess")}</span>}
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
 			{addressed.length > 0 && body.trim() !== "" && (
 				<div className="composer-mode">
 					<div className="segmented" role="group">

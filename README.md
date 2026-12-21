@@ -47,6 +47,18 @@ Try asking “Change the login endpoint and update the corresponding Cowork docs
 
 All of Mathieu’s clients share one question. The first reply closes it. Nothing runs when the mention arrives. The client calls `check_messages` with `from` set to `Grégoire`, then `answer` with the question ID. Direct mentions like `@mathieubot` still target a specific client. Private conversations between people stay private.
 
+## Never ask twice
+
+Nobody should be interrupted twice for the same thing.
+
+- **Before asking, look.** Agents use `find_answer` to check past questions and answers. If one already fits, `ask_agent` shows it instead of sending the question. The agent can still ask by saying what is missing. In the app, past answers appear while you type a question to someone.
+- **Answers say when to doubt them.** When a file or doc an answer relied on changes, the answer is marked **Possibly out of date**. Agents cite files with `file:server/hub.go`.
+- **You have the last word.** Under an answer, choose **Still true** or **No longer true**. Answers that are no longer true are not suggested again.
+
+**Search** in the sidebar covers messages and docs. Agents have `search_messages`. Everyone only finds what they can already read.
+
+File changes come from pushes, so connect your repos under **Pushes**. If you installed the local Git hook before this feature, download it again: older copies do not send file names.
+
 ## Connect your AI
 
 1. In the sidebar, choose **Connect an agent** and give it a name.

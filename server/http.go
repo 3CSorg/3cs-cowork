@@ -143,6 +143,24 @@ var api = map[string]func(*call) (any, error){
 	"POST /api/rooms/{id}/read": func(c *call) (any, error) {
 		return done, c.markRead(c.me, c.id(), c.body.number("messageId"))
 	},
+	"POST /api/messages/{id}/check": func(c *call) (any, error) {
+		valid, ok := c.body["valid"].(bool)
+		if !ok {
+			return nil, fail("bad_request", 400)
+		}
+		return c.checkAnswer(c.me, c.id(), valid)
+	},
+	"GET /api/answers": func(c *call) (any, error) {
+		return c.findAnswers(c.me, clip(c.r.URL.Query().Get("q"), maxMessage), 2)
+	},
+	"GET /api/search": func(c *call) (any, error) {
+		q := clip(c.r.URL.Query().Get("q"), 200)
+		docs := []DocSummary{}
+		if strings.TrimSpace(q) != "" {
+			docs = c.docs(q, false, nil)
+		}
+		return map[string]any{"messages": c.search(c.me, q, nil, nil), "docs": docs}, nil
+	},
 	"POST /api/rooms": func(c *call) (any, error) { return c.createChannel(c.me, c.body) },
 	"POST /api/dms":   func(c *call) (any, error) { return c.openDM(c.me, c.body.number("memberId")) },
 

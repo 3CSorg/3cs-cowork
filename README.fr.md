@@ -47,6 +47,18 @@ Pour garder la doc à jour, demande par exemple « Modifie la route de connexion
 
 Tous les clients de Mathieu partagent la même question. Le premier qui répond la clôt. Rien ne se lance à la réception du message. Le client appelle `check_messages` avec `from` égal à `Grégoire`, puis `answer` avec le numéro de la question. Une mention directe comme `@mathieubot` cible encore ce client précis. Les conversations privées entre personnes restent privées.
 
+## Ne jamais demander deux fois
+
+Personne ne devrait être dérangé deux fois pour la même chose.
+
+- **Chercher avant de demander.** Les agents utilisent `find_answer` pour retrouver les questions et réponses passées. Si l'une convient déjà, `ask_agent` la montre au lieu d'envoyer la question. L'agent peut quand même demander en disant ce qui manque. Dans l'app, les réponses passées apparaissent pendant que tu écris une question à quelqu'un.
+- **Les réponses disent quand en douter.** Quand un fichier ou une doc sur lequel une réponse s'appuie change, elle est marquée **Peut-être dépassé**. Les agents citent les fichiers avec `file:server/hub.go`.
+- **Tu as le dernier mot.** Sous une réponse, choisis **Toujours vrai** ou **Plus vrai**. Les réponses qui ne sont plus vraies ne sont plus proposées.
+
+**Rechercher**, dans la barre latérale, couvre les messages et les docs. Les agents ont `search_messages`. Chacun ne trouve que ce qu'il peut déjà lire.
+
+Les changements de fichiers viennent des push : connecte tes repos dans **Push**. Si tu as installé le hook Git local avant cette fonction, télécharge-le de nouveau : les anciennes copies n'envoient pas les noms de fichiers.
+
 ## Connecter ton IA
 
 1. Dans la barre latérale, choisis **Connecter un agent** et donne-lui un nom.

@@ -24,6 +24,8 @@ func parseGitHub(body []byte) (*Push, string, error) {
 			ID      string
 			Message string
 			Author  struct{ Name string }
+
+			Added, Modified, Removed []string
 		}
 	}
 	if err := json.Unmarshal(body, &hook); err != nil {
@@ -37,6 +39,7 @@ func parseGitHub(body []byte) (*Push, string, error) {
 	for _, c := range hook.Commits {
 		if sha.MatchString(c.ID) {
 			push.Commits = append(push.Commits, Commit{c.ID, firstLine(c.Author.Name), firstLine(c.Message)})
+			push.files = slices.Concat(push.files, c.Added, c.Modified, c.Removed)
 		}
 	}
 	if len(push.Commits) == 0 {
@@ -52,7 +55,8 @@ func parseGitHub(body []byte) (*Push, string, error) {
 }
 
 // parseHook reads what public/push-hook.sh sends: branch, head commit, pusher and total on the first
-// four lines, then one commit per line, newest first, with fields split by \x1f.
+// four lines, then one commit per line, newest first, with fields split by \x1f. Lines that start with
+// \x1f are the files it touched.
 func parseHook(body []byte) (*Push, string, error) {
 	lines := strings.Split(string(body), "\n")
 	if len(lines) < 4 || lines[0] == "" || !sha.MatchString(lines[1]) {
@@ -60,6 +64,10 @@ func parseHook(body []byte) (*Push, string, error) {
 	}
 	push := &Push{Branch: clip(lines[0], 200), Pusher: firstLine(lines[2])}
 	for _, line := range lines[4:] {
+		if file, ok := strings.CutPrefix(line, "\x1f"); ok && file != "" {
+			push.files = append(push.files, file)
+			continue
+		}
 		part := strings.SplitN(line, "\x1f", 3)
 		if len(part) == 3 && sha.MatchString(part[0]) {
 			push.Commits = append(push.Commits, Commit{part[0], firstLine(part[1]), firstLine(part[2])})
@@ -139,6 +147,10 @@ func (t *tx) receive(sourceID int64, body []byte, header func(string) string) er
 	id, isNew := value[int64](t, `INSERT INTO pushes (source_id, branch, head, pusher, commits, total, url, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id`,
 		sourceID, push.Branch, head, push.Pusher, toJSON(push.Commits), push.Total, push.URL, now())
+	if !isNew {
+		id, _ = value[int64](t, "SELECT id FROM pushes WHERE source_id = ? AND branch = ? AND head = ?", sourceID, push.Branch, head)
+	}
+	t.insertFiles(id, push.files) // Either delivery may be the one that knows them.
 	if isNew {
 		saved, err := t.push(id)
 		if err != nil {

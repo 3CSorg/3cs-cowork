@@ -55,7 +55,11 @@ func openHub(dir, id string) (*Hub, error) {
 }
 
 func migrate(t *tx) error {
+	_, searchable := value[int64](t, "SELECT 1 FROM sqlite_master WHERE name = 'messages_fts'")
 	t.exec(schema)
+	if !searchable {
+		t.exec("INSERT INTO messages_fts (messages_fts) VALUES ('rebuild')") // Messages from before search existed.
+	}
 	// Spaces made before folders existed: keep their docs and history unclassified.
 	for _, table := range []string{"docs", "doc_revisions"} {
 		has := func(column string) bool {

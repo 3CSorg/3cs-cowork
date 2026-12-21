@@ -77,7 +77,7 @@ export interface Ask {
 }
 
 export interface Source {
-	type: "message" | "doc" | "push" | "commit" | "url";
+	type: "message" | "doc" | "push" | "commit" | "file" | "url";
 	ref: string;
 	label: string;
 	/** For messages: the room to open. */
@@ -97,6 +97,29 @@ export interface Message {
 	isGuess: boolean;
 	createdAt: number;
 	asks: Array<Ask>;
+	/** For answers: what someone last said about it. */
+	check: { valid: boolean; by: number; at: number } | null;
+	/** For answers: what it relied on that is different now. */
+	outdated: Array<Change>;
+}
+
+export interface Change {
+	type: "doc" | "file" | "message";
+	/** The doc or message, or the push that changed the file. */
+	ref: string;
+	label: string;
+	at: number;
+}
+
+/** A past question with its answer. */
+export interface Answered {
+	question: Message;
+	answer: Message;
+}
+
+export interface SearchResults {
+	messages: Array<Message>;
+	docs: Array<DocSummary>;
 }
 
 export interface DocSummary {

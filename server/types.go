@@ -73,7 +73,7 @@ type Ask struct {
 }
 
 type Source struct {
-	Type  string `json:"type"` // "message", "doc", "push", "commit" or "url"
+	Type  string `json:"type"` // "message", "doc", "push", "commit", "file" or "url"
 	Ref   string `json:"ref"`
 	Label string `json:"label"`
 	// For messages: the room to open.
@@ -93,6 +93,9 @@ type Message struct {
 	IsGuess   bool  `json:"isGuess"`
 	CreatedAt int64 `json:"createdAt"`
 	Asks      []Ask `json:"asks"`
+	// For answers: what someone last said about it, and what changed since.
+	Check    *Check   `json:"check"`
+	Outdated []Change `json:"outdated"`
 }
 
 type DocSummary struct {
@@ -143,6 +146,8 @@ type Push struct {
 	Total     int64   `json:"total"`
 	URL       *string `json:"url"`
 	CreatedAt int64   `json:"createdAt"`
+	// Paths it touched, when parsing one. They are kept in push_files.
+	files []string
 }
 
 type PushSource struct {

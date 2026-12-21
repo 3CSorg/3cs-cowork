@@ -57,6 +57,10 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 			{dialog === "projects" && <Projects onClose={close} />}
 			<div className="nav-scroll">
 				<div className="nav-group">
+					<Item current={path} onVisit={onNavigate} to="/search">
+						<Icon name="search" />
+						<span className="grow">{t("search")}</span>
+					</Item>
 					<Item current={path} onVisit={onNavigate} to="/docs">
 						<Icon name="doc" />
 						<span className="grow">{t("docs")}</span>

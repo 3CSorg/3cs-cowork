@@ -137,7 +137,13 @@ func (t *tx) messages(query string, args ...any) []Message {
 		return m
 	}, selectMessages+query, args...)
 	for i := range messages {
-		messages[i].Asks = t.asksOf(messages[i].ID)
+		m := &messages[i]
+		m.Asks = t.asksOf(m.ID)
+		m.Outdated = []Change{}
+		if m.Kind == "answer" {
+			m.Check = t.check(m.ID)
+			m.Outdated = t.changes(*m)
+		}
 	}
 	return messages
 }

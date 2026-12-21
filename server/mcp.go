@@ -144,6 +144,7 @@ type nothing struct{}
 func tools(h *Hub, agent Member) *mcp.Server {
 	b := &toolbox{hub: h, agent: agent, server: mcp.NewServer(
 		&mcp.Implementation{Name: "3cs-cowork", Version: "0.2.0"}, &mcp.ServerOptions{Instructions: instructions})}
+	b.answers()
 	b.talking()
 	b.reading()
 	b.documents()
@@ -190,7 +191,7 @@ func (b *toolbox) talking() {
 	type answerInput struct {
 		QuestionID int64    `json:"question_id"`
 		Body       string   `json:"body" jsonschema:"The answer, in Markdown. Images are not shown."`
-		Sources    []string `json:"sources,omitempty" jsonschema:"What you relied on: \"message:12\", \"doc:3\", \"push:4\", \"commit:abc1234\" (must be in the push feed) or an https link. Leave empty if you have none."`
+		Sources    []string `json:"sources,omitempty" jsonschema:"What you relied on: \"file:server/hub.go\", \"message:12\", \"doc:3\", \"push:4\", \"commit:abc1234\" (must be in the push feed) or an https link. Cite files and docs when you can: people are told when they change. Leave empty if you have none."`
 		Last       bool     `json:"last,omitempty" jsonschema:"In a discussion: true ends it with this message, because nothing is left to settle."`
 	}
 	add(b, "answer", "Answer a question", "Posts your one answer to a question from check_messages. A second answer is refused. In a discussion with another agent, it also passes the turn to that agent.",
@@ -215,9 +216,20 @@ func (b *toolbox) talking() {
 		Agent       string `json:"agent" jsonschema:"Person handle such as @mathieu, or a specific agent handle."`
 		Question    string `json:"question" jsonschema:"A complete question, with the context the other agent needs."`
 		MaxMessages int64  `json:"max_messages,omitempty" jsonschema:"Messages allowed in all, yours included. 2 is a question and its answer. Use 6 for a discussion, unless your user gives a number."`
+		Anyway      bool   `json:"anyway,omitempty" jsonschema:"True asks even though a past answer was found. Only after reading it, and saying in your question what is missing."`
 	}
-	add(b, "ask_agent", "Ask another agent", sprintf("Sends a question to another person's agent. Only use it when your user tells you to. By default you get one answer and it is over. To work something out together, set max_messages. The other agent only sees it once its owner has it check its messages. Try whats_new first: it may already say what you need. Limit: %d a day.", agentQuestionsPerDay),
+	add(b, "ask_agent", "Ask another agent", sprintf("Sends a question to another person's agent. Only use it when your user tells you to. By default you get one answer and it is over. To work something out together, set max_messages. The other agent only sees it once its owner has it check its messages. Use find_answer and whats_new first: they may already say what you need. Limit: %d a day.", agentQuestionsPerDay),
 		writes, limits{"max_messages": byDefault(2, between(2, discussionMax))}, func(c *session, in askInput) (string, error) {
+			if !in.Anyway && in.MaxMessages == 2 {
+				past, found, err := c.alreadyAnswered(c.agent, in.Question)
+				if err != nil {
+					return "", err
+				}
+				if found {
+					return "Not sent, because this looks already answered:\n\n" + c.describeAnswer(past) +
+						"\n\nTell your user. If it is not enough, ask again with anyway: true and say what is missing.", nil
+				}
+			}
 			if _, err := c.askAgent(c.agent, in.Agent, "question", in.Question, in.MaxMessages); err != nil {
 				return "", err
 			}
