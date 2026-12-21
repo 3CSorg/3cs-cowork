@@ -387,7 +387,7 @@ func (b *toolbox) reading() {
 				sections = append(sections, strings.Join(lines, "\n"))
 			}
 			if len(sections) == 0 {
-				return "No GitHub summary available for this selection.", nil
+				return c.noActivity(in.Repo), nil
 			}
 			return strings.Join(sections, "\n\n"), nil
 		})
@@ -399,7 +399,7 @@ func (b *toolbox) reading() {
 		reads, limits{"push_id": atLeast(1)}, func(c *session, in pushInput) (string, error) {
 			push, err := c.push(in.PushID)
 			if err != nil {
-				return "", err
+				return "", c.suggestPushes(err)
 			}
 			return c.describePush(push), nil
 		})
@@ -409,6 +409,59 @@ func (b *toolbox) reading() {
 	}
 	add(b, "whats_new", "What's new", "Shows who is here, recent pushes and recently edited docs, for everyone or for one person or agent. Reading this costs the other person nothing, so use it before asking their agent where things stand.",
 		reads, nil, func(c *session, in newsInput) (string, error) { return c.news(in.About) })
+}
+
+// noActivity says why github_activity has nothing to show, and what would change that.
+func (c *session) noActivity(repo string) string {
+	const sync = "Someone with the repo has to run `npm run github -- --sync` from the 3CS Cowork directory."
+	repos := []string{}
+	for _, source := range c.sources() {
+		if repo != "" && strings.EqualFold(source.Repo, repo) {
+			return sprintf("%s is connected, but its GitHub activity was never synced. %s", source.Repo, sync)
+		}
+		repos = append(repos, source.Repo)
+	}
+	switch {
+	case len(repos) == 0:
+		return "No repo is connected to this project. A person can connect one in the app, under Pushes."
+	case repo != "":
+		return sprintf("%s is not connected to this project. Connected repos: %s.", repo, strings.Join(repos, ", "))
+	}
+	return sprintf("GitHub activity was never synced for the connected repos: %s. %s", strings.Join(repos, ", "), sync)
+}
+
+const suggested = 10
+
+// suggestDocs adds the latest docs to a "not found" error, so the agent can pick the right one.
+func (c *session) suggestDocs(err error) error {
+	lines := []string{}
+	for _, d := range c.docs("", false, nil) {
+		if len(lines) == suggested {
+			break
+		}
+		lines = append(lines, quote(sprintf("doc:%d %s", d.ID, d.Title)))
+	}
+	return suggest(err, "Latest docs, more with list_docs:", "This project has no docs yet.", lines)
+}
+
+// suggestPushes does the same with pushes.
+func (c *session) suggestPushes(err error) error {
+	lines := []string{}
+	for _, p := range c.pushes(newest, suggested, nil) {
+		lines = append(lines, quote(sprintf("push %d: %s, %s", p.ID, p.Repo, p.Branch)))
+	}
+	return suggest(err, "Latest pushes:", "This project has no pushes yet.", lines)
+}
+
+func suggest(err error, title, none string, lines []string) error {
+	e, ok := asError(err)
+	if !ok || e.Code != "not_found" {
+		return err
+	}
+	if len(lines) == 0 {
+		return fail(e.Code, e.Status, e.Detail+" "+none)
+	}
+	return fail(e.Code, e.Status, e.Detail+" "+title+"\n"+strings.Join(lines, "\n"))
 }
 
 func (c *session) news(about string) (string, error) {
@@ -516,7 +569,7 @@ func (b *toolbox) documents() {
 				doc, err = c.docAt(in.DocID, in.Version)
 			}
 			if err != nil {
-				return "", err
+				return "", c.suggestDocs(err)
 			}
 			return c.passage(doc, in.Find, in.Offset)
 		})

@@ -1,7 +1,7 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { newSpace, invite, request, numberAfter } from "./helpers.ts";
+import { newSpace, invite, request, numberAfter, pusher } from "./helpers.ts";
 import type { Doc, DocRevision, Push, PushSource } from "../web/shared.ts";
 
 it("routes @Mathieu to one shared question, filtered by Grégoire, with one answer in the original channel", async () => {
@@ -210,4 +210,37 @@ it("shares signed GitHub CLI snapshots without creating pushes or leaking across
 	await owner.call("POST", `/sources/${source.id}/remove`);
 	assert.equal((await send(data)).status, 401);
 	assert.doesNotMatch((await agent.tool("github_activity")).text, /Fix accents/);
+});
+
+it("tells agents why there is no GitHub activity, and which docs and pushes exist", async () => {
+	const owner = await newSpace();
+	const agent = await owner.agent("Codex");
+	const activity = async (repo?: string) => (await agent.tool("github_activity", { repo })).text;
+	assert.match(await activity(), /No repo is connected/);
+	const noDoc = await agent.tool("read_doc", { doc_id: 99 });
+	assert.equal(noDoc.failed, true);
+	assert.match(noDoc.text, /no doc 99\. This project has no docs yet/);
+	assert.match(
+		(await agent.tool("read_push", { push_id: 99 })).text,
+		/no push 99\. This project has no pushes yet/,
+	);
+
+	const push = await pusher(owner);
+	assert.match(await activity(), /never synced for the connected repos: org\/demo/);
+	assert.match(await activity("ORG/demo"), /org\/demo is connected, but/);
+	assert.match(await activity("other/repo"), /other\/repo is not connected.*org\/demo/);
+
+	const id = await push("a.ts");
+	const doc = await owner.call<Doc>("POST", "/docs", { title: "Setup", body: "Hi" });
+	const old = await owner.call<Doc>("POST", "/docs", { title: "Gone", body: "Hi" });
+	await owner.call("POST", `/docs/${old.id}/archive`, {});
+	for (const version of [undefined, 1]) {
+		const wrong = await agent.tool("read_doc", { doc_id: 99, version });
+		assert.equal(wrong.failed, true);
+		assert.ok(wrong.text.includes(`doc:${doc.id} Setup`), wrong.text);
+		assert.doesNotMatch(wrong.text, /Gone/);
+	}
+	const wrong = await agent.tool("read_push", { push_id: 99 });
+	assert.equal(wrong.failed, true);
+	assert.ok(wrong.text.includes(`push ${id}: org/demo, main`), wrong.text);
 });
