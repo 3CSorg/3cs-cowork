@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 # Installs the latest release on the server, and puts the previous one back if it does not work.
-# A systemd timer runs it every minute, as root. See "Put it online" in the README.
+# With --watch, looks for one every 5 seconds. A systemd service runs that, as root. See "Put it online" in the README.
 set -uo pipefail
 
-source=${COWORK_RELEASES:-https://github.com/3CSorg/3cs-cowork/releases/latest/download}
+if [ "${1:-}" = --watch ]; then
+	while :; do
+		# After a failure, wait longer: trying again can stop the app for a moment.
+		if timeout -k 60 15m "$0"; then sleep 5; else sleep 60; fi
+	done
+fi
+
+repo=${COWORK_REPO:-https://github.com/3CSorg/3cs-cowork}
 service=${COWORK_SERVICE:-cowork}
 port=${COWORK_PORT:-3000}
 user=cowork-app
@@ -16,7 +23,7 @@ trial=$service-trial
 kept=10
 
 say() { echo "$*"; }
-get() { curl -fsSL --retry 2 --max-time "$2" -o "$3" "$source/$1"; }
+get() { curl -fsSL --retry 2 --max-time "$2" -o "$3" "$repo/$1"; }
 version_of() { cat "$1/out/version.txt" 2>/dev/null || true; }
 status() { curl -s -o /dev/null --max-time 5 -w '%{http_code}' "$@" || true; }
 
@@ -34,16 +41,17 @@ works() {
 	done
 }
 
-# steady ...: works within 20 seconds, and still does 10 seconds later.
+# steady SECONDS ...: works within 20 seconds, and still does SECONDS later.
 steady() {
-	local _
-	for _ in {1..20}; do
+	local _ pause=$1
+	shift
+	for _ in {1..100}; do
 		if works "$@"; then
-			sleep 10
+			sleep "$pause"
 			works "$@"
 			return
 		fi
-		sleep 1
+		sleep 0.2
 	done
 	return 1
 }
@@ -63,11 +71,13 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' INT TERM
 
-get release.txt 20 "$work/release.txt" || { say "Could not check for a new release."; exit 0; }
-read -r version sum <"$work/release.txt"
-[[ $version =~ ^[0-9a-f]{40}$ && $sum =~ ^[0-9a-f]{64}$ ]] || { say "The release is unreadable."; exit 1; }
+# The tags tell at once what is released. GitHub's "latest release" link can be minutes late.
+get "info/refs?service=git-upload-pack" 20 "$work/refs" || { say "Could not check for a new release."; exit 1; }
+read -r version tag < <(grep -aoE '[0-9a-f]{40} refs/tags/build-[0-9]+$' "$work/refs" | sed 's| refs/tags/| |' | sort -t- -k2n | tail -n 1)
+[ -n "${tag:-}" ] || exit 0
 [ "$version" != "$(version_of "$app")" ] || exit 0
 ! grep -qsx "$version" "$state/failed" || exit 0
+files=releases/download/$tag
 
 refuse() {
 	echo "$version" >>"$state/failed"
@@ -75,9 +85,11 @@ refuse() {
 	exit 1
 }
 
-say "Installing $version."
-get cowork.tgz 300 "$work/cowork.tgz" || { say "The download failed. Trying again later."; exit 1; }
-# A newer release may have come out between the two downloads. The next run gets it.
+say "Installing $version ($tag)."
+get "$files/release.txt" 20 "$work/release.txt" && get "$files/cowork.tgz" 300 "$work/cowork.tgz" ||
+	{ say "The download failed. Trying again later."; exit 1; }
+read -r released sum <"$work/release.txt"
+[ "$released" = "$version" ] && [[ $sum =~ ^[0-9a-f]{64}$ ]] || refuse "its release.txt is wrong"
 echo "$sum  $work/cowork.tgz" | sha256sum -c --quiet || { say "The download does not match. Trying again later."; exit 1; }
 new=$work/new
 mkdir "$new" && tar -C "$new" -xzf "$work/cowork.tgz" --no-same-owner || refuse "it cannot be unpacked"
@@ -102,7 +114,7 @@ systemd-run --quiet --collect --unit="$trial" --uid="$user" --working-directory=
 	-p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes -p ReadWritePaths="$copy" \
 	-E COWORK_ADDR="127.0.0.1:$((port + 1000))" -E COWORK_DATA="$copy/data" -E COWORK_WEB="$copy/app/out" \
 	-E COWORK_IMPORT=none -E COWORK_URL=https://trial.invalid "$copy/app/cowork"
-steady "$((port + 1000))" "$version" "$copy/data"
+steady 3 "$((port + 1000))" "$version" "$copy/data"
 tried=$?
 [ $tried = 0 ] || journalctl -u "$trial" -n 15 --no-pager -o cat
 systemctl stop "$trial" 2>/dev/null
@@ -120,7 +132,7 @@ systemctl stop "$service"
 mv "$app" "$old" && mv "$new" "$app" || exit 1
 systemctl start "$service"
 stopped=
-if steady "$port" "$version" "$data"; then
+if steady 10 "$port" "$version" "$data"; then
 	say "$version is live."
 	ls -1 "$backups"/data-*.tgz | head -n "-$kept" | xargs -r rm --
 	exit 0
@@ -134,13 +146,13 @@ systemctl stop "$service"
 rm -rf "$app" && mv "$old" "$app"
 systemctl reset-failed "$service" 2>/dev/null # After many crashes, systemd would refuse to start it.
 systemctl start "$service"
-if ! steady "$port" "" "$data"; then
+if ! steady 10 "$port" "" "$data"; then
 	# Only if the old version cannot read the data anymore: go back to the copy made just before.
 	say "The previous version cannot use the data as it is now. Restoring $backup."
 	systemctl stop "$service"
 	mv "$data" "$data.broken-$(date +%s)"
 	tar -C "$(dirname "$data")" -xzpf "$backup"
 	systemctl start "$service"
-	steady "$port" "" "$data" || say "THE APP IS DOWN. Look at: journalctl -u $service"
+	steady 10 "$port" "" "$data" || say "THE APP IS DOWN. Look at: journalctl -u $service"
 fi
 refuse "it failed once live. The previous version is back"

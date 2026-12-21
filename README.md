@@ -132,11 +132,13 @@ To back up, stop the server and copy the `data` folder.
 
 ### Automatic updates
 
-Every push to `main` is tested and built by GitHub Actions, then published as a release. The server looks for a new release every minute with `deploy/update.sh`:
+Every push to `main` is tested and built by GitHub Actions, then published as a release. The server looks for a new release every 5 seconds with `deploy/update.sh`:
 
 1. It tries the new version on a copy of the data. If that fails, the site is not touched.
 2. It backs up the data (the last 10 backups stay in `/var/backups/cowork`) and switches. The site is down for a moment.
 3. If the new version does not work, the previous one comes back. A refused version is not tried again: push a fix.
+
+A push that only changes guides (`*.md` at the root) or `deploy/` is not deployed. A newer push replaces the one still running.
 
 The **Deploy** run on GitHub turns red when a version did not go live, if the `SITE_URL` secret holds the address of the site. On the server, `journalctl -u cowork-update` says why.
 
@@ -144,8 +146,8 @@ To set it up on a Linux server where the `cowork` service runs from `/opt/cowork
 
 ```bash
 install -m 755 deploy/update.sh /usr/local/sbin/cowork-update
-install -m 644 deploy/cowork-update.service deploy/cowork-update.timer /etc/systemd/system/
-systemctl daemon-reload && systemctl enable --now cowork-update.timer
+install -m 644 deploy/cowork-update.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now cowork-update
 ```
 
 The updater does not update itself. After changing it, install it again.

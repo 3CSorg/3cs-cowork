@@ -7,79 +7,98 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push replaces the one still running.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
-  contents: read
+  contents: write # To publish the release. Pull requests from forks only get to read.
+
+env:
+  SITE_URL: ${{ secrets.SITE_URL }}
+  # The same everywhere, so that Go compiles each package once.
+  CGO_ENABLED: 0
+  GOFLAGS: -trimpath
+  NEXT_TELEMETRY_DISABLED: 1
 
 jobs:
-  build:
+  deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Nothing to do if the site already runs the latest release, and only guides changed since.
+      - name: Compare with the site
+        id: site
+        if: github.event_name == 'push' && env.SITE_URL != ''
+        run: |
+          live=$(curl -s --max-time 10 "$SITE_URL/version.txt" || true)
+          latest=$(git ls-remote --tags origin 'build-*' | sort -t- -k2n | tail -n 1 | cut -f1)
+          if [ -n "$latest" ] && [ "$live" = "$latest" ] && git fetch -q --depth=1 origin "$latest" &&
+            git diff --quiet "$latest" HEAD -- . ':(exclude,glob)*.md' ':(exclude)deploy'; then
+            echo "same=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::The site already runs this code. Nothing to deploy."
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.site.outputs.same != 'true'
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: modules
+        if: steps.site.outputs.same != 'true'
+        with:
+          path: node_modules
+          key: modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.site.outputs.same != 'true'
         with:
           go-version-file: go.mod
-      - run: npm ci
-      - run: npm run check
-      - run: npm test
-      - run: npm run build
-      - name: Pack
+          cache-dependency-path: |
+            go.sum
+            .github/workflows/deploy.yml
+      - if: steps.site.outputs.same != 'true' && steps.modules.outputs.cache-hit != 'true'
+        run: npm ci
+      - name: Test, check and build
+        if: steps.site.outputs.same != 'true'
         run: |
-          mkdir -p pack
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o pack/cowork ./server
+          npm test > "$RUNNER_TEMP/tests.log" 2>&1 & tests=$!
+          built=0; { npm run check && npm run build; } || built=$?
+          tested=0; wait $tests || tested=$?
+          cat "$RUNNER_TEMP/tests.log"
+          [ $built = 0 ] && [ $tested = 0 ]
+      - name: Publish the release
+        if: github.event_name == 'push' && steps.site.outputs.same != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: build-${{ github.run_number }}
+        run: |
+          mkdir -p pack release
+          go build -o pack/cowork ./server
           cp -r out pack/out
           echo "$GITHUB_SHA" > pack/out/version.txt
-          mkdir release
           tar -C pack -czf release/cowork.tgz cowork out
           echo "$GITHUB_SHA $(sha256sum release/cowork.tgz | cut -d' ' -f1)" > release/release.txt
-      - if: github.event_name == 'push'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release
-          path: release
-          retention-days: 7
-
-  release:
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # One at a time. If several pushes wait, only the newest is released.
-    concurrency: release
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TAG: build-${{ github.run_number }}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release
-          path: release
-      - name: Publish the release
-        run: |
-          gh release view "$TAG" > /dev/null 2>&1 ||
-            gh release create "$TAG" release/* --target "$GITHUB_SHA" --latest --title "Build $GITHUB_RUN_NUMBER" \
-              --notes "Built from $GITHUB_SHA. The server installs the latest build by itself."
-      - name: Remove old builds
-        run: |
-          gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("build-"))' | tail -n +11 |
-            while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done
+          if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ] && gh release view "$TAG" > /dev/null 2>&1; then exit 0; fi
+          gh release create "$TAG" release/* --target "$GITHUB_SHA" --latest --title "Build $GITHUB_RUN_NUMBER" \
+            --notes "Built from $GITHUB_SHA. The server installs the latest build by itself."
       - name: Wait until it is live
-        env:
-          SITE_URL: ${{ secrets.SITE_URL }}
+        if: github.event_name == 'push' && steps.site.outputs.same != 'true'
         run: |
           if [ -z "$SITE_URL" ]; then echo "No SITE_URL secret, so this cannot be checked."; exit 0; fi
-          for _ in $(seq 48); do
+          for _ in $(seq 240); do
             if [ "$(curl -s --max-time 10 "$SITE_URL/version.txt")" = "$GITHUB_SHA" ]; then echo "Live."; exit 0; fi
-            sleep 10
+            sleep 2
           done
           echo "::error::This version did not go live. The server kept or restored the previous one."
           exit 1
+      - name: Remove old builds
+        if: github.event_name == 'push' && steps.site.outputs.same != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("build-"))' | tail -n +11 |
+            while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done
