@@ -69,7 +69,7 @@ jobs:
           key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
           restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
       - if: steps.site.outputs.same != 'true' && steps.modules.outputs.cache-hit != 'true'
-        run: npm ci
+        run: npm ci --no-audit --no-fund
       - name: Test, check and build
         if: steps.site.outputs.same != 'true'
         run: |
