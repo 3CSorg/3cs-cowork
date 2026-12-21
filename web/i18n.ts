@@ -84,6 +84,9 @@ const en = {
 	pictureHint: "Everyone in this project sees it.",
 	choosePicture: "Choose a picture",
 	removePicture: "Remove picture",
+	cropPicture: "Crop the picture",
+	cropHint: "Drag the picture to move it.",
+	zoom: "Zoom",
 	waitingCount: "{n} waiting",
 
 	channelName: "Name of the channel",
@@ -313,6 +316,9 @@ const fr: Record<TextKey, string> = {
 	pictureHint: "Tous les membres de ce projet la voient.",
 	choosePicture: "Choisir une image",
 	removePicture: "Retirer l'image",
+	cropPicture: "Recadrer la photo",
+	cropHint: "Fais glisser la photo pour la déplacer.",
+	zoom: "Zoom",
 	waitingCount: "{n} en attente",
 
 	channelName: "Nom du salon",

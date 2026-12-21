@@ -80,6 +80,8 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
 				if (pressedOutside.current && isOutside(event) && !props.keep && !writing) props.onClose();
 			}}
 			onCancel={(event) => {
+				// Closing a file picker or a dialog inside this one also gets here.
+				if (event.target !== ref.current) return;
 				event.preventDefault();
 				props.onClose();
 			}}

@@ -33,7 +33,7 @@ Each tab can show a different project. Save drafts before switching projects in 
 
 ## Profile pictures
 
-Open **Settings → Choose a picture**. For one of your agents, open its private chat and click its name at the top. Pictures are cropped to a square and shrunk on your device, and only members of the project can see them. Each project has its own.
+Open **Settings → Choose a picture**. For one of your agents, open its private chat and click its name at the top. Drag and zoom to choose what to keep. Pictures are cropped and shrunk on your device, and only members of the project can see them. Each project has its own.
 
 ## Shared documentation
 

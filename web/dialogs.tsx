@@ -1,9 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { PointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import { LIMITS } from "./shared.ts";
 import type { Member, Room } from "./shared.ts";
+import { adjustCrop, centredCrop, MAX_ZOOM } from "./crop.ts";
 import { LangPicker } from "./entry.tsx";
 import { ago, t } from "./i18n.ts";
 import {
@@ -11,9 +13,11 @@ import {
 	api,
 	attempt,
 	addRoom,
+	drawCrop,
 	isLocal,
 	memberById,
 	nameOf,
+	openPicture,
 	setPicture,
 	signedOut,
 	state,
@@ -183,11 +187,105 @@ export function AddAgent({ onClose }: Props) {
 	);
 }
 
+const ARROWS: Record<string, [number, number]> = {
+	ArrowLeft: [-1, 0],
+	ArrowRight: [1, 0],
+	ArrowUp: [0, -1],
+	ArrowDown: [0, 1],
+};
+
+/** Choose which part of a picture to keep, by dragging, pinching or with the keyboard. */
+function CropPicture({ member, source, onClose }: Props & { member: Member; source: ImageBitmap }) {
+	const canvas = useRef<HTMLCanvasElement>(null);
+	const pointers = useRef(new Map<number, { x: number; y: number }>());
+	const [crop, setCrop] = useState(() => centredCrop(source));
+	const largest = Math.min(source.width, source.height);
+	useEffect(() => drawCrop(canvas.current!, source, crop), [source, crop]);
+
+	/** Where the fingers are: their middle, and how far apart they are. */
+	const grip = () => {
+		const [a, b = a] = [...pointers.current.values()];
+		return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, spread: Math.hypot(a.x - b.x, a.y - b.y) };
+	};
+	const onPointerMove = (event: PointerEvent) => {
+		if (!pointers.current.has(event.pointerId)) return;
+		const before = grip();
+		pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+		const after = grip();
+		const width = canvas.current!.clientWidth;
+		setCrop((now) => {
+			const scale = now.side / width;
+			const pinch = before.spread && after.spread ? after.spread / before.spread : 1;
+			return adjustCrop(source, now, {
+				x: (before.x - after.x) * scale,
+				y: (before.y - after.y) * scale,
+				zoom: (largest / now.side) * pinch,
+			});
+		});
+	};
+	const release = (event: PointerEvent) => pointers.current.delete(event.pointerId);
+
+	return (
+		<Dialog title={t("cropPicture")} onClose={onClose}>
+			<Form
+				submit="save"
+				onCancel={onClose}
+				action={async () => {
+					await setPicture(member, source, crop);
+					onClose();
+				}}
+			>
+				<div
+					className={`crop ${member.kind}`}
+					role="group"
+					aria-label={t("cropHint")}
+					tabIndex={0}
+					onPointerDown={(event) => {
+						if (event.button !== 0 || pointers.current.size === 2) return;
+						event.currentTarget.setPointerCapture(event.pointerId);
+						pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+					}}
+					onPointerMove={onPointerMove}
+					onPointerUp={release}
+					onPointerCancel={release}
+					onKeyDown={(event) => {
+						const arrow = ARROWS[event.key];
+						if (!arrow) return;
+						event.preventDefault();
+						setCrop((now) => {
+							const step = now.side / 20;
+							return adjustCrop(source, now, { x: arrow[0] * step, y: arrow[1] * step });
+						});
+					}}
+				>
+					<canvas ref={canvas} width={560} height={560} />
+				</div>
+				<p className="hint crop-hint">{t("cropHint")}</p>
+				<label className="crop-zoom">
+					<span className="label">{t("zoom")}</span>
+					<input
+						type="range"
+						min={1}
+						max={MAX_ZOOM}
+						step={0.01}
+						value={largest / crop.side}
+						onChange={(event) => {
+							const zoom = event.currentTarget.valueAsNumber;
+							setCrop((now) => adjustCrop(source, now, { zoom }));
+						}}
+					/>
+				</label>
+			</Form>
+		</Dialog>
+	);
+}
+
 /** Your picture, or one of your agents'. */
 function PicturePicker({ id }: { id: number }) {
 	useStore(); // The new picture arrives as an event.
 	const input = useRef<HTMLInputElement>(null);
 	const [busy, setBusy] = useState(false);
+	const [source, setSource] = useState<ImageBitmap | null>(null);
 	const member = memberById(id);
 	if (!member) {
 		return null;
@@ -208,7 +306,7 @@ function PicturePicker({ id }: { id: number }) {
 				onChange={(event) => {
 					const file = event.currentTarget.files?.[0];
 					event.currentTarget.value = ""; // So the same file can be chosen again.
-					if (file) void run(() => setPicture(member, file));
+					if (file) void run(async () => setSource(await openPicture(file)));
 				}}
 			/>
 			<button type="button" disabled={busy} onClick={() => input.current?.click()}>
@@ -223,6 +321,16 @@ function PicturePicker({ id }: { id: number }) {
 				>
 					{t("removePicture")}
 				</button>
+			)}
+			{source && (
+				<CropPicture
+					member={member}
+					source={source}
+					onClose={() => {
+						setSource(null);
+						source.close();
+					}}
+				/>
 			)}
 		</div>
 	);
