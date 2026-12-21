@@ -1,5 +1,6 @@
 "use client";
 
+import { RoomBell } from "./notify-settings.tsx";
 import { type KeyboardEvent, type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { LIMITS, channelRecipients } from "./shared.ts";
@@ -90,6 +91,7 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 		<div className="page room">
 			<header className="page-head">
 				<RoomHeading room={room} other={other} onInfo={setInfo} />
+				<RoomBell room={room} />
 			</header>
 			<div
 				className="scroll messages"

@@ -1,5 +1,6 @@
 "use client";
 
+import { NotifySettings } from "./notify-settings.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -490,6 +491,7 @@ export function Settings({ onClose }: Props) {
 			)}
 			<h3>{t("language")}</h3>
 			<LangPicker />
+			<NotifySettings />
 			<h3>{t("personalKey")}</h3>
 			{key ? (
 				<>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useNotifications } from "./notify-settings.tsx";
 import { type ReactNode, useEffect, useState } from "react";
 import { loadBars } from "./bars.tsx";
 import { Entry, SaveKey } from "./entry.tsx";
@@ -12,6 +13,7 @@ import { Icon } from "./ui.tsx";
 export function Shell({ children }: { children: ReactNode }) {
 	const { status, newKey, online, toast, boot } = useStore();
 	const [menu, setMenu] = useState(false);
+	useNotifications();
 	useEffect(() => {
 		loadBars();
 		init();

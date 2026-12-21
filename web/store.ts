@@ -1,5 +1,6 @@
 "use client";
 
+import { closeNotifications } from "./notify.ts";
 import { useSyncExternalStore } from "react";
 import type { Project, Bootstrap, HubEvent, Lang, Member, Message, Push, Room, Waiting } from "./shared.ts";
 import type { Upload } from "./files.tsx";
@@ -413,6 +414,7 @@ export async function loadMessages(roomId: number, before?: number): Promise<voi
 
 export function markRead(room: Room): void {
 	if (room.lastReadId >= room.lastMessageId) return;
+	void closeNotifications(state.boot?.space.id + ":" + room.id).catch(() => {});
 	room.lastReadId = room.lastMessageId;
 	update();
 	api("POST", `/rooms/${room.id}/read`, { messageId: room.lastMessageId })
