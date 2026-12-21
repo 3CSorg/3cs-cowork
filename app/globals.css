@@ -546,7 +546,7 @@ textarea {
 	line-height: 20px;
 	text-align: center;
 }
-.menu-button,
+.tabs,
 .scrim {
 	display: none;
 }
@@ -2152,6 +2152,40 @@ dialog.profile {
 	}
 }
 
+/* A phone can be wider than the navigation breakpoint in landscape. */
+@media (max-width: 760px), (pointer: coarse) and (orientation: landscape) {
+	:root {
+		--top: env(safe-area-inset-top);
+		--bottom: env(safe-area-inset-bottom);
+		--left: env(safe-area-inset-left);
+		--right: env(safe-area-inset-right);
+		--height: var(--visible-height, 100dvh);
+		--offset: var(--visible-top, 0px);
+		overscroll-behavior: none;
+		-webkit-tap-highlight-color: transparent;
+		overflow-wrap: anywhere;
+	}
+	body {
+		position: fixed;
+		inset: var(--offset) 0 auto;
+		height: var(--height);
+		padding: var(--top) var(--right) var(--bottom) var(--left);
+	}
+	dialog,
+	dialog.preview {
+		inset: calc(var(--top) + var(--offset)) var(--right)
+			calc(100dvh - var(--height) - var(--offset) + var(--bottom)) var(--left);
+		max-height: calc(var(--height) - var(--top) - var(--bottom) - 16px);
+		max-width: calc(100vw - var(--left) - var(--right) - 16px);
+		overscroll-behavior: contain;
+	}
+	.toast {
+		left: calc((100vw + var(--left) - var(--right)) / 2);
+		bottom: calc(100dvh - var(--height) - var(--offset) + var(--bottom) + 64px);
+		max-width: calc(100vw - var(--left) - var(--right) - 32px);
+	}
+}
+
 @media (max-width: 760px) {
 	:root {
 		font-size: 15px;
@@ -2162,19 +2196,17 @@ dialog.profile {
 	}
 	button,
 	button.small {
-		min-height: 40px;
+		min-height: 44px;
 	}
-	:is(.link, .author, .heading-button, .reply-to) {
-		min-height: 0;
-	}
+
 	.nav-item,
 	.nav-title .square {
 		min-width: 44px;
 		min-height: 44px;
 	}
 	.square {
-		width: 40px;
-		height: 40px;
+		width: 44px;
+		height: 44px;
 	}
 	.shell {
 		grid-template-columns: minmax(0, 1fr);
@@ -2203,15 +2235,144 @@ dialog.profile {
 		border-radius: 0;
 		background: rgb(8 12 24 / 50%);
 	}
-	.menu-button {
+
+	.shell {
+		grid-template-rows: minmax(0, 1fr) auto;
+	}
+	.tabs {
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		border-top: 1px solid var(--border);
+		background: var(--side);
+	}
+	.tabs > :is(a, button) {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		align-items: center;
+		gap: 3px;
+		padding: 6px 0;
+		min-height: 54px;
+		font-size: clamp(11px, 3.2vw, 13px);
+		color: var(--muted);
+		text-decoration: none;
+	}
+	.tabs .icon {
+		width: 21px;
+		height: 21px;
+	}
+	.tabs .count {
 		position: absolute;
-		z-index: 1;
-		top: 6px;
-		left: 6px;
-		display: inline-grid;
+		top: 2px;
+		left: 56%;
+	}
+	.tabs > [aria-current="page"] {
+		color: var(--accent);
+		font-weight: 600;
+	}
+	[data-keyboard] .tabs,
+	.shell:has(.mockup) .tabs {
+		display: none;
+	}
+	.sidebar {
+		top: var(--offset);
+		bottom: auto;
+		height: var(--height);
+		padding-top: var(--top);
+		padding-left: calc(8px + var(--left));
+		padding-bottom: calc(8px + var(--bottom));
+	}
+	:is(a, button, input, select, summary, .check) {
+		touch-action: manipulation;
+	}
+	button:is(.author, .link, .heading-button, .reply-to, .avatar-button),
+	input:not([type="checkbox"]),
+	select,
+	summary,
+	.check,
+	.doc-list a {
+		min-height: 44px;
+	}
+	button,
+	.avatar-button,
+	.message-tools .square {
+		min-width: 44px;
+	}
+	.md table {
+		overflow-wrap: normal;
+	}
+	.doc .doc-title.grow {
+		flex-basis: 100%;
+	}
+	.segmented button,
+	.suggestions li,
+	.agent-toggle,
+	.doc-export {
+		min-height: 44px;
+	}
+	.suggestions {
+		max-height: calc(var(--height) * 0.45);
+		overflow: auto;
+	}
+	.message-tools .square {
+		height: 44px;
+		min-height: 44px;
+		width: 44px;
+	}
+	.message {
+		display: grid;
+		grid-template-columns: 44px minmax(0, 1fr);
+		gap: 0 6px;
+	}
+	.message .message-tools {
+		grid-column: 2;
+		position: static;
+		justify-self: end;
+		opacity: 1;
+		border: 0;
+		background: none;
+		color: var(--muted);
+	}
+	.room-foot,
+	.entry {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.room-foot {
+		padding-block: 4px 8px;
+	}
+	.composer textarea {
+		min-width: 0;
+		max-height: calc(var(--height) * 0.28);
+	}
+	.room .page-head .square {
+		flex: none;
+	}
+	.doc-tools > *,
+	.row > *,
+	.segmented,
+	.field,
+	fieldset {
+		min-width: 0;
+		max-width: 100%;
+	}
+	.segmented {
+		flex-wrap: wrap;
+	}
+	.page-head > h1.grow {
+		min-width: 0;
 	}
 	.page-head {
-		padding: 8px 14px 8px 52px;
+		flex: none;
+	}
+	.scroll,
+	.md pre,
+	.md table {
+		overscroll-behavior: contain;
+	}
+
+	.page-head {
+		padding: 6px 14px;
 	}
 	/* Who edited the doc goes under its buttons: there is no room beside them. */
 	.docs .page-head p {

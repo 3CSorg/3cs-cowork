@@ -49,6 +49,15 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 		if (loaded && target !== null) void jump(id, target);
 	}, [loaded, target]);
 
+	useLayoutEffect(() => {
+		const list = scroller.current;
+		if (!list) return;
+		const observer = new ResizeObserver(() => {
+			if (pinned.current && matchMedia("(max-width: 760px)").matches) list.scrollTop = list.scrollHeight;
+		});
+		observer.observe(list);
+		return () => observer.disconnect();
+	}, [room?.id]);
 	const lastId = thread?.list.at(-1)?.id;
 	useLayoutEffect(() => {
 		const element = scroller.current;
@@ -313,6 +322,7 @@ function MessageItem(props: {
 		state.replies.set(message.roomId, { ...message });
 		update();
 	};
+	const touching = useRef(false);
 	const canReply = props.canReply && !message.deleted;
 	const actions: MenuItem[] = [];
 	if (canReply) actions.push({ icon: "reply", label: t("reply"), action: reply });
@@ -336,7 +346,11 @@ function MessageItem(props: {
 			<article
 				id={`m-${message.id}`}
 				className={`message ${message.kind} ${grouped ? "grouped" : ""}`}
+				onPointerDown={(event) => {
+					touching.current = event.pointerType === "touch";
+				}}
 				onDoubleClick={(event) => {
+					if (touching.current) return;
 					if (!canReply || editing || has(event, "a, button, img, textarea, dialog, .context-menu")) return;
 					getSelection()?.removeAllRanges(); // The word the double click selected.
 					reply();
@@ -345,7 +359,7 @@ function MessageItem(props: {
 					// The browser's own menu stays for links, pictures, selected text and long presses.
 					const touch = (event.nativeEvent as PointerEvent).pointerType === "touch";
 					const selected = getSelection()?.isCollapsed === false;
-					if (actions.length === 0 || editing || touch || selected) return;
+					if (actions.length === 0 || editing || touching.current || touch || selected) return;
 					if (has(event, "a, img, textarea, dialog, .context-menu")) return;
 					event.preventDefault();
 					setMenu({ x: event.clientX, y: event.clientY });

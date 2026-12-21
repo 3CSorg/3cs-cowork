@@ -11,7 +11,7 @@ import { BarEdge, FoldNav } from "./bars.tsx";
 import { t } from "./i18n.ts";
 import { projectPath, attempt, openDm, partner, roomTitle, useStore, waitingCount } from "./store.ts";
 import { usePlace } from "./place.ts";
-import { Avatar, Icon } from "./ui.tsx";
+import { Avatar, Icon, needsBackFallback } from "./ui.tsx";
 
 const unread = (room: Room | undefined) => room !== undefined && room.lastMessageId > room.lastReadId;
 
@@ -39,7 +39,9 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 	const open = (member: Member) =>
 		void attempt(async () => {
 			const room = await openDm(member);
-			router.push(projectPath(`/room?id=${room.id}`));
+			const to = projectPath(`/room?id=${room.id}`);
+			if (history.state?.coworkOverlay) router.replace(to);
+			else router.push(to);
 			onNavigate();
 		});
 
@@ -189,6 +191,7 @@ function Item(props: ItemProps) {
 	return (
 		<Link
 			href={projectPath(props.to)}
+			replace={needsBackFallback()}
 			title={props.title}
 			className={`nav-item ${props.new ? "unread" : ""}`}
 			aria-current={props.current === props.to ? "page" : undefined}

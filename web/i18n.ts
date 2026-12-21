@@ -57,6 +57,8 @@ const en = {
 	refutedBy: "No longer true, says {name}",
 	alreadyAnswered: "This may already be answered",
 
+	inboxTab: "For you",
+	chatsTab: "Chats",
 	forYou: "Waiting for you",
 	nothingForYou: "Nobody is waiting for you.",
 	nothingForYouHint: "Questions, new answers and discussions to extend show up here.",
@@ -401,6 +403,8 @@ const fr: Record<TextKey, string> = {
 	refutedBy: "Plus vrai, d'après {name}",
 	alreadyAnswered: "On a peut-être déjà répondu à ça",
 
+	inboxTab: "Pour toi",
+	chatsTab: "Salons",
 	forYou: "On t'attend",
 	nothingForYou: "Personne ne t'attend.",
 	nothingForYouHint: "Les questions, les nouvelles réponses et les discussions à prolonger arrivent ici.",
