@@ -1263,10 +1263,38 @@ textarea {
 	margin-top: 0;
 }
 .md pre {
+	tab-size: 4;
 	padding: 10px 12px;
 	overflow: auto;
 	border-radius: var(--radius);
 	background: var(--side);
+}
+/* Colors for code. The rest of highlight.js's classes keep the text color. */
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+	color: var(--muted);
+}
+.hljs-comment {
+	font-style: italic;
+}
+:is(.hljs-keyword, .hljs-literal, .hljs-selector-tag, .hljs-name, .hljs-section) {
+	color: var(--accent);
+}
+:is(.hljs-string, .hljs-regexp, .hljs-addition) {
+	color: light-dark(#0b6b4f, #7fd6b0);
+}
+:is(.hljs-number, .hljs-symbol, .hljs-variable, .hljs-template-variable) {
+	color: var(--warn);
+}
+:is(.hljs-title, .hljs-attr, .hljs-attribute, .hljs-selector-class, .hljs-selector-id) {
+	color: light-dark(#7a2fb5, #d3a8ff);
+}
+:is(.hljs-type, .hljs-built_in) {
+	color: light-dark(#0a6480, #7fcbe8);
+}
+.hljs-deletion {
+	color: var(--danger);
 }
 .md :not(pre) > code {
 	padding: 1px 5px;

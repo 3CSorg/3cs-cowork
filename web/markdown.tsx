@@ -2,11 +2,40 @@
 
 import DOMPurify from "dompurify";
 import { Marked } from "marked";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { HLJSApi } from "highlight.js";
+
+// Its size only counts for people who have code to read.
+let highlighter: HLJSApi | undefined;
+let loading: Promise<unknown> | undefined;
+const loadHighlighter = () =>
+	(loading ??= import("highlight.js/lib/common").then(
+		(module) => (highlighter = module.default),
+		() => (loading = undefined), // Offline: the next block of code tries again.
+	));
+
+const GUESSED = "typescript python go rust java csharp php json bash css xml sql yaml diff".split(" ");
+
+/** The code as HTML with a span per colored word, or nothing to leave it plain. */
+function colored(code: string, name = ""): string | undefined {
+	if (!highlighter || code.length > 50_000) return;
+	const language = name.toLowerCase();
+	if (highlighter.getLanguage(language)) return highlighter.highlight(code, { language }).value;
+	if (name || code.length > 5_000) return;
+	// Low scores are mostly plain text, such as a log.
+	const guess = highlighter.highlightAuto(code, GUESSED);
+	return guess.relevance >= 5 ? guess.value : undefined;
+}
 
 const marked = new Marked({
 	gfm: true,
 	breaks: true,
+	renderer: {
+		code({ text, lang }) {
+			const html = colored(text, lang?.match(/^[^\s{:]+/)?.[0]);
+			return html !== undefined && `<pre><code>${html}\n</code></pre>\n`;
+		},
+	},
 	extensions: [
 		{
 			name: "mention",
@@ -44,7 +73,17 @@ function toHtml(source: string): string {
 }
 
 export function Markdown({ source }: { source: string }) {
-	const html = useMemo(() => toHtml(source), [source]);
+	const [ready, setReady] = useState(!!highlighter);
+	const hasCode = /```|~~~|^(?: {4}|\t)/m.test(source);
+	useEffect(() => {
+		if (!hasCode || ready) return;
+		let shown = true;
+		void loadHighlighter().then(() => shown && setReady(!!highlighter));
+		return () => {
+			shown = false;
+		};
+	}, [hasCode, ready]);
+	const html = useMemo(() => toHtml(source), [source, ready]);
 	// Safe: toHtml sanitizes it.
 	return <div className="md" dangerouslySetInnerHTML={{ __html: html }} />;
 }
