@@ -61,7 +61,8 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 	const phone = usePhone();
 	const [info, setInfo] = useState<number | null>(null);
 	const [touched, setTouched] = useState<number | null>(null);
-	const [firstUnread] = useState(room && room.lastReadId > 0 ? room.lastReadId : Number.MAX_SAFE_INTEGER);
+	/** What was read when the room opened. The line above the new messages stays there. */
+	const [readBefore] = useState(room && room.lastReadId > 0 ? room.lastReadId : Number.MAX_SAFE_INTEGER);
 
 	useEffect(() => {
 		if (room && !thread) {
@@ -70,6 +71,7 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 	}, [id, !thread]);
 
 	const me = boot?.me.id;
+	const firstNew = thread?.list.find((m) => m.id > readBefore && m.authorId !== me)?.id;
 	const unread = room ? (thread?.list.filter((m) => m.id > room.lastReadId && m.authorId !== me) ?? []) : [];
 
 	const fromEnd = (list: HTMLElement) => list.scrollHeight - list.scrollTop - list.clientHeight;
@@ -221,7 +223,7 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 						key={message.id}
 						message={message}
 						previous={thread.list[index - 1]}
-						firstUnread={firstUnread}
+						isNew={message.id === firstNew}
 						canReply={canWrite}
 						onAuthor={setInfo}
 						touched={touched === message.id}
@@ -399,7 +401,7 @@ const answersQuestion = (message: Message): boolean => {
 function MessageItem(props: {
 	message: Message;
 	previous: Message | undefined;
-	firstUnread: number;
+	isNew: boolean;
 	canReply: boolean;
 	onAuthor: (id: number) => void;
 	/** Its buttons show, on a phone. */
@@ -407,6 +409,7 @@ function MessageItem(props: {
 	onTouch: () => void;
 }) {
 	const { message, previous } = props;
+	const isNew = previous && props.isNew;
 	const [editing, setEditing] = useState(false);
 	const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 	const author = memberById(message.authorId);
@@ -414,7 +417,6 @@ function MessageItem(props: {
 	const owner = channel && author?.ownerId ? memberById(author.ownerId) : undefined;
 	const identity = owner ?? author;
 	const newDay = !previous || !sameDay(previous.createdAt, message.createdAt);
-	const isNew = previous && previous.id <= props.firstUnread && message.id > props.firstUnread;
 	const grouped =
 		!newDay &&
 		!isNew &&

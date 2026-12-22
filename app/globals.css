@@ -2638,6 +2638,12 @@ dialog.profile {
 	[data-keyboard] .tabs {
 		display: none;
 	}
+	@media (max-height: 500px) {
+		/* On its side with the keyboard open, a phone only has room for what is being written. */
+		[data-keyboard] .top:not(:has(input)) {
+			display: none;
+		}
+	}
 
 	/* Lists: conversations, people, and what the More tab holds. */
 	.line {
@@ -3327,8 +3333,10 @@ dialog.profile {
 	}
 	.message-tools .apart {
 		justify-content: center;
+		margin: 0;
 		margin-inline-start: auto;
 		padding: 0;
+		border: 0;
 	}
 	.more-below {
 		bottom: 8px;
@@ -3337,7 +3345,7 @@ dialog.profile {
 		display: flex;
 		min-height: 0;
 		max-height: 75%;
-		flex: none;
+		flex: 0 1 auto;
 		flex-direction: column;
 		padding-block: 6px 8px;
 	}
@@ -3388,6 +3396,7 @@ dialog.profile {
 		flex: none;
 		gap: 6px;
 		padding: 0 0 0 8px;
+		white-space: nowrap;
 	}
 	.suggestions {
 		position: static;
@@ -3502,6 +3511,9 @@ dialog.profile {
 	}
 	dialog .actions .quiet {
 		border-color: var(--border);
+	}
+	dialog .actions .icon {
+		display: none;
 	}
 	.dialog-head + p {
 		margin-top: 0;

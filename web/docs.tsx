@@ -398,14 +398,8 @@ export function DocsView({ openId }: { openId: number | null }) {
 		<div className="page docs-index">
 			<header className="page-head row">
 				<h1 className="grow">{t("docs")}</h1>
-				<button
-					type="button"
-					className="import"
-					title={t("importMarkdown")}
-					onClick={() => setDialog("import")}
-				>
-					<Icon name="push" />
-					<span>{t("importMarkdown")}</span>
+				<button type="button" onClick={() => setDialog("import")}>
+					{t("importMarkdown")}
 				</button>
 				<button type="button" className="primary" onClick={() => setDialog("new")}>
 					{t("newDoc")}
