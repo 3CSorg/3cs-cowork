@@ -6,6 +6,7 @@ import type { Upload } from "./files.tsx";
 import { canvasData } from "./compress.ts";
 import type { Crop } from "./crop.ts";
 import type { Bar, BarName } from "./bars.tsx";
+import { dropEarly, takeEarly } from "./early.ts";
 import { detectLang, errorText, setLang, t } from "./i18n.ts";
 
 export class ApiError extends Error {
@@ -128,7 +129,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 	}
 	let response: Response;
 	try {
-		response = await fetch(`/api${path}`, init);
+		response = await ((method === "GET" && takeEarly(path)) || fetch(`/api${path}`, init));
 	} catch {
 		throw new ApiError("server_error");
 	}
@@ -253,6 +254,7 @@ export function waitingCount(): number {
 }
 
 export function signedOut(): void {
+	dropEarly(); // Those requests were for whoever was signed in.
 	sessionStorage.removeItem("cowork-project");
 	const closing = socket;
 	socket = null;
@@ -299,7 +301,7 @@ function listen(): void {
 		const missed = retry > 0;
 		retry = 0;
 		update({ online: true });
-		if (missed) void catchUp();
+		void (missed ? catchUp() : refresh());
 	};
 	ws.onmessage = (event) => {
 		if (socket === ws) apply(JSON.parse(String(event.data)) as HubEvent);
@@ -325,6 +327,14 @@ function reconnect(ws: WebSocket): void {
 		if (reachable) listen();
 		else reconnect(ws);
 	}, delay);
+}
+
+/** What was loaded before the socket opened may have changed since. */
+async function refresh(): Promise<void> {
+	try {
+		await loadBoot();
+		await Promise.all([...state.threads.keys()].map((id) => loadMessages(id)));
+	} catch {} // What is on screen stays, and the socket reports what comes next.
 }
 
 /** After a break, reloads what may have changed meanwhile. */

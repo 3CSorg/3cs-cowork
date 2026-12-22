@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -20,6 +21,7 @@ import (
 // page is one file of the exported web app.
 type page struct {
 	body        []byte
+	zipped      []byte // Nil when it would not be smaller.
 	contentType string
 	policy      string
 }
@@ -83,6 +85,9 @@ func loadWeb(dir string) (http.Handler, error) {
 		if path.Ext(file) == ".sh" {
 			p.body = bytes.ReplaceAll(body, []byte("\r\n"), []byte("\n"))
 		}
+		if zipped := zip(p.body, gzip.BestCompression); len(zipped) < len(p.body) {
+			p.zipped = zipped
+		}
 		pages["/"+filepath.ToSlash(name)] = p
 		return nil
 	})
@@ -119,10 +124,35 @@ func (p page) headers(w http.ResponseWriter) {
 func (p page) serve(w http.ResponseWriter, r *http.Request) {
 	p.headers(w)
 	sum := sha256.Sum256(p.body)
-	w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:8])+`"`)
+	body, tag := p.body, hex.EncodeToString(sum[:8])
+	w.Header().Set("Vary", "Accept-Encoding")
+	if p.zipped != nil && acceptsZip(r) {
+		body, tag = p.zipped, tag+"-gzip"
+		w.Header().Set("Content-Encoding", "gzip")
+	}
+	w.Header().Set("ETag", `"`+tag+`"`)
 	w.Header().Set("Cache-Control", "no-cache")
 	if strings.HasPrefix(r.URL.Path, "/_next/static/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable") // Their names change with their content.
 	}
-	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(p.body))
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
+}
+
+func zip(data []byte, level int) []byte {
+	var out bytes.Buffer
+	w, _ := gzip.NewWriterLevel(&out, level) // Only fails for a level that does not exist.
+	w.Write(data)
+	w.Close()
+	return out.Bytes()
+}
+
+func acceptsZip(r *http.Request) bool {
+	for part := range strings.SplitSeq(r.Header.Get("Accept-Encoding"), ",") {
+		name, options, _ := strings.Cut(part, ";")
+		if strings.TrimSpace(name) == "gzip" {
+			q, isSet := strings.CutPrefix(strings.TrimSpace(options), "q=")
+			return !isSet || strings.Trim(q, "0.") != ""
+		}
+	}
+	return false
 }

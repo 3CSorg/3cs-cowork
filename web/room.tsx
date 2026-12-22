@@ -669,6 +669,7 @@ function Composer({ room }: { room: Room }) {
 	const files = uploads.get(room.id) ?? [];
 	const body = drafts.get(room.id) ?? "";
 	const [mode, setMode] = useState<"question" | "lead">("question");
+	const [, redraw] = useState(0);
 	const [busy, setBusy] = useState(false);
 	const [caret, setCaret] = useState(body.length);
 	const [choice, setChoice] = useState(0);
@@ -703,7 +704,7 @@ function Composer({ room }: { room: Room }) {
 
 	const write = (next: string, at: number) => {
 		drafts.set(room.id, next);
-		update();
+		redraw((n) => n + 1); // Only this box: redrawing every message at each key is slow.
 		setCaret(at);
 		setChoice(0);
 	};
