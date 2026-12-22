@@ -538,6 +538,7 @@ fieldset.field {
 	flex-wrap: wrap;
 }
 .nav-scroll {
+	isolation: isolate;
 	overflow: auto;
 	flex: 1;
 }
@@ -596,9 +597,19 @@ fieldset.field {
 }
 .nav-item[aria-current="page"],
 .nav-item[aria-current="page"]:hover:not(:disabled) {
-	background: var(--fill);
+	position: relative;
+	background: none;
 	color: var(--on-fill);
 	font-weight: 600;
+}
+/* Apart from the item and under all the text, so web/sidebar.tsx can slide it from one item to the next. */
+.nav-item[aria-current="page"]::before {
+	position: absolute;
+	z-index: -1;
+	inset: 0;
+	border-radius: var(--radius);
+	background: var(--fill);
+	content: "";
 }
 .nav-item[aria-current="page"] :is(.hash, .muted) {
 	color: inherit;
@@ -763,8 +774,21 @@ fieldset.field {
 		.only-compact {
 			display: inline;
 		}
-		.hash {
-			width: auto;
+		.hash:not(.only-compact) {
+			display: none;
+		}
+		.channel-tile {
+			display: grid;
+			width: 24px;
+			height: 24px;
+			flex: none;
+			place-items: center;
+			border-radius: 7px;
+			background: color-mix(in srgb, currentcolor 12%, transparent);
+			font-size: 0.86rem;
+			font-weight: 600;
+			line-height: 1;
+			text-transform: uppercase;
 		}
 		.agent-toggle {
 			text-align: center;
@@ -2738,33 +2762,99 @@ dialog.preview {
 	border-bottom: 1px solid var(--border);
 }
 .push {
-	padding: 14px 0;
-}
-.push + .push {
-	border-top: 1px solid var(--border);
+	margin-top: 14px;
+	padding: 14px 16px;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	background: var(--raised);
 }
 .push header {
 	display: flex;
-	align-items: baseline;
+	align-items: center;
 	flex-wrap: wrap;
 	justify-content: space-between;
-	gap: 0 12px;
+	gap: 2px 12px;
+	font-size: 0.93rem;
 }
-.push li {
-	margin-top: 4px;
-	overflow-wrap: anywhere;
-}
-.push code {
+.push h3 {
+	margin-top: 14px;
 	color: var(--muted);
+	font-size: 0.93rem;
 }
 .branch {
 	color: var(--muted);
 	font-weight: 400;
 }
+.push .branch {
+	display: inline-block;
+	margin-inline-start: 4px;
+	padding: 0 8px;
+	border-radius: 10px;
+	background: var(--accent-soft);
+	font-size: 0.86rem;
+	font-weight: 500;
+	line-height: 20px;
+}
+.commits,
+.threads {
+	margin: 10px 0 0;
+	padding: 0;
+	list-style: none;
+}
+.commits li,
+.threads li {
+	position: relative;
+	display: flex;
+	align-items: baseline;
+	gap: 16px;
+	padding: 5px 0;
+	overflow-wrap: anywhere;
+}
+.commits li {
+	padding-inline-start: 20px;
+}
+/* A dot for each commit, and the line that joins it to the next. */
+.commits li::before {
+	position: absolute;
+	top: calc(5px + 0.75em - 4px);
+	left: 0;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--accent);
+	content: "";
+}
+.commits li:not(:last-child)::after {
+	position: absolute;
+	top: calc(5px + 0.75em + 7px);
+	bottom: calc(3px - 0.75em);
+	left: 3.5px;
+	width: 1px;
+	background: var(--border);
+	content: "";
+}
+.commits small {
+	display: block;
+}
+.commits code {
+	color: var(--muted);
+	font-size: 0.86rem;
+}
+.threads .muted {
+	flex: none;
+	font-size: 0.86rem;
+}
+.more-commits {
+	margin-inline-start: 20px;
+	font-size: 0.93rem;
+}
 .push-actions {
 	display: flex;
-	gap: 16px;
-	margin-top: 8px;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	margin-top: 10px;
+	padding-top: 10px;
+	border-top: 1px solid var(--border);
 	font-size: 0.93rem;
 }
 
@@ -4135,9 +4225,6 @@ dialog.profile {
 	}
 	.push h2 {
 		font-size: 16px;
-	}
-	.push li {
-		margin-top: 8px;
 	}
 	.push-actions {
 		gap: 8px 24px;

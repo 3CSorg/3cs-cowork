@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Member, Room } from "./shared.ts";
 import { Projects } from "./projects.tsx";
 import { AddAgent, Invite, NewChannel, Profile, Settings } from "./dialogs.tsx";
@@ -23,11 +23,35 @@ import { Avatar, Icon, useGo } from "./ui.tsx";
 
 const unread = (room: Room | undefined) => room !== undefined && room.lastMessageId > room.lastReadId;
 
+/** Slides the blue of the current item over from the item that had it before. */
+function useSlide() {
+	const list = useRef<HTMLDivElement>(null);
+	const last = useRef<Element | null>(null);
+	// After every render, as a new private chat can get its item later than its address.
+	useLayoutEffect(() => {
+		const from = last.current;
+		const to = list.current?.querySelector('.nav-item[aria-current="page"]') ?? null;
+		last.current = to;
+		if (!from || !to || from === to || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		const a = from.getBoundingClientRect();
+		const b = to.getBoundingClientRect();
+		// Gone, or inside the closed list of agents.
+		if (!a.width || !b.width) return;
+		const start = [a.top - b.top, b.right - a.right, b.bottom - a.bottom, a.left - b.left];
+		to.animate(
+			{ inset: [start.map((side) => `${side}px`).join(" "), "0px"] },
+			{ duration: 100, easing: "ease-out", pseudoElement: "::before" },
+		);
+	});
+	return list;
+}
+
 /** The navigation of a wide screen. A phone has lists instead. */
 export function Sidebar() {
 	const { boot } = useStore();
 	const go = useGo();
 	const path = usePlace();
+	const list = useSlide();
 	const [dialog, setDialog] = useState<"projects" | "channel" | "agent" | "invite" | "settings" | null>(null);
 	const [managed, setManaged] = useState<number | null>(null);
 	if (!boot) {
@@ -69,7 +93,7 @@ export function Sidebar() {
 				<Icon name="chevron" />
 			</button>
 			{dialog === "projects" && <Projects onClose={close} />}
-			<div className="nav-scroll">
+			<div className="nav-scroll" ref={list}>
 				<div className="nav-group">
 					<Item current={path} to="/waiting" title={t("forYou")}>
 						<Icon name="inbox" />
@@ -108,7 +132,10 @@ export function Sidebar() {
 							title={roomTitle(room)}
 						>
 							<span className="hash" aria-hidden="true">
-								#<span className="only-compact">{Array.from(room.name)[0]}</span>
+								#
+							</span>
+							<span className="channel-tile only-compact" aria-hidden="true">
+								{Array.from(room.name)[0]}
 							</span>
 							<span className="grow">{room.name}</span>
 						</Item>

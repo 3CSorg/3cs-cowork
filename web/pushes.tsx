@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { LIMITS } from "./shared.ts";
-import type { Push, PushSource } from "./shared.ts";
+import type { Commit, Push, PushSource } from "./shared.ts";
 import { ago, errorText, fullDate, t } from "./i18n.ts";
 import { api, attempt, isLocal, nameOf, projectPath, showToast, update, useStore } from "./store.ts";
 import { PickAgent } from "./dialogs.tsx";
 import { CopyBlock, Dialog, Empty, Field, Form, Icon, Top, useKeptScroll, usePhone } from "./ui.tsx";
 
 const PAGE = LIMITS.pushPage;
+/** Commits shown at first. The others are one click away. */
+const FIRST = 5;
 
 export function PushesView() {
 	const { boot, pushes } = useStore();
@@ -109,16 +111,14 @@ export function PushesView() {
 									</time>
 								</p>
 							</header>
-							<ul>
-								{push.commits.map((commit) => (
-									<li key={commit.sha}>
-										<code>{commit.sha.slice(0, 7)}</code> {commit.message}
-									</li>
-								))}
-							</ul>
-							{push.total > push.commits.length && (
-								<p className="muted">{t("moreCommits", { n: push.total - push.commits.length })}</p>
-							)}
+							<Commits
+								commits={push.commits}
+								older={push.total - push.commits.length}
+								base={
+									push.url?.startsWith("https://github.com/") ? `https://github.com/${push.repo}` : undefined
+								}
+								by={push.pusher}
+							/>
 							<p className="push-actions">
 								<button type="button" className="link" onClick={() => setAsking(push)}>
 									{t("askSummary")}
@@ -145,6 +145,52 @@ export function PushesView() {
 			{connecting && <ConnectRepo onClose={() => setConnecting(false)} />}
 			{asking && <AskSummary push={asking} onClose={() => setAsking(null)} />}
 		</div>
+	);
+}
+
+/** Commits as a timeline, newest first. */
+function Commits(props: {
+	commits: Commit[];
+	/** How many more the push had than were kept. */
+	older?: number;
+	/** The repo's page on GitHub, if it has one. */
+	base?: string;
+	/** Already named above the list, so not repeated on each commit. */
+	by?: string;
+}) {
+	const [all, setAll] = useState(false);
+	const { commits, older = 0, base, by } = props;
+	const shown = all ? commits : commits.slice(0, FIRST);
+	const hidden = commits.length - shown.length;
+	return (
+		<>
+			<ul className="commits">
+				{shown.map((commit) => {
+					const sha = <code>{commit.sha.slice(0, 7)}</code>;
+					return (
+						<li key={commit.sha}>
+							<span className="grow">
+								{commit.message}
+								{commit.author && commit.author !== by && <small className="muted">{commit.author}</small>}
+							</span>
+							{base ? (
+								<a href={`${base}/commit/${commit.sha}`} target="_blank" rel="noopener noreferrer">
+									{sha}
+								</a>
+							) : (
+								sha
+							)}
+						</li>
+					);
+				})}
+			</ul>
+			{hidden > 0 && (
+				<button type="button" className="link more-commits" onClick={() => setAll(true)}>
+					{t("showMore")} ({hidden})
+				</button>
+			)}
+			{hidden === 0 && older > 0 && <p className="muted more-commits">{t("moreCommits", { n: older })}</p>}
+		</>
 	);
 }
 
@@ -179,27 +225,24 @@ function GitHubSummary({ source }: { source: PushSource }) {
 					)}
 				</span>
 			</header>
-			{data.commits.length > 0 && (
-				<ul>
-					{data.commits.map((c) => (
-						<li key={c.sha}>
-							<a href={`${base}/commit/${c.sha}`} target="_blank" rel="noopener noreferrer">
-								<code>{c.sha.slice(0, 7)}</code>
-							</a>{" "}
-							{c.message} <span className="muted">{c.author}</span>
-						</li>
-					))}
-				</ul>
-			)}
+			{data.commits.length > 0 && <Commits commits={data.commits} base={base} />}
 			{data.threads.length > 0 && (
 				<>
 					<h3>{t("ghThreads")}</h3>
-					<ul>
+					<ul className="threads">
 						{data.threads.map((item) => (
 							<li key={item.number}>
-								<a href={`${base}/${item.kind}/${item.number}`} target="_blank" rel="noopener noreferrer">
-									{item.kind === "pull" ? "PR" : "Issue"} #{item.number} · {item.title}
+								<a
+									className="grow"
+									href={`${base}/${item.kind}/${item.number}`}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									{item.title}
 								</a>
+								<span className="muted">
+									{item.kind === "pull" ? "PR" : "Issue"} #{item.number}
+								</span>
 							</li>
 						))}
 					</ul>
