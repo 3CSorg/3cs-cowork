@@ -32,6 +32,7 @@ import {
 	Top,
 	useBack,
 	useGo,
+	useKept,
 	useKeptScroll,
 	usePhone,
 } from "./ui.tsx";
@@ -234,8 +235,8 @@ export function DocsView({ openId }: { openId: number | null }) {
 	const folders = useFolders();
 	const { docsVersion, docFolder: folder, docDrafts } = useStore();
 
-	const [query, setQuery] = useState("");
-	const [archived, setArchived] = useState(false);
+	const [query, setQuery] = useKept("docs", "");
+	const [archived, setArchived] = useKept("docs archived", false);
 	const [docs, setDocs] = useState<Array<DocSummary> | null>(null);
 
 	useEffect(() => {

@@ -101,9 +101,6 @@ button {
 	cursor: pointer;
 	white-space: nowrap;
 }
-button:hover:not(:disabled) {
-	background: var(--hover);
-}
 button.small {
 	min-height: 26px;
 	padding: 2px 9px;
@@ -123,16 +120,25 @@ button:disabled {
 	color: var(--on-fill);
 	font-weight: 600;
 }
-.primary:hover:not(:disabled) {
-	background: var(--fill-hover);
-}
 .quiet {
 	border-color: transparent;
 	background: none;
 }
-.quiet:hover:not(:disabled) {
-	border-color: transparent;
-	background: var(--accent-soft);
+/* A finger would leave these on after it. */
+@media (hover: hover) {
+	button:hover:not(:disabled) {
+		background: var(--hover);
+	}
+	.primary:hover:not(:disabled) {
+		background: var(--fill-hover);
+	}
+	.quiet:hover:not(:disabled) {
+		border-color: transparent;
+		background: var(--accent-soft);
+	}
+	.message:hover {
+		background: var(--hover);
+	}
 }
 .danger {
 	color: var(--danger);
@@ -728,8 +734,10 @@ textarea {
 	background: none;
 	font: inherit;
 }
-.heading-button:hover {
-	text-decoration: underline;
+@media (hover: hover) {
+	.heading-button:hover {
+		text-decoration: underline;
+	}
 }
 .scroll {
 	min-height: 0;
@@ -819,9 +827,6 @@ textarea {
 	display: flex;
 	gap: 12px;
 	padding: 7px 20px;
-}
-.message:hover {
-	background: var(--hover);
 }
 .message.grouped {
 	margin-top: -4px;
@@ -2245,6 +2250,7 @@ dialog.profile {
 		overscroll-behavior: contain;
 	}
 	.toast {
+		right: auto;
 		left: calc((100vw + var(--left) - var(--right)) / 2);
 		bottom: calc(var(--hidden) + var(--bottom) + 16px);
 		max-width: calc(100vw - var(--left) - var(--right) - 32px);
@@ -2286,7 +2292,7 @@ dialog.profile {
 	button {
 		min-height: 40px;
 	}
-	button:not(.bar-line, .hotspot),
+	button:not(.bar-line, .hotspot, .add, .pwa-update),
 	.link {
 		position: relative;
 	}
@@ -2573,6 +2579,326 @@ dialog.profile {
 		font-size: 13px;
 	}
 
+	/* Under the bar at the top, where it covers neither the message box nor the buttons. */
+	.toast {
+		top: calc(var(--top) + var(--offset) + 64px);
+		bottom: auto;
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		width: max-content;
+		margin: 0;
+		padding: 11px 16px;
+		border: 0;
+		box-shadow: 0 6px 20px rgb(8 14 34 / 24%);
+		line-height: 20px;
+	}
+	.toast .link {
+		flex: none;
+		color: inherit;
+		font-weight: 600;
+	}
+	.toast[role="status"] {
+		padding: 4px 12px;
+		font-size: 13px;
+	}
+
+	/* Lists one looks things up in. */
+	.finder {
+		display: flex;
+		gap: 8px;
+		padding: 10px var(--edge) 6px;
+	}
+	.finder .square {
+		border-color: var(--border);
+		color: var(--muted);
+	}
+	.finder [aria-pressed="true"] {
+		border-color: var(--accent);
+		color: var(--accent);
+	}
+	.search input {
+		min-height: 44px;
+		border-color: var(--border);
+		appearance: none;
+	}
+	.search ::-webkit-search-cancel-button {
+		filter: grayscale(1);
+	}
+	:is(input, textarea, select):focus-visible {
+		outline-offset: -1px;
+	}
+	.top .search {
+		margin-inline-end: calc(var(--edge) - 5px);
+	}
+	.filtered {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 8px var(--edge) 4px;
+		color: var(--muted);
+		font-size: 14px;
+	}
+	.with-add {
+		padding-bottom: 84px;
+	}
+	.add {
+		position: absolute;
+		z-index: 1;
+		right: 16px;
+		bottom: 16px;
+		width: 52px;
+		height: 52px;
+		border-radius: 10px;
+		box-shadow: 0 6px 18px rgb(8 14 34 / 22%);
+		color: var(--on-fill);
+	}
+	.docs,
+	.docs > .page,
+	main > .page {
+		position: relative;
+	}
+	.lines.ruled li + li .line {
+		position: relative;
+	}
+	.lines.ruled li + li .line::before {
+		position: absolute;
+		inset: 0 0 auto var(--edge);
+		height: 1px;
+		background: var(--border);
+		content: "";
+	}
+	.lines.ruled .line {
+		align-items: flex-start;
+		padding-block: 11px;
+	}
+	.lines.ruled .line > .icon {
+		margin-top: 1px;
+	}
+	.lines.ruled .clamp {
+		margin-top: 2px;
+		line-height: 21px;
+	}
+	.line-text.wrap {
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+	.line-text.draft {
+		color: var(--accent);
+	}
+	.line-text.doubt {
+		color: var(--warn);
+	}
+	.empty {
+		margin-top: 12vh;
+	}
+	.empty-title {
+		font-size: 16px;
+	}
+
+	/* A choice that is on or off. */
+	.switch {
+		position: relative;
+		width: 44px;
+		height: 26px;
+		flex: none;
+		margin: 0;
+		appearance: none;
+		border-radius: 13px;
+		background: var(--control);
+		transition: background 0.15s;
+	}
+	.switch::after {
+		position: absolute;
+		top: 3px;
+		left: 3px;
+		width: 20px;
+		height: 20px;
+		border-radius: 50%;
+		background: #fff;
+		content: "";
+		transition: translate 0.15s;
+	}
+	.switch:checked {
+		background: var(--fill);
+	}
+	.switch:checked::after {
+		translate: 18px 0;
+	}
+
+	/* What waits for me. */
+	.column.waiting {
+		padding: 0 0 24px;
+	}
+	.waiting > section + section {
+		margin-top: 8px;
+	}
+	.waiting .card {
+		width: auto;
+		max-width: none;
+		margin: 0 0 0 var(--edge);
+		padding: 12px var(--edge) 14px 0;
+		border-width: 0 0 1px;
+		border-radius: 0;
+		background: none;
+	}
+	.waiting .card:last-child {
+		border: 0;
+	}
+	.card > .row {
+		display: grid;
+		grid-template-columns: 36px minmax(0, 1fr) auto;
+		gap: 0 10px;
+		line-height: 19px;
+	}
+	.card > .row .avatar {
+		width: 36px;
+		height: 36px;
+		grid-row: 1 / 3;
+		border-radius: 7px;
+		font-size: 13px;
+	}
+	.card > .row a {
+		grid-area: 2 / 2 / 3 / 4;
+		color: var(--muted);
+		font-size: 14px;
+		text-decoration: none;
+	}
+	.card > .row .strong {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.card > .row time {
+		font-size: 12px;
+	}
+	.card .md {
+		margin-top: 8px;
+	}
+	.ask {
+		display: flex;
+		min-height: 32px;
+		margin: 6px 0 0;
+		gap: 4px 16px;
+		font-size: 14px;
+	}
+	.ask .primary {
+		min-height: 36px;
+		padding-inline: 16px;
+		font-size: 15px;
+	}
+	.ask + .tell {
+		display: block;
+		margin-top: 6px;
+	}
+	.hint {
+		font-size: 14px;
+		line-height: 19px;
+	}
+	.quoted {
+		padding-inline-start: 10px;
+		border-inline-start: 2px solid var(--border);
+		color: var(--muted);
+		overflow-wrap: anywhere;
+	}
+
+	/* A doc: read, then written, with its buttons at the bottom. */
+	.bottom-bar {
+		display: flex;
+		flex: none;
+		gap: 10px;
+		padding: 8px var(--edge);
+		border-top: 1px solid var(--border);
+		background: var(--bg);
+	}
+	.bottom-bar button {
+		min-height: 44px;
+		font-size: 16px;
+	}
+	.bottom-bar button:not(.square) {
+		flex: 1;
+	}
+	.doc-read {
+		padding: 14px var(--edge) 32px;
+		font-size: 16px;
+		line-height: 25px;
+	}
+	.doc-read > * + * {
+		margin-top: 14px;
+	}
+	.doc-read .muted {
+		font-size: 14px;
+		line-height: 19px;
+	}
+	.doc-read .md :is(h1, h2) {
+		font-size: 20px;
+		line-height: 26px;
+	}
+	.doc-read .md h3 {
+		font-size: 17px;
+	}
+	.doc-read .note button {
+		margin-top: 10px;
+	}
+	.doc-edit {
+		display: flex;
+		min-height: 0;
+		flex: 1;
+		flex-direction: column;
+		overflow: auto;
+		overscroll-behavior: contain;
+	}
+	.doc-edit .note {
+		margin: 10px var(--edge) 0;
+	}
+	.doc-edit .note .actions {
+		margin-top: 10px;
+	}
+	.doc-edit > :is(input, textarea) {
+		padding: 10px var(--edge);
+		border: 0;
+		border-radius: 0;
+		outline: none;
+		background: none;
+	}
+	.doc-edit > .doc-title {
+		flex: none;
+		font-size: 20px;
+	}
+	.doc-edit > details {
+		flex: none;
+		margin-inline: var(--edge);
+		border-block: 1px solid var(--border);
+	}
+	.doc-edit > details[open] {
+		padding-bottom: 16px;
+	}
+	.doc-edit summary {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		color: var(--muted);
+		font-size: 14px;
+		list-style: none;
+	}
+	.doc-edit summary::-webkit-details-marker {
+		display: none;
+	}
+	.doc-edit summary .icon {
+		width: 18px;
+		height: 18px;
+	}
+	.doc-edit [open] > summary .icon {
+		rotate: 180deg;
+	}
+	.doc-edit > .doc-text {
+		min-height: 160px;
+		flex: 1;
+		line-height: 24px;
+		resize: none;
+	}
+
 	/* A conversation. */
 	.column,
 	.message,
@@ -2713,6 +3039,9 @@ dialog.profile {
 	.md table {
 		overflow-wrap: normal;
 	}
+	.md pre code {
+		font-size: 1em;
+	}
 
 	/* Dialogs come up from the bottom, within reach of the thumb. Their title and close button stay in view. */
 	dialog:not(.preview) {
@@ -2748,6 +3077,9 @@ dialog.profile {
 	}
 	.dialog-head .square {
 		margin: 0;
+	}
+	.form-error {
+		margin-top: 12px;
 	}
 	/* One veil and one sheet at a time. */
 	dialog dialog::backdrop {
@@ -2802,6 +3134,18 @@ dialog.profile {
 	box-shadow: 0 8px 24px rgb(8 14 34 / 18%);
 	color: var(--accent);
 	font-weight: 600;
+}
+@media (max-width: 760px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+	/* Never over what is being read or written: only the four lists show it. */
+	.pwa-update {
+		top: auto;
+		right: auto;
+		bottom: calc(58px + var(--bottom) + 16px);
+		left: calc(var(--left) + var(--edge));
+	}
+	.pwa-update:has(~ .shell):not(:has(~ .shell .tabs)) {
+		display: none;
+	}
 }
 
 /* ---------- notification settings ---------- */
@@ -2920,15 +3264,6 @@ dialog.profile {
 	display: none;
 }
 
-@media (max-width: 350px) {
-	.docs .page-head {
-		column-gap: 0;
-	}
-	.docs .page-head button:not(.square, .import) {
-		padding-inline: 5px;
-		font-size: 0.86rem;
-	}
-}
 @media (prefers-reduced-motion: reduce) {
 	* {
 		animation: none !important;

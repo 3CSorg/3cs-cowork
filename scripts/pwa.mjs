@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { en, fr } from "../web/i18n.ts";
 
 writeFileSync(
@@ -32,10 +32,22 @@ writeFileSync(
 <h1>3CS Cowork</h1><p>${en.offlinePage}</p><p lang="fr">${fr.offlinePage}</p></html>`,
 );
 
+const list = () =>
+	readdirSync("out", { recursive: true, withFileTypes: true })
+		.filter((f) => f.isFile())
+		.map((f) => (f.parentPath + "/" + f.name).replaceAll("\\", "/").slice(3));
+
+// On Windows, Next.js writes "__next.docs/__PAGE__.txt" but asks for "__next.docs.__PAGE__.txt". Without it, a
+// page opened after half a minute on another one stays blank.
+for (const file of list()) {
+	const [, folder, name] = /^(.*\/__next\.[^/]+)\/([^/]+)$/.exec(file) ?? [];
+	if (!folder) continue;
+	renameSync("out" + file, `out${folder}.${name}`);
+	rmdirSync("out" + folder);
+}
+
 // Pin every chunk, including lazy imports, to this build.
-const files = readdirSync("out", { recursive: true, withFileTypes: true })
-	.filter((f) => f.isFile())
-	.map((f) => (f.parentPath + "/" + f.name).replaceAll("\\", "/").slice(3));
+const files = list();
 const assets = files.filter((p) => p.startsWith("/_next/static/"));
 const pages = files
 	.filter((p) => p.endsWith(".html") || p.endsWith(".txt"))

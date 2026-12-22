@@ -21,11 +21,11 @@ export function matches(member: Pick<Member, "name" | "handle">, query: string):
 }
 
 /** People, then agents. Mine come first. */
-function Members(props: { query?: string; me?: boolean; onPick: (member: Member) => void }) {
+function Members(props: { query?: string; onPick: (member: Member) => void }) {
 	const { boot } = useStore();
 	const me = boot?.me.id;
 	const found = (boot?.members ?? [])
-		.filter((m) => !m.removed && (props.me || m.id !== me) && matches(m, props.query ?? ""))
+		.filter((m) => !m.removed && matches(m, props.query ?? ""))
 		.sort((a, b) => Number((b.ownerId ?? b.id) === me) - Number((a.ownerId ?? a.id) === me));
 	if (found.length === 0) return <Empty title={t("noResults")} />;
 	return (["human", "agent"] as const).map((kind) => {
@@ -80,7 +80,7 @@ export function PeopleView() {
 				</button>
 			</Top>
 			<div className="scroll" {...list}>
-				<Members me onPick={(member) => setOpen(member.id)} />
+				<Members onPick={(member) => setOpen(member.id)} />
 			</div>
 			{open === "add" && (
 				<Choices
