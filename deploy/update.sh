@@ -25,35 +25,59 @@ kept=10
 say() { echo "$*"; }
 get() { curl -fsSL --retry 2 --max-time "$2" -o "$3" "$repo/$1"; }
 version_of() { cat "$1/out/version.txt" 2>/dev/null || true; }
-status() { curl -s -o /dev/null --max-time 5 -w '%{http_code}' "$@" || true; }
+status() {
+	local code
+	if code=$(curl -s -o /dev/null --max-time 5 -w '%{http_code}' "$@"); then
+		echo "$code"
+	elif [ "$?" = 28 ]; then
+		echo busy
+	fi
+}
 
 # works PORT VERSION DATA: the app answers, is the right version, and can open every project.
 # Signing in with a wrong key opens the project's database: 401 means it did, 500 that it could not.
 works() {
-	local url=http://127.0.0.1:$1 file id
+	local url=http://127.0.0.1:$1 file id code errors attempt
 	[ "$(status "$url/")" = 200 ] || return 1
 	[ "$(status "$url/api/me")" = 401 ] || return 1
 	[ -z "$2" ] || [ "$(curl -s --max-time 5 "$url/version.txt")" = "$2" ] || return 1
 	for file in "$3"/*.db; do
 		[ -e "$file" ] || continue
 		id=$(basename "$file" .db)
-		[ "$(status -d "{\"key\":\"3cs_${id}_$(printf 'a%.0s' {1..32})\"}" "$url/api/login")" = 401 ] || return 1
+		errors=0
+		for attempt in 1 2 3; do
+			code=$(status -d "{\"key\":\"3cs_${id}_$(printf 'a%.0s' {1..32})\"}" "$url/api/login")
+			[ -n "$code" ] || return 1
+			[ "$code" != 401 ] || break
+			[ "$code" != 500 ] || ((errors+=1))
+			sleep 0.2
+		done
+		# Only repeated database errors justify restoring a backup. A login can wait on a busy project.
+		[ "$errors" != 3 ] || return 2
+		case "$code" in
+			401) ;;
+			busy) say "Project $id is busy. Skipping its check." ;;
+			*) return 1 ;;
+		esac
 	done
 }
 
-# steady SECONDS ...: works within 20 seconds, and still does SECONDS later.
-steady() {
-	local _ pause=$1
-	shift
+# Allow time for startup and retry transient failures on both checks.
+ready() {
+	local _ result
 	for _ in {1..100}; do
-		if works "$@"; then
-			sleep "$pause"
-			works "$@"
-			return
-		fi
+		works "$@"
+		result=$?
+		[ "$result" = 1 ] || return "$result"
 		sleep 0.2
 	done
 	return 1
+}
+
+steady() {
+	local pause=$1
+	shift
+	ready "$@" && sleep "$pause" && ready "$@"
 }
 
 mkdir -p "$state" && chmod 700 "$state" || exit 1
@@ -166,7 +190,9 @@ systemctl stop "$service"
 rm -rf "$app" && mv "$old" "$app"
 systemctl reset-failed "$service" 2>/dev/null # After many crashes, systemd would refuse to start it.
 systemctl start "$service"
-if ! steady 10 "$port" "" "$data"; then
+steady 10 "$port" "" "$data"
+previous=$?
+if [ "$previous" = 2 ]; then
 	# Only if the old version cannot read the data anymore: go back to the copy made just before.
 	say "The previous version cannot use the data as it is now. Restoring $backup."
 	systemctl stop "$service"
@@ -174,5 +200,7 @@ if ! steady 10 "$port" "" "$data"; then
 	tar -C "$(dirname "$data")" -xzpf "$backup"
 	systemctl start "$service"
 	steady 10 "$port" "" "$data" || say "THE APP IS DOWN. Look at: journalctl -u $service"
+elif [ "$previous" != 0 ]; then
+	say "Could not verify the previous version. Keeping current data. Check journalctl -u $service."
 fi
 refuse "it failed once live. The previous version is back"

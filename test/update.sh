@@ -21,6 +21,23 @@ curl() {
 		*/cowork.tgz) cp "$root/cowork.tgz" "$7" ;;
 		*:4000/version.txt) echo "$build" ;;
 		*:3000/version.txt) cat "$live/out/version.txt" ;;
+		*:3000/api/login)
+			if grep -qx "$build" "$live/out/version.txt"; then
+				touch "$db/new-write"
+				if [ ! -e "$root/first" ]; then touch "$root/first"; echo 401; return; fi
+				case "$scenario" in
+					busy) echo 000; return 28 ;;
+					retry) if [ ! -e "$root/retried" ]; then touch "$root/retried"; echo 500; return; fi ;;
+					*) echo 500; return ;;
+				esac
+			elif [ -e "$db/new-write" ]; then
+				case "$scenario" in
+					offline) echo 000; return 7 ;;
+					timeout) echo 000; return 28 ;;
+					broken) echo 500; return ;;
+				esac
+			fi
+			echo 401 ;;
 		*/api/*) echo 401 ;;
 		*/) echo 200 ;;
 		*) exit 1 ;;
@@ -55,5 +72,21 @@ for path in ../outside /outside; do
 	update extra --transform="s@^extra\$@$path@" && exit 1
 	[ ! -e "$root/tried" ]
 done
-update
-[ "$(cat "$live/out/version.txt")" = "$build" ]
+export scenario
+for scenario in busy retry offline timeout broken; do
+	rm -f "$root/first" "$db/new-write"
+	echo old >"$live/out/version.txt"
+	case "$scenario" in
+		busy|retry)
+			update
+			grep -qx "$build" "$live/out/version.txt" ;;
+		*)
+			update && exit 1
+			grep -qx old "$live/out/version.txt"
+			if [ "$scenario" = broken ]; then
+				[ ! -e "$db/new-write" ] && [ -f "$db/project.db" ] || exit 1
+			else
+				[ -f "$db/new-write" ]
+			fi ;;
+	esac
+done
