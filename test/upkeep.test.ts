@@ -13,7 +13,7 @@ it("puts a doc in doubt when a push changes what it covers, until someone edits 
 	const doc = await mathieu.call<Doc>("POST", "/docs", {
 		title: "Server",
 		body: "a",
-		covers: ["./server/", "web\\app.ts", "web/app.ts"],
+		covers: ["server/deep/hub.go", "server/deep", "./server/", "web\\app.ts", "web/app.ts"],
 	});
 	assert.deepEqual(doc.covers, ["server", "web/app.ts"]);
 
@@ -89,6 +89,8 @@ it("tells agents to update docs by default, and which ones", async () => {
 	assert.match(found.text, /"Server".* It covers server\/hub\.go/);
 	assert.match(found.text, /"Mention".* It mentions hub\.go/);
 	assert.match(found.text, /only tell your user: doc:\d+ "Web"$/);
+	const many = Array.from({ length: 499 }, (_, i) => `other/${i}.go`);
+	assert.match((await claude.tool("docs_to_update", { files: [...many, "server"] })).text, /"Server"/);
 	assert.match((await claude.tool("docs_to_update", { files: ["server"] })).text, /"Server"/);
 	assert.match((await claude.tool("docs_to_update", { files: ["lib/a.go"] })).text, /^No doc is linked/);
 	assert.equal((await claude.tool("docs_to_update", { files: ["C:/repo/a.go"] })).failed, true);

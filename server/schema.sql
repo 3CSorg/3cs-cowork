@@ -218,7 +218,7 @@ CREATE TABLE IF NOT EXISTS push_files (
 	path TEXT NOT NULL,
 	PRIMARY KEY (push_id, path)
 );
-CREATE INDEX IF NOT EXISTS push_files_path ON push_files (path);
+CREATE INDEX IF NOT EXISTS push_files_path_push ON push_files (path, push_id);
 -- The files or folders a doc describes, and who last made sure the doc is right.
 CREATE TABLE IF NOT EXISTS doc_files (
 	doc_id INTEGER NOT NULL,

@@ -342,7 +342,9 @@ func (t *tx) answer(agent Member, askID int64, body string, refs []string, last 
 		if err != nil {
 			return Message{}, err
 		}
-		sources = append(sources, source)
+		if !slices.Contains(sources, source) {
+			sources = append(sources, source)
+		}
 	}
 	if body, err = text(body, maxMessage, true); err != nil {
 		return Message{}, err

@@ -156,6 +156,7 @@ func (t *tx) messages(query string, args ...any) []Message {
 		m.Sources = fromJSON[[]Source](sources)
 		return m
 	}, selectMessages+query, args...)
+	pushChanges := map[string]Change{}
 	for i := range messages {
 		m := &messages[i]
 		m.Asks = t.asksOf(m.ID)
@@ -163,7 +164,7 @@ func (t *tx) messages(query string, args ...any) []Message {
 		m.Outdated = []Change{}
 		if m.Kind == "answer" {
 			m.Check = t.check(m.ID)
-			m.Outdated = t.changes(*m)
+			m.Outdated = t.changes(*m, pushChanges)
 		}
 	}
 	return messages

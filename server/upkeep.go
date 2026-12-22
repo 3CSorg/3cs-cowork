@@ -33,8 +33,13 @@ func (t *tx) setCovers(docID int64, paths []string) error {
 		}
 		t.exec("INSERT OR IGNORE INTO doc_files (doc_id, path) VALUES (?, ?)", docID, name)
 	}
+	t.exec("DELETE FROM doc_files AS c WHERE c.doc_id=? AND "+nestedCover, docID)
 	return nil
 }
+
+// Older docs can still have both a folder and paths inside it.
+const nestedCover = `EXISTS (SELECT 1 FROM doc_files parent WHERE parent.doc_id=c.doc_id
+	AND substr(c.path,1,length(parent.path)+1)=parent.path||'/')`
 
 // vouch records that someone made sure the doc is right, by writing it or by checking it.
 func (t *tx) vouch(docID int64, by Member) {
@@ -63,8 +68,8 @@ func (t *tx) addUpkeep(d *DocSummary) {
 	}, `SELECT COALESCE(m.owner_id, c.member_id), c.created_at FROM doc_checks c
 		LEFT JOIN members m ON m.id = c.member_id WHERE c.doc_id = ?`, d.ID)
 	// '0' is the character after '/', so the range holds everything inside a folder.
-	const touching = ` FROM doc_files c JOIN push_files f ON f.path = c.path OR (f.path > c.path || '/' AND f.path < c.path || '0')
-		JOIN pushes p ON p.id = f.push_id JOIN sources s ON s.id = p.source_id WHERE c.doc_id = ?1 AND p.created_at > ?2 `
+	const touching = ` FROM (SELECT path FROM doc_files c WHERE c.doc_id=?1 AND NOT ` + nestedCover + ` LIMIT 50) c CROSS JOIN push_files f ON f.path = c.path OR (f.path > c.path || '/' AND f.path < c.path || '0')
+		JOIN pushes p ON p.id = f.push_id JOIN sources s ON s.id = p.source_id WHERE p.created_at > ?2 `
 	// People update the doc, then push the code it describes. That push is no reason to doubt it.
 	expected, _ := first(t, func(scan scanner) (id int64) {
 		var owner, at int64
@@ -90,31 +95,67 @@ var commonNames = []string{"index", "main", "page", "layout", "route", "mod", "r
 // affected finds the docs that describe a file, and says why each one is there.
 func (t *tx) affected(files []string) (map[int64]string, error) {
 	why := map[int64]string{}
-	note := func(reason string, ids []int64) {
-		for _, id := range ids {
-			if why[id] == "" {
-				why[id] = reason
-			}
-		}
-	}
-	names := []string{}
+	// Check every explicit cover, even when a large change exceeds the
+	// incidental mention budget. Read each table just once.
+	paths := map[string]string{}
+	exact := map[string]bool{}
+	mentions := []string{}
 	for _, raw := range files {
 		name, err := repoPath(raw)
 		if err != nil {
 			return nil, err
 		}
-		names = append(names, name)
-		note("covers "+name, values[int64](t, `SELECT DISTINCT doc_id FROM doc_files WHERE path = ?1
-			OR substr(?1, 1, length(path) + 1) = path || '/' OR substr(path, 1, length(?1) + 1) = ?1 || '/'`, name))
-	}
-	for _, name := range names {
+		if exact[name] {
+			continue
+		}
+		exact[name] = true
+		for p := name; p != "." && p != "/"; p = path.Dir(p) {
+			if paths[p] == "" {
+				paths[p] = name
+			}
+		}
 		short := path.Base(name)
 		stem, _, isFile := strings.Cut(strings.ToLower(short), ".")
 		if !isFile || slices.Contains(commonNames, stem) {
 			short = name
 		}
-		note("mentions "+short, values[int64](t, "SELECT id FROM docs WHERE instr(body, ?) > 0", short))
+		if len(mentions) < 32 && !slices.Contains(mentions, short) {
+			mentions = append(mentions, short)
+		}
 	}
+	if len(mentions) == 0 {
+		return why, nil
+	}
+	list(t, func(scan scanner) int64 {
+		var id int64
+		var cover string
+		scan(&id, &cover)
+		if name := paths[cover]; name != "" {
+			why[id] = "covers " + name
+		} else {
+			for p := path.Dir(cover); p != "." && p != "/"; p = path.Dir(p) {
+				if exact[p] {
+					why[id] = "covers " + p
+					break
+				}
+			}
+		}
+		return id
+	}, "SELECT doc_id,path FROM doc_files")
+	list(t, func(scan scanner) int64 {
+		var id int64
+		var body string
+		scan(&id, &body)
+		if why[id] == "" {
+			for _, short := range mentions {
+				if strings.Contains(body, short) {
+					why[id] = "mentions " + short
+					break
+				}
+			}
+		}
+		return id
+	}, "SELECT id,body FROM docs WHERE NOT archived")
 	return why, nil
 }
 

@@ -39,7 +39,7 @@ func (t *tx) check(messageID int64) *Check {
 var githubFile = regexp.MustCompile(`^https://github\.com/([^/]+/[^/]+)/blob/[^/]+/([^?#]+)`)
 
 // changes finds what is different since an answer was written, or since someone confirmed it.
-func (t *tx) changes(m Message) []Change {
+func (t *tx) changes(m Message, pushChanges map[string]Change) []Change {
 	since := m.CreatedAt
 	if m.Check != nil && m.Check.Valid {
 		since = m.Check.At
@@ -55,7 +55,12 @@ func (t *tx) changes(m Message) []Change {
 			changes = append(changes, c)
 		}
 	}
+	seen := map[Source]bool{}
 	for _, s := range m.Sources {
+		if seen[s] {
+			continue
+		}
+		seen[s] = true
 		switch s.Type {
 		case "doc":
 			add(`SELECT 'doc', d.id, d.title, r.created_at FROM docs d JOIN doc_revisions r ON r.doc_id = d.id
@@ -66,9 +71,21 @@ func (t *tx) changes(m Message) []Change {
 		case "file":
 			add(touched+"WHERE f.path = ? AND p.created_at > ? ORDER BY p.id DESC", s.Ref, since)
 		case "push", "commit":
-			add(touched+`JOIN pushes cited ON cited.id = ? AND cited.source_id = p.source_id AND cited.id < p.id
-				WHERE p.created_at > ? AND f.path IN (SELECT path FROM push_files WHERE push_id = cited.id)
-				ORDER BY p.id DESC`, s.Ref, since)
+			// Find the newest change per cited push just once for this page.
+			c, known := pushChanges[s.Ref]
+			if !known {
+				c, _ = first(t, read, `SELECT 'file', p.id, f.path, p.created_at
+					FROM pushes cited JOIN push_files f ON f.push_id=cited.id
+					JOIN pushes p ON p.id=(
+						SELECT newer.push_id FROM push_files newer JOIN pushes other ON other.id=newer.push_id
+						WHERE newer.path=f.path AND newer.push_id>cited.id AND other.source_id=cited.source_id
+						ORDER BY newer.push_id DESC LIMIT 1)
+					WHERE cited.id=? ORDER BY p.id DESC, f.path LIMIT 1`, s.Ref)
+				pushChanges[s.Ref] = c
+			}
+			if c.At > since && !slices.Contains(changes, c) {
+				changes = append(changes, c)
+			}
 		case "url":
 			if link := githubFile.FindStringSubmatch(s.Ref); link != nil {
 				add(touched+`JOIN sources s ON s.id = p.source_id

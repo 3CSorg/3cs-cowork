@@ -70,7 +70,8 @@ it("marks an answer out of date when a file or doc it cites changes, until someo
 		`push:${cited}`,
 		"https://github.com/org/demo/blob/main/src/tabs.ts",
 	]) {
-		const { id } = await answered(greg, bot, general, PORT, "5433", [source]);
+		const { id } = await answered(greg, bot, general, PORT, "5433", [source, source]);
+		assert.equal((await last()).sources.length, 1);
 		await push("README.md");
 		assert.deepEqual((await last()).outdated, [], source);
 		const changing = await push("src/tabs.ts", "src/é.ts");
