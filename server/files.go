@@ -37,6 +37,9 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
 	if _, err := ask(h, allowed); err != nil {
 		return err
 	}
+	if newLine.MatchString(r.URL.Query().Get("name")) {
+		return fail("bad_request", 400)
+	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFile))
 	if tooBig := new(http.MaxBytesError); errors.As(err, &tooBig) {
 		return fail("file_too_big", 413)

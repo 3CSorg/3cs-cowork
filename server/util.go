@@ -142,7 +142,18 @@ func clip(s string, max int) string {
 	return s
 }
 
+var newLine = regexp.MustCompile(`(\r)?\n|[\r\v\f\x1c-\x1e\x{85}\x{2028}\x{2029}]`)
+
+func singleLine(value any, max int, required bool) (string, error) {
+	if s, ok := value.(string); ok && newLine.MatchString(s) {
+		return "", fail("bad_request", 400, "Use a single line.")
+	}
+	return text(value, max, required)
+}
+
 func firstLine(s string) string {
-	line, _, _ := strings.Cut(s, "\n")
-	return clip(strings.TrimRight(line, "\r"), 200)
+	if at := newLine.FindStringIndex(s); at != nil {
+		s = s[:at[0]]
+	}
+	return clip(s, 200)
 }

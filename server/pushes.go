@@ -35,6 +35,9 @@ func parseGitHub(body []byte) (*Push, string, error) {
 	if !ok || hook.Deleted || !sha.MatchString(hook.After) {
 		return nil, "", nil
 	}
+	if newLine.MatchString(branch) {
+		return nil, "", fail("bad_request", 400)
+	}
 	push := &Push{Branch: clip(branch, 200), Pusher: firstLine(hook.Pusher.Name)}
 	for _, c := range hook.Commits {
 		if sha.MatchString(c.ID) {
@@ -59,7 +62,7 @@ func parseGitHub(body []byte) (*Push, string, error) {
 // \x1f are the files it touched.
 func parseHook(body []byte) (*Push, string, error) {
 	lines := strings.Split(string(body), "\n")
-	if len(lines) < 4 || lines[0] == "" || !sha.MatchString(lines[1]) {
+	if len(lines) < 4 || lines[0] == "" || newLine.MatchString(lines[0]) || !sha.MatchString(lines[1]) {
 		return nil, "", fail("bad_request", 400, "The push hook sent something unreadable.")
 	}
 	push := &Push{Branch: clip(lines[0], 200), Pusher: firstLine(lines[2])}
@@ -98,7 +101,7 @@ func parseActivity(body []byte, repo string) (*GitHubActivity, error) {
 	if err := json.Unmarshal(body, &in); err != nil {
 		return nil, bad
 	}
-	line := func(s string) bool { return length(s) <= 200 && !strings.ContainsAny(s, "\r\n") }
+	line := func(s string) bool { return length(s) <= 200 && !newLine.MatchString(s) }
 	ok := repoName.MatchString(in.Repo) && strings.EqualFold(in.Repo, repo) &&
 		strings.Trim(in.Repo[strings.Index(in.Repo, "/")+1:], ".") != "" &&
 		len(in.Commits) <= 10 && len(in.Threads) <= 10

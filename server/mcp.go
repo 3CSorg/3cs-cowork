@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -350,7 +349,7 @@ func (b *toolbox) reading() {
 			lines := []string{"self (your owner and all their agents)"}
 			for _, room := range c.rooms(c.agent) {
 				if room.Kind == "channel" {
-					lines = append(lines, "#"+room.Name)
+					lines = append(lines, "#"+inline(room.Name))
 					continue
 				}
 				if room.isSelf() {
@@ -358,7 +357,7 @@ func (b *toolbox) reading() {
 				}
 				for _, id := range room.BetweenIDs {
 					if id != c.agent.ID {
-						lines = append(lines, "@"+c.names[id].Handle)
+						lines = append(lines, "@"+inline(c.names[id].Handle))
 					}
 				}
 			}
@@ -408,7 +407,7 @@ func (b *toolbox) reading() {
 					continue
 				}
 				base := "https://github.com/" + source.Repo
-				lines := []string{sprintf("# %s · synced %s", source.Repo, date(source.GitHub.SyncedAt))}
+				lines := []string{sprintf("# %s · synced %s", inline(source.Repo), date(source.GitHub.SyncedAt))}
 				for _, commit := range source.GitHub.Commits {
 					lines = append(lines, quote(sprintf("%s/commit/%s %s (%s)", base, commit.SHA, commit.Message, commit.Author)))
 				}
@@ -448,15 +447,15 @@ func (c *session) noActivity(repo string) string {
 	repos := []string{}
 	for _, source := range c.sources() {
 		if repo != "" && strings.EqualFold(source.Repo, repo) {
-			return sprintf("%s is connected, but its GitHub activity was never synced. %s", source.Repo, sync)
+			return sprintf("%s is connected, but its GitHub activity was never synced. %s", inline(source.Repo), sync)
 		}
-		repos = append(repos, source.Repo)
+		repos = append(repos, inline(source.Repo))
 	}
 	switch {
 	case len(repos) == 0:
 		return "No repo is connected to this project. A person can connect one in the app, under Pushes."
 	case repo != "":
-		return sprintf("%s is not connected to this project. Connected repos: %s.", repo, strings.Join(repos, ", "))
+		return sprintf("%s is not connected to this project. Connected repos: %s.", inline(repo), strings.Join(repos, ", "))
 	}
 	return sprintf("GitHub activity was never synced for the connected repos: %s. %s", strings.Join(repos, ", "), sync)
 }
@@ -520,7 +519,7 @@ func (c *session) news(about string) (string, error) {
 			line += ", you"
 		}
 		if m.Model != nil {
-			line += ", " + *m.Model
+			line += ", " + inline(*m.Model)
 		}
 		if m.isAgent() {
 			seen := "never"
@@ -542,7 +541,7 @@ func (c *session) news(about string) (string, error) {
 	}
 	for _, s := range c.sources() {
 		if s.GitHub != nil && (owner == nil || s.OwnerID == *owner) {
-			lines = append(lines, sprintf("GitHub: %s, synced %s. Use github_activity.", s.Repo, date(s.GitHub.SyncedAt)))
+			lines = append(lines, sprintf("GitHub: %s, synced %s. Use github_activity.", inline(s.Repo), date(s.GitHub.SyncedAt)))
 		}
 	}
 
@@ -593,7 +592,7 @@ func (b *toolbox) documents() {
 		Offset  int    `json:"offset,omitempty"`
 		Version int64  `json:"version,omitempty" jsonschema:"Require the same version across reads."`
 	}
-	add(b, "read_doc", "Read a doc", "Read Markdown and the version needed by edit_doc. For long documents, use find to locate a passage or continue with the returned offset and version.",
+	add(b, "read_doc", "Read a doc", "Read Markdown and the version needed by edit_doc. Remove the leading > and one space from each quoted body line before editing. For long documents, use find to locate a passage or continue with the returned offset and version.",
 		reads, limits{"offset": byDefault(0, between(0, maxDoc))}, func(c *session, in readInput) (string, error) {
 			doc, err := c.doc(in.DocID)
 			if in.Version != 0 {
@@ -613,11 +612,11 @@ func (b *toolbox) documents() {
 	}
 	add(b, "create_doc", "Create a doc", "Creates a shared doc in Markdown. Search first: editing an existing doc beats making a second one. Set covers when it describes code.",
 		writes, limits{"covers": maxItems(maxCovers)}, func(c *session, in createInput) (string, error) {
-			title, err := text(in.Title, maxTitle, true)
+			title, err := singleLine(in.Title, maxTitle, true)
 			if err != nil {
 				return "", err
 			}
-			folder, err := text(in.Folder, maxFolder, false)
+			folder, err := singleLine(in.Folder, maxFolder, false)
 			if err != nil {
 				return "", err
 			}
@@ -648,12 +647,12 @@ func (b *toolbox) documents() {
 			}
 			edit := docEdit{title: doc.Title}
 			if in.Title != nil {
-				if edit.title, err = text(*in.Title, maxTitle, true); err != nil {
+				if edit.title, err = singleLine(*in.Title, maxTitle, true); err != nil {
 					return "", err
 				}
 			}
 			if in.Folder != nil {
-				folder, err := text(*in.Folder, maxFolder, false)
+				folder, err := singleLine(*in.Folder, maxFolder, false)
 				if err != nil {
 					return "", err
 				}
@@ -662,7 +661,7 @@ func (b *toolbox) documents() {
 			if in.Covers != nil {
 				edit.covers = &in.Covers
 			}
-			if edit.note, err = text(in.Note, 200, false); err != nil {
+			if edit.note, err = singleLine(in.Note, 200, false); err != nil {
 				return "", err
 			}
 			if edit.body, err = replaceOnce(doc.Body, in.OldText, in.NewText); err != nil {
@@ -708,18 +707,18 @@ func (c *session) passage(doc Doc, find string, offset int) (string, error) {
 		archived = " (archived)"
 	}
 	if doc.Folder != "" {
-		folder = doc.Folder
+		folder = inline(doc.Folder)
 	}
 	upkeep := ""
 	if len(doc.Covers) > 0 {
-		upkeep = "\nCovers: " + strings.Join(doc.Covers, ", ")
+		upkeep = "\nCovers: " + inline(strings.Join(doc.Covers, ", "))
 	}
 	if len(doc.Outdated) > 0 {
 		upkeep += "\nPossibly out of date: " + describeChanges(doc.Outdated)
 	}
 	return sprintf("doc:%d \"%s\"%s\nFolder: %s\nVersion: %d\nLast edited by %s, %s%s\nOffset: %d of %d%s\n\n%s",
-		doc.ID, doc.Title, archived, folder, doc.Rev, c.who(doc.UpdatedBy), date(doc.UpdatedAt), upkeep, start, len(body), next,
-		string(utf16.Decode(body[start:end]))), nil
+		doc.ID, inline(doc.Title), archived, folder, doc.Rev, c.who(doc.UpdatedBy), date(doc.UpdatedAt), upkeep, start, len(body), next,
+		quote(string(utf16.Decode(body[start:end])))), nil
 }
 
 func replaceOnce(body, oldText, newText string) (string, error) {
@@ -747,9 +746,9 @@ func (c *session) who(id int64) string {
 		return "someone"
 	}
 	if !m.isAgent() {
-		return sprintf("@%s (person)", m.Handle)
+		return sprintf("@%s (person)", inline(m.Handle))
 	}
-	return sprintf("@%s (agent of @%s)", m.Handle, c.names[m.person()].Handle)
+	return sprintf("@%s (agent of @%s)", inline(m.Handle), inline(c.names[m.person()].Handle))
 }
 
 // forAgent is a message as agents read it. They see which files came with it, but not what is in them.
@@ -762,7 +761,7 @@ func (m Message) forAgent() string {
 	}
 	names := []string{}
 	for _, f := range m.Files {
-		names = append(names, sprintf("%s (%d KB)", f.Name, (f.Size+1023)/1024))
+		names = append(names, sprintf("%s (%d KB)", inline(f.Name), (f.Size+1023)/1024))
 	}
 	return strings.TrimSpace(sprintf("%s\n[Files you cannot open here: %s]", m.Body, strings.Join(names, ", ")))
 }
@@ -779,14 +778,14 @@ func (c *session) lines(messages []Message) string {
 		if m.ReplyTo != nil {
 			replies = sprintf(" (reply to message:%d)", *m.ReplyTo)
 		}
-		lines[i] = sprintf("[message:%d] %s %s%s: %s", m.ID, date(m.CreatedAt), c.who(m.AuthorID), replies, body)
+		lines[i] = sprintf("[message:%d] %s %s%s: %s", m.ID, date(m.CreatedAt), c.who(m.AuthorID), replies, quote(body))
 	}
 	return strings.Join(lines, "\n")
 }
 
 func (c *session) roomName(room Room) string {
 	if room.Kind == "channel" {
-		return "#" + room.Name
+		return "#" + inline(room.Name)
 	}
 	if room.isSelf() {
 		return "self"
@@ -819,11 +818,11 @@ func (c *session) roomBy(name string) (Room, error) {
 			if room.Name == strings.ToLower(strings.TrimPrefix(name, "#")) {
 				return room, nil
 			}
-			channels = append(channels, "#"+room.Name)
+			channels = append(channels, "#"+inline(room.Name))
 		}
 	}
 	if !strings.HasPrefix(name, "@") {
-		return Room{}, fail("not_found", 404, sprintf(`No room "%s". Channels: %s.`, name, strings.Join(channels, ", ")))
+		return Room{}, fail("not_found", 404, sprintf(`No room "%s". Channels: %s.`, inline(name), strings.Join(channels, ", ")))
 	}
 	other, err := c.memberByHandle(name)
 	if err != nil {
@@ -834,13 +833,13 @@ func (c *session) roomBy(name string) (Room, error) {
 			return room, nil
 		}
 	}
-	return Room{}, fail("not_found", 404, sprintf("You have no private chat with @%s yet.", other.Handle))
+	return Room{}, fail("not_found", 404, sprintf("You have no private chat with @%s yet.", inline(other.Handle)))
 }
 
 func (c *session) describePush(p Push) string {
-	lines := []string{sprintf("- push:%d %s, branch %s, %s, repo connected by %s", p.ID, p.Repo, p.Branch, date(p.CreatedAt), c.who(p.OwnerID))}
+	lines := []string{sprintf("- push:%d %s, branch %s, %s, repo connected by %s", p.ID, inline(p.Repo), inline(p.Branch), date(p.CreatedAt), c.who(p.OwnerID))}
 	for _, commit := range p.Commits {
-		lines = append(lines, sprintf("  - %s %s", commit.SHA[:7], commit.Message))
+		lines = append(lines, sprintf("  - %s %s", inline(clip(commit.SHA, 7)), inline(commit.Message)))
 	}
 	if older := p.Total - int64(len(p.Commits)); older > 0 {
 		lines = append(lines, sprintf("  (%d older commits not listed)", older))
@@ -851,14 +850,15 @@ func (c *session) describePush(p Push) string {
 func docTitle(d DocSummary) string {
 	folder := ""
 	if d.Folder != "" {
-		folder = "[" + d.Folder + "] "
+		folder = "[" + inline(d.Folder) + "] "
 	}
-	return sprintf(`doc:%d %s"%s"`, d.ID, folder, d.Title)
+	return sprintf(`doc:%d %s"%s"`, d.ID, folder, inline(d.Title))
 }
 
 func date(ms int64) string { return time.UnixMilli(ms).UTC().Format("2006-01-02 15:04 UTC") }
 
-var newLine = regexp.MustCompile(`\r\n|[\n\r\x{2028}\x{2029}]`)
+// Keep stored metadata on its own line, including values saved before validation.
+func inline(s string) string { return newLine.ReplaceAllString(s, " ") }
 
 // quote marks every line, so a message cannot pass for part of the tool's own text.
-func quote(body string) string { return "> " + newLine.ReplaceAllString(body, "\n> ") }
+func quote(body string) string { return "> " + newLine.ReplaceAllString(body, "$1\n> ") }

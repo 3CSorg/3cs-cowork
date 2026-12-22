@@ -290,7 +290,7 @@ var api = map[string]func(*call) (any, error){
 
 	"GET /api/pushes": func(c *call) (any, error) { return c.pushes(c.before(), pageSize, nil), nil },
 	"POST /api/sources": func(c *call) (any, error) {
-		repo, err := text(c.body["repo"], maxTitle, true)
+		repo, err := singleLine(c.body["repo"], maxTitle, true)
 		if err != nil {
 			return nil, err
 		}
@@ -317,14 +317,14 @@ func (c *call) fileIDs() ([]int64, error) {
 }
 
 func (c *call) docEdit() (edit docEdit, err error) {
-	if edit.title, err = text(c.body["title"], maxTitle, true); err != nil {
+	if edit.title, err = singleLine(c.body["title"], maxTitle, true); err != nil {
 		return edit, err
 	}
 	if edit.body, err = markdown(c.body["body"]); err != nil {
 		return edit, err
 	}
 	if folder, ok := c.body["folder"]; ok {
-		name, err := text(folder, maxFolder, false)
+		name, err := singleLine(folder, maxFolder, false)
 		if err != nil {
 			return edit, err
 		}

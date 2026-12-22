@@ -37,7 +37,7 @@ func (t *tx) memberByHandle(handle string) (Member, error) {
 	}
 	m, ok := first(t, readMember, selectMembers+"WHERE m.handle = ? AND m.removed_at IS NULL", name)
 	if !ok {
-		return m, fail("not_found", 404, sprintf("Nobody here is called @%s.", name))
+		return m, fail("not_found", 404, sprintf("Nobody here is called @%s.", inline(name)))
 	}
 	return m, nil
 }
@@ -164,11 +164,11 @@ func (t *tx) addMember(m Member) (int64, error) {
 
 // createSpace sets up a new project and returns its first member.
 func (t *tx) createSpace(body fields) (int64, error) {
-	spaceName, err := text(body["spaceName"], maxName, true)
+	spaceName, err := singleLine(body["spaceName"], maxName, true)
 	if err != nil {
 		return 0, err
 	}
-	name, err := text(body["name"], maxName, true)
+	name, err := singleLine(body["name"], maxName, true)
 	if err != nil {
 		return 0, err
 	}
@@ -192,7 +192,7 @@ func (t *tx) join(body fields) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	name, err := text(body["name"], maxName, true)
+	name, err := singleLine(body["name"], maxName, true)
 	if err != nil {
 		return 0, err
 	}
@@ -225,11 +225,11 @@ type newAgent struct {
 }
 
 func (t *tx) createAgent(me Member, body fields) (newAgent, error) {
-	name, err := text(body["name"], maxName, true)
+	name, err := singleLine(body["name"], maxName, true)
 	if err != nil {
 		return newAgent{}, err
 	}
-	model, err := text(body["model"], maxName, false)
+	model, err := singleLine(body["model"], maxName, false)
 	if err != nil {
 		return newAgent{}, err
 	}

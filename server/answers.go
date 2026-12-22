@@ -308,11 +308,11 @@ func (c *session) describeAnswer(a Answered) string {
 		}
 		switch s.Type {
 		case "url":
-			sources += s.Ref
+			sources += inline(s.Ref)
 		case "commit":
-			sources += "commit:" + s.Label
+			sources += "commit:" + inline(s.Label)
 		default:
-			sources += s.Type + ":" + s.Ref
+			sources += inline(s.Type + ":" + s.Ref)
 		}
 	}
 	return sprintf("## message:%d\nAsked by %s, %s:\n%s\nAnswered by %s, %s:\n%s%s\nStatus: %s", a.Answer.ID,
@@ -337,7 +337,7 @@ func fileSource(ref string) (Source, bool) {
 	name, ok := strings.CutPrefix(ref, "file:")
 	name = strings.TrimPrefix(strings.ReplaceAll(name, `\`, "/"), "./")
 	name = lineNumber.ReplaceAllString(name, "")
-	if !ok || name == "" || length(name) > 300 || strings.ContainsAny(name, "\r\n") || strings.HasPrefix(name, "/") ||
+	if !ok || name == "" || length(name) > 300 || newLine.MatchString(name) || strings.HasPrefix(name, "/") ||
 		strings.Contains(name, ":") || slices.Contains(strings.Split(name, "/"), "..") {
 		return Source{}, false
 	}

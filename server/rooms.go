@@ -70,11 +70,11 @@ func (t *tx) insertRoom(kind, name, topic string, dmKey *string) int64 {
 }
 
 func (t *tx) createChannel(me Member, body fields) (Room, error) {
-	name, err := text(body["name"], maxName, true)
+	name, err := singleLine(body["name"], maxName, true)
 	if err != nil {
 		return Room{}, err
 	}
-	topic, err := text(body["topic"], maxTitle, false)
+	topic, err := singleLine(body["topic"], maxTitle, false)
 	if err != nil {
 		return Room{}, err
 	}

@@ -512,7 +512,10 @@ var (
 func (t *tx) checkSource(viewer Member, raw string, destination int64) (Source, error) {
 	ref := strings.TrimSpace(raw)
 	invalid := func(why string) (Source, error) {
-		return Source{}, fail("bad_source", 400, sprintf(`Source "%s": %s Fix it, or leave it out.`, clip(ref, 80), why))
+		return Source{}, fail("bad_source", 400, sprintf(`Source "%s": %s Fix it, or leave it out.`, inline(clip(ref, 80)), why))
+	}
+	if newLine.MatchString(raw) {
+		return invalid("use a single line.")
 	}
 	if linkSource.MatchString(ref) {
 		return Source{Type: "url", Ref: ref, Label: ref}, nil

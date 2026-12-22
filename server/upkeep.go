@@ -14,9 +14,9 @@ const maxCovers = 50
 func repoPath(raw string) (string, error) {
 	name := strings.TrimRight(strings.ReplaceAll(strings.TrimSpace(raw), `\`, "/"), "/*")
 	source, ok := fileSource("file:" + name)
-	if !ok || source.Ref == "." || strings.Contains(source.Ref, "*") {
+	if newLine.MatchString(raw) || !ok || source.Ref == "." || strings.Contains(source.Ref, "*") {
 		return "", fail("bad_path", 400, sprintf(
-			`"%s" is not a file or folder of the repo. Write it from the root of the repo, such as server/hub.go or web.`, clip(raw, 80)))
+			`"%s" is not a file or folder of the repo. Write it from the root of the repo, such as server/hub.go or web.`, inline(clip(raw, 80))))
 	}
 	return source.Ref, nil
 }
@@ -181,5 +181,5 @@ func describeChanges(changes []Change) string {
 			reasons = append(reasons, sprintf("message:%s is no longer true", change.Ref))
 		}
 	}
-	return strings.Join(reasons, ", ")
+	return inline(strings.Join(reasons, ", "))
 }

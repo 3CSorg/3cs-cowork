@@ -87,7 +87,7 @@ it("updates a documented change over MCP without overwriting concurrent edits or
 	const first = await agent.tool("read_doc", { doc_id });
 	assert.match(first.text, /offset=11999, version=1/);
 	const next = await agent.tool("read_doc", { doc_id, version: 1, offset: 11999 });
-	assert.match(next.text, /📌\r\nabc/);
+	assert.match(next.text, /📌\r\n> abc/);
 	const read = await agent.tool("read_doc", { doc_id, find: "npm start" });
 	assert.match(read.text, /Run npm start to launch/);
 	const edit = {
@@ -272,4 +272,21 @@ it("shows agents only what tags their owner, until they ask for the whole channe
 	const found = (await agent.tool("search_messages", { search: "sujet" })).text;
 	assert.equal(found.match(/\[message:/g)?.length, 10);
 	assert.match(found, /There are more/);
+});
+
+it("keeps single-line metadata on one line in the app and tools", async () => {
+	const owner = await newSpace();
+	const agent = await owner.agent("Bot");
+	const name = "One\u0085Two";
+	for (const [path, body] of [
+		["/docs", { title: name, body: "" }],
+		["/docs", { title: "Plan", folder: name, body: "" }],
+		["/rooms", { name: "talk", topic: name }],
+		["/agents", { name }],
+		["/agents", { name: "Other", model: name }],
+		["/sources", { repo: name }],
+	] as const) {
+		assert.equal((await owner.raw("POST", path, body)).status, 400, path);
+	}
+	assert.equal((await agent.tool("create_doc", { title: name, body: "ok" })).failed, true);
 });

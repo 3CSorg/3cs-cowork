@@ -80,7 +80,7 @@ func (s *Screen) check(used map[string]bool) (err error) {
 	if s.ID == "" {
 		s.ID = freshID(used)
 	}
-	if s.Name, err = text(s.Name, maxTitle, false); err != nil {
+	if s.Name, err = singleLine(s.Name, maxTitle, false); err != nil {
 		return err
 	}
 	if err := checkBox(s.ID, &s.X, &s.Y, &s.W, &s.H); err != nil {
@@ -281,7 +281,7 @@ func (c *call) savedMockup() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	note, err := text(c.body["note"], 200, false)
+	note, err := singleLine(c.body["note"], 200, false)
 	if err != nil {
 		return nil, err
 	}
@@ -289,7 +289,7 @@ func (c *call) savedMockup() (any, error) {
 }
 
 func (c *call) mockupBody() (title string, design Design, err error) {
-	if title, err = text(c.body["title"], maxTitle, true); err == nil {
+	if title, err = singleLine(c.body["title"], maxTitle, true); err == nil {
 		design, err = asDesign(c.body["design"])
 	}
 	return title, design, err
@@ -352,7 +352,7 @@ func (b *toolbox) mockups() {
 	}
 	add(b, "create_mockup", "Draw a mockup", "Draws an interface mockup that people can then edit on a canvas, from your user's description. Put several screens side by side and use link to connect them, so the preview is clickable. "+howToDraw,
 		writes, limits{"screens": maxItems(maxScreens)}, func(c *session, in createInput) (string, error) {
-			title, err := text(in.Title, maxTitle, true)
+			title, err := singleLine(in.Title, maxTitle, true)
 			if err != nil {
 				return "", err
 			}
@@ -385,14 +385,14 @@ func (b *toolbox) mockups() {
 			if err != nil {
 				return "", err
 			}
-			title, err := text(in.Title, maxTitle, false)
+			title, err := singleLine(in.Title, maxTitle, false)
 			if err != nil {
 				return "", err
 			}
 			if title == "" {
 				title = m.Title
 			}
-			note, err := text(in.Note, 200, false)
+			note, err := singleLine(in.Note, 200, false)
 			if err != nil {
 				return "", err
 			}
