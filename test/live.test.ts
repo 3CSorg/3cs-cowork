@@ -2,15 +2,15 @@ import { afterEach, it } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import type { HubEvent } from "../web/shared.ts";
-import { ORIGIN, type Person, invite, newSpace } from "./helpers.ts";
+import { ORIGIN, Person, invite, newSpace } from "./helpers.ts";
 
 const open: WebSocket[] = [];
 afterEach(() => open.splice(0).forEach((socket) => socket.close()));
 
 /** A browser tab: collects what the server sends. */
-async function tab(person: Person) {
+async function tab(person: Person, project = "") {
 	const options = { headers: { cookie: person.cookie } } as unknown as string[];
-	const socket = new WebSocket(ORIGIN.replace("http", "ws") + "/api/ws", options);
+	const socket = new WebSocket(ORIGIN.replace("http", "ws") + "/api/ws?project=" + project, options);
 	open.push(socket);
 	const events: HubEvent[] = [];
 	socket.addEventListener("message", (e) => events.push(JSON.parse(String(e.data)) as HubEvent));
@@ -26,6 +26,22 @@ async function tab(person: Person) {
 	};
 	return { events, closed, until };
 }
+
+it("keeps only the requesting session across projects when replacing a personal key", async () => {
+	const owner = await newSpace();
+	const bot = await owner.agent("Bot");
+	const { id } = await owner.call<{ id: string }>("POST", "/projects", { spaceName: "Other" });
+	const login = await owner.raw("POST", "/login", { key: owner.key });
+	const other = new Person(login.headers.get("set-cookie")!.split(";")[0]!, owner.key);
+	const [home, linked, mine] = await Promise.all([tab(other), tab(other, id), tab(owner)]);
+	await owner.call("POST", "/key");
+	assert.equal((await other.raw("POST", "/key")).status, 401);
+	assert.equal((await other.raw("GET", "/me")).status, 401);
+	for (const socket of [home, linked]) assert.equal((await socket.closed)[0].code, 4002);
+	await owner.say(1, "Still here");
+	await mine.until("message");
+	assert.equal((await bot.rpc("tools/list", {})).status, 200);
+});
 
 it("sends updates live, but private messages only to those in the conversation", async () => {
 	const greg = await newSpace();

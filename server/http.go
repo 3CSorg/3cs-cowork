@@ -578,27 +578,46 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	for _, id := range append(projects, home.id) {
-		if h, err := s.hubs.get(id); err == nil && h != nil {
-			h.closeSession(session)
-		}
-	}
+	s.closeSessions(append(projects, home.id), []string{session})
 	s.setCookie(w, r, "", -1)
 	reply(w, done, nil)
 	return nil
 }
 
+func (s *Server) closeSessions(projects, sessions []string) {
+	if len(sessions) == 0 {
+		return
+	}
+	for _, id := range projects {
+		if h, err := s.hubs.get(id); err == nil && h != nil {
+			for _, session := range sessions {
+				h.closeSession(session)
+			}
+		}
+	}
+}
+
 func (s *Server) replaceKey(w http.ResponseWriter, r *http.Request) error {
-	home, me, err := s.account(r)
+	session := sessionKey(r)
+	home, err := s.home(session, "session")
 	if err != nil {
 		return err
 	}
+	var projects, revoked []string
 	key, err := ask(home, func(t *tx) (string, error) {
+		me, err := t.authenticate(session, "session")
+		if err != nil {
+			return "", err
+		}
+		projects = append(t.projectIDs(me.ID), home.id)
+		revoked = values[string](t, `DELETE FROM tokens WHERE member_id = ? AND kind = 'session'
+			AND hash <> ? RETURNING hash`, me.ID, hash(session))
 		t.exec("DELETE FROM notifications WHERE member_id = ?", me.ID)
 		t.exec("DELETE FROM tokens WHERE member_id = ? AND kind = 'key'", me.ID)
 		return t.issue(me.ID, "key"), nil
 	})
 	if err == nil {
+		s.closeSessions(projects, revoked)
 		reply(w, map[string]string{"key": key}, nil)
 	}
 	return err
@@ -795,6 +814,12 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer h.drop(tab)
+	// A linked project's registration can race with revocation in the home project.
+	if h.id != spaceOf(sessionKey(r)) {
+		if _, _, err := s.account(r); err != nil {
+			return err
+		}
+	}
 	// checkOrigin has already run, and it knows about the dev server.
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
