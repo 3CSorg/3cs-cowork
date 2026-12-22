@@ -30,4 +30,10 @@ it("keeps oversized paragraphs out of the synchronous Markdown parser", () => {
 	assert.equal(renderMarkdown("a!".repeat(100_000), parse), null);
 	assert.equal(renderMarkdown("a!\n".repeat(60_000), parse), null);
 	assert.equal(renderMarkdown("A normal paragraph.\n\n".repeat(4000), parse), "parsed");
+	assert.equal(renderMarkdown("| a!a!a!a!a! |\n".repeat(6000), parse), null);
+	// Long, but made of small parts.
+	assert.equal(renderMarkdown("- **one** item\n".repeat(4000), parse), "parsed");
+	assert.equal(renderMarkdown("| a | b |\n|---|---|\n" + "| c | d |\n".repeat(4000), parse), "parsed");
+	assert.equal(renderMarkdown("```js\n" + "const a = 1;\n".repeat(4000) + "```\nEnd.", parse), "parsed");
+	assert.equal(renderMarkdown("```\ncode\n```\n" + "a!\n".repeat(60_000), parse), null);
 });
