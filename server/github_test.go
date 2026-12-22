@@ -284,7 +284,8 @@ func TestConnectWithGitHub(t *testing.T) {
 	other.send("POST", "/api/github/connect", `{"repo":42}`, 403, nil)
 
 	// A repo connected by hand becomes the same one, whatever the case.
-	greg.send("POST", "/api/sources", `{"repo":"Org/Private"}`, 200, nil)
+	var manual newSource
+	friend.send("POST", "/api/sources", `{"repo":"Org/Private"}`, 200, &manual)
 	for range 2 {
 		greg.send("POST", "/api/github/connect", `{"repo":42}`, 200, nil)
 		me = Bootstrap{}
@@ -295,6 +296,14 @@ func TestConnectWithGitHub(t *testing.T) {
 		}
 	}
 
+	if me.Sources[0].OwnerID != me.Me.ID {
+		t.Error("GitHub source kept the manual owner")
+	}
+	shared := fake.shared
+	fake.shared = "[]"
+	greg.send("POST", "/api/github/connect", `{"repo":42}`, 403, nil)
+	fake.shared = shared
+
 	// Everyone in the project shares a minute between manual refreshes.
 	refresh := sprintf("/api/sources/%d/refresh", me.Sources[0].ID)
 	greg.send("POST", refresh, "{}", 200, nil)
@@ -304,6 +313,9 @@ func TestConnectWithGitHub(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := project.do(func(tx *tx) error {
+		if _, ok := value[int64](tx, "SELECT 1 FROM sources WHERE id=? AND secret=?", manual.Source.ID, manual.Secret); ok {
+			t.Error("manual secret retained")
+		}
 		tx.exec("UPDATE meta SET value = ? WHERE key = 'github_refresh'", now()-time.Minute.Milliseconds())
 		return nil
 	}); err != nil {

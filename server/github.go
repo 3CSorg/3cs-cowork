@@ -27,7 +27,7 @@ import (
 // project creates it once, from the app. After that, anyone signs in on GitHub and picks repos, and GitHub
 // reports every push by itself.
 //
-// Nobody's GitHub sign-in is kept: it only serves to list the repos that person can open.
+// Keep the sign-in in memory for five minutes to recheck access when connecting.
 type GitHub struct {
 	file string // The app's secrets. Not a .db file, as those are projects.
 	web  string
@@ -56,6 +56,7 @@ type visit struct {
 }
 
 type found struct {
+	token string
 	repos []githubRepo
 	until time.Time
 }
@@ -131,7 +132,7 @@ func (g *GitHub) back(state, account string) (visit, bool) {
 	return v, true
 }
 
-func (g *GitHub) remember(account string, repos []githubRepo) {
+func (g *GitHub) remember(account string, repos found) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for account, old := range g.repos {
@@ -139,18 +140,27 @@ func (g *GitHub) remember(account string, repos []githubRepo) {
 			delete(g.repos, account)
 		}
 	}
-	g.repos[account] = found{repos, time.Now().Add(visitLasts)}
+	const lifetime = 5 * time.Minute
+	repos.until = time.Now().Add(lifetime)
+	g.repos[account] = repos
+	time.AfterFunc(lifetime, func() {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		if time.Now().After(g.repos[account].until) {
+			delete(g.repos, account)
+		}
+	})
 }
 
-// reposOf returns nil when that person has to sign in on GitHub again.
-func (g *GitHub) reposOf(account string) []githubRepo {
+// reposOf returns an empty result when that person has to sign in on GitHub again.
+func (g *GitHub) reposOf(account string) found {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	f, ok := g.repos[account]
 	if !ok || time.Now().After(f.until) {
-		return nil
+		return found{}
 	}
-	return f.repos
+	return f
 }
 
 // ---------- asking GitHub ----------
@@ -280,10 +290,10 @@ func (g *GitHub) activity(ctx context.Context, repo githubRepo) (*GitHubActivity
 }
 
 // reposFor lists what the person who just came back with this code shares with the app.
-func (g *GitHub) reposFor(ctx context.Context, code string) ([]githubRepo, error) {
+func (g *GitHub) reposFor(ctx context.Context, code string) (found, error) {
 	app := g.current()
 	if app == nil {
-		return nil, fail("not_found", 404)
+		return found{}, fail("not_found", 404)
 	}
 	var signedIn struct {
 		Token string `json:"access_token"`
@@ -295,21 +305,26 @@ func (g *GitHub) reposFor(ctx context.Context, code string) ([]githubRepo, error
 		err = errors.New("GitHub refused the sign-in: " + signedIn.Error)
 	}
 	if err != nil {
-		return nil, err
+		return found{}, err
 	}
+	repos, err := g.sharedRepos(ctx, signedIn.Token)
+	return found{repos: repos, token: signedIn.Token}, err
+}
+
+func (g *GitHub) sharedRepos(ctx context.Context, token string) ([]githubRepo, error) {
 	const perPage = 100
 	repos := []githubRepo{}
 	for page := 1; ; page++ {
 		var installed struct{ Installations []struct{ ID int64 } }
 		address := sprintf("%s/user/installations?per_page=%d&page=%d", g.api, perPage, page)
-		if err := g.call(ctx, "GET", address, signedIn.Token, nil, &installed); err != nil {
+		if err := g.call(ctx, "GET", address, token, nil, &installed); err != nil {
 			return nil, err
 		}
 		for _, installation := range installed.Installations {
 			for page := 1; ; page++ {
 				var shared struct{ Repositories []githubRepo }
 				address := sprintf("%s/user/installations/%d/repositories?per_page=%d&page=%d", g.api, installation.ID, perPage, page)
-				if err := g.call(ctx, "GET", address, signedIn.Token, nil, &shared); err != nil {
+				if err := g.call(ctx, "GET", address, token, nil, &shared); err != nil {
 					return nil, err
 				}
 				for _, repo := range shared.Repositories {
@@ -368,7 +383,7 @@ func (s *Server) githubState(w http.ResponseWriter, r *http.Request) error {
 		Private bool   `json:"private"`
 	}
 	var choices []choice // null: sign in on GitHub first.
-	if repos := s.github.reposOf(account); repos != nil {
+	if repos := s.github.reposOf(account).repos; repos != nil {
 		choices = []choice{}
 		for _, repo := range repos {
 			choices = append(choices, choice{repo.ID, repo.Name, repo.Private})
@@ -526,7 +541,7 @@ func (s *Server) githubBack(w http.ResponseWriter, r *http.Request, account stri
 	if err != nil {
 		return v.project, err
 	}
-	if len(repos) == 0 && !v.installed {
+	if len(repos.repos) == 0 && !v.installed {
 		s.askToInstall(w, r, v)
 		return "", nil
 	}
@@ -545,10 +560,22 @@ func (s *Server) connectRepo(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	repos := s.github.reposOf(account)
-	i := slices.IndexFunc(repos, func(repo githubRepo) bool { return repo.ID == body.number("repo") })
+	choice := s.github.reposOf(account)
+	matches := func(repo githubRepo) bool { return repo.ID == body.number("repo") }
+	denied := fail("forbidden", 403, "Sign in on GitHub again to connect this repo.")
+	if !slices.ContainsFunc(choice.repos, matches) {
+		return denied
+	}
+	repos, err := s.github.sharedRepos(r.Context(), choice.token)
+	if isStatus(err, 401, 403) {
+		return denied
+	}
+	if err != nil {
+		return githubFailed(err)
+	}
+	i := slices.IndexFunc(repos, matches)
 	if i < 0 {
-		return fail("forbidden", 403, "Sign in on GitHub again to connect this repo.")
+		return denied
 	}
 	activity, err := s.github.activity(r.Context(), repos[i])
 	if err != nil {
@@ -615,6 +642,8 @@ func (t *tx) linkRepo(me Member, repo githubRepo) int64 {
 		(github_id = ?1 OR (github_id IS NULL AND repo = ?2 COLLATE NOCASE)) ORDER BY github_id IS NULL, id LIMIT 1`, repo.ID, repo.Name)
 	if !ok {
 		id = t.createSource(me, repo.Name).Source.ID
+	} else {
+		t.exec("UPDATE sources SET owner_id=?, secret=? WHERE id=? AND github_id IS NULL", me.ID, randomID(40), id)
 	}
 	t.exec("UPDATE sources SET repo = ?, github_id = ?, installation_id = ? WHERE id = ?", repo.Name, repo.ID, repo.Installation, id)
 	return id

@@ -134,7 +134,7 @@ Choisis **Push → Connecter un repo → Continuer avec GitHub**, partage les re
 
 **La première fois sur un serveur**, GitHub te demande de créer l'appli GitHub qui le relie à Cowork. C'est à la personne qui a créé le projet de le faire, en confirmant le nom proposé. L'appli peut seulement lire le code, les issues et les pull requests. Ses secrets sont dans `github.json`, dans le dossier des données. Si tu supprimes l'appli sur GitHub, supprime ce fichier et redémarre le serveur pour en créer une autre.
 
-Cowork ne garde pas ta connexion GitHub. Elle sert seulement à lister tes repos.
+Cowork garde ton jeton GitHub en mémoire pendant cinq minutes pour lister tes repos et vérifier à nouveau ton accès quand tu en connectes un. Il ne l'enregistre jamais sur disque.
 
 Tant que Cowork ne tourne que sur ton ordinateur, GitHub ne peut pas le joindre : choisis **Actualiser** dans Push pour voir les nouveautés.
 

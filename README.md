@@ -134,7 +134,7 @@ Choose **Pushes → Connect a repo → Continue with GitHub**, share the repos y
 
 **The first time on a server**, GitHub asks you to create the GitHub App that links it to Cowork. Whoever made the project does this, by confirming the suggested name. The app can only read code, issues and pull requests. Its secrets are in `github.json`, in the data folder. If you delete the app on GitHub, delete that file and restart the server to create another one.
 
-Cowork does not keep your GitHub sign-in. It only uses it to list your repos.
+Cowork keeps your GitHub token in memory for five minutes to list your repos and check your access again when you connect one. It never saves the token to disk.
 
 While Cowork only runs on your computer, GitHub cannot reach it: choose **Refresh** under Pushes to see what is new.
 
