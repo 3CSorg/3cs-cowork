@@ -17,7 +17,7 @@ import {
 	type Mode,
 } from "./notify.ts";
 import type { Room } from "./shared.ts";
-import { Dialog, useGo } from "./ui.tsx";
+import { Dialog, Icon, Pick, useGo, usePhone } from "./ui.tsx";
 
 export function useNotifications() {
 	const go = useGo();
@@ -163,7 +163,9 @@ export function RoomBell({ room }: { room: Room }) {
 	);
 }
 
-export function NotifyPanel({ room, close }: { room?: Room; close: () => void }) {
+export function NotifyPanel({ room: opened, close }: { room?: Room; close: () => void }) {
+	const phone = usePhone();
+	const [room, setRoom] = useState(opened);
 	const [prefs, setPrefs] = useState<Preferences>();
 	const [failed, setFailed] = useState(false);
 	const [off, setOff] = useState(false);
@@ -200,20 +202,93 @@ export function NotifyPanel({ room, close }: { room?: Room; close: () => void })
 			setSaving(false);
 		});
 	}
+	const roomModes = (r: Room) =>
+		[
+			["", t("notifyInherit")],
+			["all", t("notifyAll")],
+			...(r.kind === "channel" ? [["tags", t("notifyTags")] as const] : []),
+			["none", t("notifyNone")],
+		] as const;
+	const setMode = (r: Room, value: string) => save({ rooms: { [r.id]: (value || null) as Mode | null } });
 	function picker(r: Room) {
 		return (
 			<label key={r.id}>
 				{roomLabel(r.id)}
-				<select
-					value={prefs?.rooms[r.id] ?? ""}
-					onChange={(e) => save({ rooms: { [r.id]: (e.target.value || null) as Mode | null } })}
-				>
-					<option value="">{t("notifyInherit")}</option>
-					<option value="all">{t("notifyAll")}</option>
-					{r.kind === "channel" && <option value="tags">{t("notifyTags")}</option>}
-					<option value="none">{t("notifyNone")}</option>
+				<select value={prefs?.rooms[r.id] ?? ""} onChange={(e) => setMode(r, e.target.value)}>
+					{roomModes(r).map(([value, text]) => (
+						<option key={value} value={value}>
+							{text}
+						</option>
+					))}
 				</select>
 			</label>
+		);
+	}
+	const kinds = Object.entries(groups).map(([group, kinds]) => (
+		<section key={group}>
+			<h3>{t(group as TextKey)}</h3>
+			{kinds.map((kind) => (
+				<label key={kind}>
+					<input
+						type="checkbox"
+						checked={!!prefs?.project[kind]}
+						onChange={(e) => save({ project: { [kind]: e.target.checked } })}
+					/>
+					{t(("notify_" + kind) as TextKey)}
+				</label>
+			))}
+		</section>
+	));
+	if (phone) {
+		const preset = prefs ? detectPreset(prefs.project) : "notifyDefault";
+		return (
+			<Dialog title={room ? roomLabel(room.id) : t("notifyTitle")} onClose={close} className="notify">
+				{(!room || off) && <Device />}
+				{!prefs ? (
+					<p className="muted">{t(failed ? "notifyFailed" : "loading")}</p>
+				) : room ? (
+					<>
+						<h3>{t("notifyTitle")}</h3>
+						<Pick
+							label={t("notifyTitle")}
+							value={prefs.rooms[room.id] ?? ""}
+							options={roomModes(room)}
+							onPick={(value) => setMode(room, value)}
+						/>
+						<div className="lines apart">
+							<button type="button" className="line" onClick={() => setRoom(undefined)}>
+								<span className="grow">{t("notifyWhole", { name: boot?.space.name ?? "" })}</span>
+								<Icon name="next" />
+							</button>
+						</div>
+					</>
+				) : (
+					<>
+						<h3>{boot?.space.name}</h3>
+						<Pick
+							label={boot?.space.name ?? ""}
+							value={preset}
+							options={[...presets, ...(preset === "notifyCustom" ? (["notifyCustom"] as const) : [])].map(
+								(k) => [k, t(k)] as const,
+							)}
+							onPick={(value) => value !== "notifyCustom" && save({ project: projectPreset(value) })}
+						/>
+						<PauseSettings account={prefs.account} save={save} />
+						<details>
+							<Fold label="notifyFine" />
+							{kinds}
+						</details>
+						<details>
+							<Fold label="notifyRooms" />
+							{boot?.rooms.map(picker)}
+						</details>
+						<details>
+							<Fold label="notifyAccount" />
+							<AccountSettings account={prefs.account} save={save} />
+						</details>
+					</>
+				)}
+			</Dialog>
 		);
 	}
 	return (
@@ -250,25 +325,12 @@ export function NotifyPanel({ room, close }: { room?: Room; close: () => void })
 							</label>
 							<details>
 								<summary>{t("notifyFine")}</summary>
-								{Object.entries(groups).map(([group, kinds]) => (
-									<section key={group}>
-										<h3>{t(group as TextKey)}</h3>
-										{kinds.map((kind) => (
-											<label key={kind}>
-												<input
-													type="checkbox"
-													checked={prefs.project[kind]}
-													onChange={(e) => save({ project: { [kind]: e.target.checked } })}
-												/>
-												{t(("notify_" + kind) as TextKey)}
-											</label>
-										))}
-									</section>
-								))}
+								{kinds}
 								<details>
 									<summary>{t("notifyRooms")}</summary>
 									{boot?.rooms.map(picker)}
 								</details>
+								<h3>{t("notifyAccount")}</h3>
 								<AccountSettings account={prefs.account} save={save} />
 							</details>
 						</>
@@ -279,26 +341,70 @@ export function NotifyPanel({ room, close }: { room?: Room; close: () => void })
 	);
 }
 
-function AccountSettings({
-	account,
-	save,
-}: {
+function Fold({ label }: { label: TextKey }) {
+	return (
+		<summary>
+			{t(label)}
+			<Icon name="chevron" />
+		</summary>
+	);
+}
+
+interface AccountProps {
 	account: Preferences["account"];
 	save: (change: Changes) => void;
-}) {
-	const { quiet, pausedUntil, preview } = account;
-	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-	function schedule(change: Partial<typeof quiet>) {
-		save({ account: { quiet: { ...quiet, ...change, timeZone: zone } } });
-	}
+}
+
+function PauseSettings({ account: { pausedUntil }, save }: AccountProps) {
 	const tomorrow = new Date();
 	tomorrow.setDate(tomorrow.getDate() + 1);
 	tomorrow.setHours(8, 0, 0, 0);
 	const forever = Date.UTC(9999, 0);
 	const paused = pausedUntil && pausedUntil > Date.now();
 	return (
+		<label>
+			{t("notifyPause")}
+			<select
+				value={paused ? (pausedUntil >= forever ? "forever" : "until") : "resume"}
+				onChange={(e) => {
+					const value = e.target.value;
+					save({
+						account: {
+							pausedUntil:
+								value === "resume"
+									? null
+									: value === "hour"
+										? Date.now() + 3600000
+										: value === "morning"
+											? +tomorrow
+											: forever,
+						},
+					});
+				}}
+			>
+				<option value="resume">{t("notifyResume")}</option>
+				{paused && (
+					<option disabled value="until">
+						{new Date(pausedUntil).toLocaleString(currentLang())}
+					</option>
+				)}
+				<option value="hour">{t("notifyHour")}</option>
+				<option value="morning">{t("notifyMorning")}</option>
+				<option value="forever">{t("notifyForever")}</option>
+			</select>
+		</label>
+	);
+}
+
+function AccountSettings({ account, save }: AccountProps) {
+	const phone = usePhone();
+	const { quiet, preview } = account;
+	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	function schedule(change: Partial<typeof quiet>) {
+		save({ account: { quiet: { ...quiet, ...change, timeZone: zone } } });
+	}
+	return (
 		<>
-			<h3>{t("notifyAccount")}</h3>
 			<label>
 				<input
 					type="checkbox"
@@ -307,37 +413,7 @@ function AccountSettings({
 				/>
 				{t("notifyPreview")}
 			</label>
-			<label>
-				{t("notifyPause")}
-				<select
-					value={paused ? (pausedUntil >= forever ? "forever" : "until") : "resume"}
-					onChange={(e) => {
-						const value = e.target.value;
-						save({
-							account: {
-								pausedUntil:
-									value === "resume"
-										? null
-										: value === "hour"
-											? Date.now() + 3600000
-											: value === "morning"
-												? +tomorrow
-												: forever,
-							},
-						});
-					}}
-				>
-					<option value="resume">{t("notifyResume")}</option>
-					{paused && (
-						<option disabled value="until">
-							{new Date(pausedUntil).toLocaleString(currentLang())}
-						</option>
-					)}
-					<option value="hour">{t("notifyHour")}</option>
-					<option value="morning">{t("notifyMorning")}</option>
-					<option value="forever">{t("notifyForever")}</option>
-				</select>
-			</label>
+			{!phone && <PauseSettings account={account} save={save} />}
 			<label>
 				<input type="checkbox" checked={quiet.on} onChange={(e) => schedule({ on: e.target.checked })} />
 				{t("notifyQuiet")}

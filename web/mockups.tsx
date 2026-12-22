@@ -8,7 +8,19 @@ import { ago, t } from "./i18n.ts";
 import { LIMITS } from "./shared.ts";
 import type { Mockup, MockupScreen, Shape } from "./shared.ts";
 import { api, attempt, nameOf, projectPath, useStore } from "./store.ts";
-import { Dialog, Empty, Field, Form, useGo } from "./ui.tsx";
+import {
+	AddButton,
+	Choices,
+	Dialog,
+	Empty,
+	Field,
+	Form,
+	Top,
+	useGo,
+	useKept,
+	useKeptScroll,
+	usePhone,
+} from "./ui.tsx";
 
 // ---------- drawing ----------
 
@@ -81,9 +93,11 @@ export function Thumbnail({
 
 export function MockupsView() {
 	const { mockupsVersion } = useStore();
-	const [mockups, setMockups] = useState<Mockup[] | null>(null);
-	const [archived, setArchived] = useState(false);
-	const [dialog, setDialog] = useState<"new" | "ai" | null>(null);
+	const phone = usePhone();
+	const [mockups, setMockups] = useKept<Mockup[] | null>("mockups", null);
+	const [archived, setArchived] = useKept("mockups archived", false);
+	const [dialog, setDialog] = useState<"add" | "new" | "ai" | null>(null);
+	const list = useKeptScroll("mockups", mockups !== null);
 
 	useEffect(() => {
 		let current = true;
@@ -102,6 +116,92 @@ export function MockupsView() {
 		};
 	}, [mockupsVersion, archived]);
 
+	const add = (
+		<>
+			{dialog === "new" && <NewMockup onClose={() => setDialog(null)} />}
+			{dialog === "ai" && (
+				<DescribeToAI
+					title={t("drawWithAI")}
+					label={t("describeMockup")}
+					example={t("describeExample")}
+					draft={(what) => t("drawDraft", { what })}
+					onClose={() => setDialog(null)}
+				/>
+			)}
+		</>
+	);
+	const about = (mockup: Mockup) => (
+		<>
+			{mockup.screens === 1 ? t("oneScreen") : t("screenCount", { n: mockup.screens })}
+			{" · "}
+			{t("editedBy", { name: nameOf(mockup.updatedBy), time: ago(mockup.updatedAt) })}
+		</>
+	);
+	const none =
+		mockups?.length === 0 &&
+		(archived ? (
+			<Empty title={t("noResults")} />
+		) : (
+			<Empty icon="mockup" title={t("noMockups")} hint={t("noMockupsHint")}>
+				{phone && (
+					<button type="button" onClick={() => setArchived(true)}>
+						{t("seeArchived")}
+					</button>
+				)}
+			</Empty>
+		));
+
+	if (phone)
+		return (
+			<div className="page">
+				<Top back title={t("mockups")} />
+				<div className="scroll with-add" {...list}>
+					{archived && (
+						<p className="filtered">
+							<span className="grow">{t("showArchived")}</span>
+							<button type="button" className="link" onClick={() => setArchived(false)}>
+								{t("showAll")}
+							</button>
+						</p>
+					)}
+					{none}
+					<ul className="lines ruled">
+						{mockups?.map((mockup) => (
+							<li key={mockup.id}>
+								<Link className="line" href={projectPath(`/mockups?id=${mockup.id}`)}>
+									<span className="mini">
+										{mockup.design.screens[0] && (
+											<Thumbnail screen={mockup.design.screens[0]} width={64} height={64} />
+										)}
+									</span>
+									<span className="grow">
+										<span className="line-name wrap">{mockup.title}</span>
+										<span className="line-text wrap">{about(mockup)}</span>
+									</span>
+								</Link>
+							</li>
+						))}
+					</ul>
+					{!archived && !none && (
+						<button type="button" className="line muted" onClick={() => setArchived(true)}>
+							{t("seeArchived")}
+						</button>
+					)}
+				</div>
+				<AddButton label={t("add")} onClick={() => setDialog("add")} />
+				{dialog === "add" && (
+					<Choices
+						title={t("add")}
+						onClose={() => setDialog(null)}
+						items={[
+							{ icon: "mockup", label: t("newMockup"), action: () => setDialog("new") },
+							{ icon: "edit", label: t("drawWithAI"), action: () => setDialog("ai") },
+						]}
+					/>
+				)}
+				{add}
+			</div>
+		);
 	return (
 		<div className="page">
 			<header className="page-head row">
@@ -125,12 +225,7 @@ export function MockupsView() {
 							{t("showArchived")}
 						</label>
 					</div>
-					{mockups?.length === 0 &&
-						(archived ? (
-							<Empty title={t("noResults")} />
-						) : (
-							<Empty icon="mockup" title={t("noMockups")} hint={t("noMockupsHint")} />
-						))}
+					{none}
 					<ul className="mockup-list">
 						{mockups?.map((mockup) => (
 							<li key={mockup.id}>
@@ -141,27 +236,14 @@ export function MockupsView() {
 										))}
 									</span>
 									<span className="strong">{mockup.title}</span>
-									<span className="muted">
-										{mockup.screens === 1 ? t("oneScreen") : t("screenCount", { n: mockup.screens })}
-										{" · "}
-										{t("editedBy", { name: nameOf(mockup.updatedBy), time: ago(mockup.updatedAt) })}
-									</span>
+									<span className="muted">{about(mockup)}</span>
 								</Link>
 							</li>
 						))}
 					</ul>
 				</div>
 			</div>
-			{dialog === "new" && <NewMockup onClose={() => setDialog(null)} />}
-			{dialog === "ai" && (
-				<DescribeToAI
-					title={t("drawWithAI")}
-					label={t("describeMockup")}
-					example={t("describeExample")}
-					draft={(what) => t("drawDraft", { what })}
-					onClose={() => setDialog(null)}
-				/>
-			)}
+			{add}
 		</div>
 	);
 }

@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import type { Lang } from "./shared.ts";
 import { LIMITS } from "./shared.ts";
 import { currentLang, t } from "./i18n.ts";
-import { api, chooseLang, isLocal, start, update } from "./store.ts";
+import { api, chooseLang, isLocal, projectPath, start, update } from "./store.ts";
 import { CopyBlock, Field, Form } from "./ui.tsx";
 
 export function LangPicker() {
@@ -140,7 +140,8 @@ export function SaveKey({ value }: { value: string }) {
 		<Frame title={t("keyTitle")} hint={t("keyHint")}>
 			<CopyBlock value={value} />
 			<div className="actions">
-				<button type="button" className="primary" onClick={() => update({ newKey: null })}>
+				{/* The page under this one can still be the invitation, which would ask to join again. */}
+				<button type="button" className="primary" onClick={() => location.replace(projectPath("/"))}>
 					{t("keySaved")}
 				</button>
 			</div>

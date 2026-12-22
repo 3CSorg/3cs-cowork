@@ -326,7 +326,7 @@ export function DocsView({ openId }: { openId: number | null }) {
 						(query || archived || folder !== null ? (
 							<Empty title={t("noResults")} />
 						) : (
-							<Empty title={t("noDocs")} hint={t("noDocsHint")} />
+							<Empty icon="doc" title={t("noDocs")} hint={t("noDocsHint")} />
 						))}
 					<ul className="lines ruled">
 						{docs?.map((doc) => (

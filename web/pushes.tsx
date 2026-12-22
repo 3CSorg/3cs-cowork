@@ -6,12 +6,13 @@ import type { Push, PushSource } from "./shared.ts";
 import { ago, errorText, fullDate, t } from "./i18n.ts";
 import { api, attempt, isLocal, nameOf, projectPath, showToast, update, useStore } from "./store.ts";
 import { PickAgent } from "./dialogs.tsx";
-import { CopyBlock, Dialog, Empty, Field, Form, Icon } from "./ui.tsx";
+import { CopyBlock, Dialog, Empty, Field, Form, Icon, Top, useKeptScroll, usePhone } from "./ui.tsx";
 
 const PAGE = 50;
 
 export function PushesView() {
 	const { boot, pushes } = useStore();
+	const list = useKeptScroll("pushes", pushes !== null);
 	const [connecting, setConnecting] = useState(false);
 	const [asking, setAsking] = useState<Push | null>(null);
 	// Another screen may have loaded the first page already.
@@ -47,13 +48,29 @@ export function PushesView() {
 
 	return (
 		<div className="page">
-			<header className="page-head row">
-				<h1 className="grow">{t("pushes")}</h1>
-				<button type="button" className="primary" onClick={() => setConnecting(true)}>
-					{t("connectRepo")}
-				</button>
-			</header>
-			<div className="scroll">
+			{usePhone() ? (
+				<Top back title={t("pushes")}>
+					{/* With no repo yet, the empty page has the button. */}
+					{boot && boot.sources.length > 0 && (
+						<button
+							type="button"
+							className="quiet square"
+							aria-label={t("connectRepo")}
+							onClick={() => setConnecting(true)}
+						>
+							<Icon name="plus" />
+						</button>
+					)}
+				</Top>
+			) : (
+				<header className="page-head row">
+					<h1 className="grow">{t("pushes")}</h1>
+					<button type="button" className="primary" onClick={() => setConnecting(true)}>
+						{t("connectRepo")}
+					</button>
+				</header>
+			)}
+			<div className="scroll" {...list}>
 				<div className="column">
 					{boot && boot.sources.length > 0 && (
 						<section className="repos" aria-label={t("connectedRepos")}>

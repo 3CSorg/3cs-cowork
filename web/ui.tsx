@@ -5,9 +5,9 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import type { Member } from "./shared.ts";
-import { errorText, t } from "./i18n.ts";
+import { ago, errorText, t } from "./i18n.ts";
 import type { TextKey } from "./i18n.ts";
-import { ApiError, attempt, pictureUrl, projectPath, state } from "./store.ts";
+import { ApiError, attempt, nameOf, pictureUrl, projectPath, state } from "./store.ts";
 import { cameBack, parentOf, trail } from "./trail.ts";
 
 const ICONS = {
@@ -49,12 +49,15 @@ const ICONS = {
 	top: "M2.500 2.500h11M5 5h2v8H5zM9 5h2v5H9z",
 	middle: "M2.500 8H5M7 8h2M11 8h2.500M5 3.500h2v9H5zM9 5.500h2v5H9z",
 	bottom: "M2.500 13.500h11M5 3h2v8H5zM9 6h2v5H9z",
-	dots: "M3.500 8h.01M8 8h.01M12.500 8h.01",
+	dots: "M3 7.500a.5.500 0 1 0 0 1 .5.500 0 0 0 0-1M8 7.500a.5.500 0 1 0 0 1 .5.500 0 0 0 0-1M13 7.500a.5.500 0 1 0 0 1 .5.500 0 0 0 0-1",
 	filter: "M2.500 4.500h11M4.500 8h7M6.500 11.500h3",
 	bell: "M4 11V7a4 4 0 0 1 8 0v4l1 1.500H3zM6.800 14.200h2.400",
 	person: "M8 8a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M3 13.500a5 5 0 0 1 10 0",
 	folder: "M2.500 4h4L8 5.500h5.500V13h-11z",
 	check: "M3.500 8.500l3 3 6-7",
+	key: "M5.500 13a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M7.300 8.700 13 3M10.500 5.500l2 2",
+	copy: "M5.500 5.500h8v8h-8zM10.500 5.500v-3h-8v8h3",
+	layers: "M8 2.500 13.500 5.500 8 8.500 2.500 5.500zM2.500 8.500 8 11.500l5.500-3M2.500 11 8 14l5.500-3",
 	down: "M8 3v10M4 9l4 4 4-4",
 	up: "M8 13V3M4 7l4-4 4 4",
 	search: "M7 11.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9M10.500 10.500l3 3",
@@ -155,7 +158,8 @@ export function useBack() {
 export function Top(props: {
 	title?: ReactNode;
 	sub?: ReactNode;
-	back?: boolean;
+	/** Something to do instead closes what is open on the page itself. */
+	back?: boolean | (() => void);
 	/** Takes the place of the title. */
 	field?: ReactNode;
 	children?: ReactNode;
@@ -164,7 +168,12 @@ export function Top(props: {
 	return (
 		<header className={`top ${props.back ? "" : "first"}`}>
 			{props.back && (
-				<button type="button" className="quiet square" aria-label={t("back")} onClick={back}>
+				<button
+					type="button"
+					className="quiet square"
+					aria-label={t("back")}
+					onClick={typeof props.back === "function" ? props.back : back}
+				>
 					<Icon name="back" />
 				</button>
 			)}
@@ -241,6 +250,20 @@ export function useBackFallback(close: () => void) {
 			});
 		};
 	}, []);
+}
+
+/** For something that opens on the page itself, on a phone: Back closes it first, as it does a dialog. */
+export function CloseOnBack({ close }: { close: () => void }) {
+	const latest = useRef(close);
+	latest.current = close;
+	useBackFallback(close);
+	useEffect(() => {
+		if (typeof CloseWatcher === "undefined") return;
+		const watcher = new CloseWatcher();
+		watcher.onclose = () => latest.current();
+		return () => watcher.destroy();
+	}, []);
+	return null;
 }
 
 /** Opens a page of the project, from anywhere. Coming back then skips the dialog it was opened from. */
@@ -331,23 +354,82 @@ export function AddButton({ label, onClick }: { label: string; onClick: () => vo
 export function Choices(props: { title: string; items: MenuItem[]; onClose: () => void }) {
 	return (
 		<Dialog title={props.title} className="choices" onClose={props.onClose}>
-			<ul>
-				{props.items.map(({ icon, label, action, danger }) => (
-					<li key={label} className={danger ? "apart" : ""}>
-						<button type="button" className={`line ${danger ? "danger" : ""}`} onClick={action}>
-							<Icon name={icon} />
-							<span className="grow">{label}</span>
-						</button>
-					</li>
-				))}
-			</ul>
+			<Actions items={props.items} />
 		</Dialog>
+	);
+}
+
+export function Actions({ items }: { items: MenuItem[] }) {
+	return (
+		<ul className="action-lines">
+			{items.map(({ icon, label, hint, action, danger }) => (
+				<li key={label} className={danger ? "apart" : ""}>
+					<button type="button" className={`line ${danger ? "danger" : ""}`} onClick={action}>
+						<Icon name={icon} />
+						<span className="grow">
+							{label}
+							{hint && <span className="line-text wrap">{hint}</span>}
+						</span>
+					</button>
+				</li>
+			))}
+		</ul>
+	);
+}
+
+/** One choice out of a few, all of them in sight. */
+export function Pick<T extends string>(props: {
+	label: string;
+	value: T;
+	options: ReadonlyArray<readonly [T, string]>;
+	onPick: (value: T) => void;
+}) {
+	return (
+		<div role="radiogroup" aria-label={props.label} className="lines">
+			{props.options.map(([value, text]) => (
+				<button
+					key={value}
+					type="button"
+					role="radio"
+					className="line"
+					aria-checked={value === props.value}
+					onClick={() => props.onPick(value)}
+				>
+					<span className="grow">{text}</span>
+					{value === props.value && <Icon name="check" />}
+				</button>
+			))}
+		</div>
+	);
+}
+
+/** Someone in a phone's list. */
+export function MemberLine({ member, onPick }: { member: Member; onPick: () => void }) {
+	const me = state.boot?.me.id;
+	const seen = member.lastSeen ? t("lastSeen", { time: ago(member.lastSeen) }) : t("neverSeen");
+	return (
+		<button type="button" className="line tall" onClick={onPick}>
+			<Avatar member={member} />
+			<span className="grow">
+				<span className="line-name wrap">
+					{member.name}
+					{member.id === me && <span className="muted"> {t("you")}</span>}
+				</span>
+				<span className="line-text">
+					{member.kind === "human"
+						? `@${member.handle}`
+						: `${member.ownerId === me ? t("yourAgent") : t("agentOf", { owner: nameOf(member.ownerId) })} · ${seen}`}
+				</span>
+			</span>
+		</button>
 	);
 }
 
 export interface MenuItem {
 	icon: keyof typeof ICONS;
 	label: string;
+	/** What it does, when its name does not say it all. */
+	hint?: string;
 	action: () => void;
 	/** It cannot be undone, so it sits away from the others. */
 	danger?: boolean;

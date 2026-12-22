@@ -30,7 +30,19 @@ import {
 	useStore,
 	type PictureKind,
 } from "./store.ts";
-import { Avatar, CopyBlock, Dialog, Field, Form, toneOf, useGo } from "./ui.tsx";
+import {
+	Actions,
+	Avatar,
+	CopyBlock,
+	Dialog,
+	Field,
+	Form,
+	MemberLine,
+	type MenuItem,
+	toneOf,
+	useGo,
+	usePhone,
+} from "./ui.tsx";
 
 interface Props {
 	onClose: () => void;
@@ -414,6 +426,7 @@ function EditProfile({ member, onDone }: { member: Member; onDone: () => void })
 /** A person or agent: who they are, and what you're allowed to do about them. */
 export function Profile({ id, onClose, edit = false }: Props & { id: number; edit?: boolean }) {
 	const go = useGo();
+	const phone = usePhone();
 	const { boot } = useStore(); // New pictures arrive as an event.
 	const [key, setKey] = useState("");
 	const [editing, setEditing] = useState(edit);
@@ -440,6 +453,63 @@ export function Profile({ id, onClose, edit = false }: Props & { id: number; edi
 		await go(`/room?id=${room.id}`);
 		onClose();
 	};
+	const replaceKey = () => {
+		if (!confirm(t("replaceKeyConfirm", { name: member.name }))) return;
+		void attempt(async () => setKey((await api<{ key: string }>("POST", `/agents/${id}/key`)).key));
+	};
+	const agent = member.kind === "agent" && (
+		<p className="muted">
+			{mine ? t("yourAgent") : t("agentOf", { owner: nameOf(member.ownerId) })}
+			{member.model && ` · ${member.model}`}
+			{" · "}
+			{member.lastSeen ? t("lastSeen", { time: ago(member.lastSeen) }) : t("neverSeen")}
+		</p>
+	);
+	if (phone) {
+		const actions: MenuItem[] = [];
+		if (!member.removed)
+			actions.push({ icon: "chat", label: t("writeTo"), action: () => void attempt(write) });
+		if (canEdit) actions.push({ icon: "edit", label: t("editProfile"), action: () => setEditing(true) });
+		if (mine && !member.removed)
+			actions.push({ icon: "key", label: t("replaceKey"), hint: t("replaceKeyHint"), action: replaceKey });
+		if (canRemove)
+			actions.push({
+				icon: "trash",
+				label: t("removeFromProject"),
+				action: () => void attempt(remove),
+				danger: true,
+			});
+		return (
+			<Dialog title={member.name} onClose={onClose} keep={key !== ""}>
+				{key ? (
+					<ConnectSteps agentKey={key} />
+				) : (
+					<>
+						{banner && <img key={banner} className="person-banner" src={banner} alt="" />}
+						<div className="person">
+							<Avatar member={member} />
+							<div className="grow">
+								<p>
+									@{member.handle}
+									{isMe && <span className="muted"> · {t("you")}</span>}
+									{member.removed && <span className="muted"> · {t("removed")}</span>}
+								</p>
+								{agent}
+							</div>
+						</div>
+						{editing && canEdit ? (
+							<EditProfile member={member} onDone={edit ? onClose : () => setEditing(false)} />
+						) : (
+							<>
+								{member.bio && <Markdown source={member.bio} />}
+								<Actions items={actions} />
+							</>
+						)}
+					</>
+				)}
+			</Dialog>
+		);
+	}
 	return (
 		<Dialog title={member.name} className="profile" onClose={onClose} keep={key !== ""}>
 			<div className={`banner ${toneOf(member)}`}>{banner && <img key={banner} src={banner} alt="" />}</div>
@@ -450,14 +520,7 @@ export function Profile({ id, onClose, edit = false }: Props & { id: number; edi
 				{isMe && ` · ${t("you")}`}
 				{member.removed && ` · ${t("removed")}`}
 			</p>
-			{member.kind === "agent" && (
-				<p className="muted">
-					{mine ? t("yourAgent") : t("agentOf", { owner: nameOf(member.ownerId) })}
-					{member.model && ` · ${member.model}`}
-					{" · "}
-					{member.lastSeen ? t("lastSeen", { time: ago(member.lastSeen) }) : t("neverSeen")}
-				</p>
-			)}
+			{agent}
 			{key ? (
 				<ConnectSteps agentKey={key} />
 			) : editing && canEdit ? (
@@ -483,16 +546,7 @@ export function Profile({ id, onClose, edit = false }: Props & { id: number; edi
 							</button>
 						)}
 						{mine && !member.removed && (
-							<button
-								type="button"
-								title={t("replaceKeyHint")}
-								onClick={() => {
-									if (!confirm(t("replaceKeyConfirm", { name: member.name }))) return;
-									void attempt(async () => {
-										setKey((await api<{ key: string }>("POST", `/agents/${id}/key`)).key);
-									});
-								}}
-							>
+							<button type="button" title={t("replaceKeyHint")} onClick={replaceKey}>
 								{t("replaceKey")}
 							</button>
 						)}
@@ -511,13 +565,15 @@ export function Profile({ id, onClose, edit = false }: Props & { id: number; edi
 
 export function Settings({ onClose }: Props) {
 	const { boot } = useStore();
+	const phone = usePhone();
 	const [profile, setProfile] = useState(false);
 	const [agent, setAgent] = useState<number | null>(null);
 	const [key, setKey] = useState("");
 	const agents = boot?.members.filter((m) => m.ownerId === boot.me.id && !m.removed) ?? [];
 	return (
 		<Dialog title={t("settings")} onClose={onClose} keep={key !== ""}>
-			{boot && (
+			{/* A phone's More tab has these on their own. */}
+			{boot && !phone && (
 				<>
 					<h3>{t("profile")}</h3>
 					<div className="row">
@@ -553,7 +609,7 @@ export function Settings({ onClose }: Props) {
 			<h3>{t("language")}</h3>
 			<LangPicker />
 			<InstallApp />
-			<NotifySettings />
+			{!phone && <NotifySettings />}
 			<h3>{t("personalKey")}</h3>
 			{key ? (
 				<>
@@ -595,6 +651,7 @@ export function Settings({ onClose }: Props) {
 /** Opens a chat with the chosen agent and the message ready to send. */
 export function PickAgent(props: { hint: TextKey; draft: string; onClose: () => void }) {
 	const go = useGo();
+	const phone = usePhone();
 	const { boot, drafts } = useStore();
 	const agents = boot?.members.filter((m) => m.kind === "agent" && !m.removed) ?? [];
 	const choose = async (agent: Member) => {
@@ -606,18 +663,22 @@ export function PickAgent(props: { hint: TextKey; draft: string; onClose: () => 
 	return (
 		<>
 			<p>{t(agents.length > 0 ? props.hint : "noAgents")}</p>
-			<ul className="pick">
+			<ul className={phone ? "lines" : "pick"}>
 				{agents.map((agent) => (
 					<li key={agent.id}>
-						<button type="button" className="nav-item" onClick={() => void attempt(() => choose(agent))}>
-							<Avatar member={agent} size="small" />
-							<span className="grow">{agent.name}</span>
-							<span className="muted">
-								{agent.ownerId === boot?.me.id
-									? t("yourAgent")
-									: t("agentOf", { owner: nameOf(agent.ownerId) })}
-							</span>
-						</button>
+						{phone ? (
+							<MemberLine member={agent} onPick={() => void attempt(() => choose(agent))} />
+						) : (
+							<button type="button" className="nav-item" onClick={() => void attempt(() => choose(agent))}>
+								<Avatar member={agent} size="small" />
+								<span className="grow">{agent.name}</span>
+								<span className="muted">
+									{agent.ownerId === boot?.me.id
+										? t("yourAgent")
+										: t("agentOf", { owner: nameOf(agent.ownerId) })}
+								</span>
+							</button>
+						)}
 					</li>
 				))}
 			</ul>

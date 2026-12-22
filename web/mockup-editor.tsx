@@ -30,7 +30,19 @@ import { DescribeToAI, ShapeView } from "./mockups.tsx";
 import { LIMITS } from "./shared.ts";
 import type { Design, DocRevision, MockupScreen, Shape, ShapeType } from "./shared.ts";
 import { api, attempt, nameOf, projectPath, showToast } from "./store.ts";
-import { Empty, Icon } from "./ui.tsx";
+import {
+	Choices,
+	CloseOnBack,
+	Dialog,
+	Empty,
+	Gone,
+	Icon,
+	type MenuItem,
+	Top,
+	useBack,
+	useBackFallback,
+	usePhone,
+} from "./ui.tsx";
 
 type Tool = "select" | "screen" | ShapeType;
 
@@ -59,6 +71,9 @@ const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
 /** On something small, all the handles would leave nothing to drag it by. */
 const handlesFor = ({ width, height }: { width: number; height: number }) =>
 	Math.min(width, height) < 36 ? HANDLES.filter((h) => h === "se" || (h === "e" && height > 24)) : HANDLES;
+/** A finger needs 44 pixels for each, and room between them to drag the element. */
+const handlesForTouch = ({ width, height }: { width: number; height: number }) =>
+	Math.min(width, height) < 100 ? HANDLES.filter((h) => h === "se") : HANDLES.filter((h) => h.length === 2);
 const NOTHING: ReadonlySet<string> = new Set();
 
 type Gesture = { fromX: number; fromY: number; moved: boolean } & (
@@ -75,13 +90,18 @@ let clipboard: { shapes: Shape[]; screens: MockupScreen[]; from: string } | null
 
 export function MockupEditor({ id }: { id: number }) {
 	const draft = useDraft(id);
-	if (draft.missing) return <Empty title={t("noResults")} />;
-	if (!draft.server) return <div className="page" />;
+	const phone = usePhone();
+	if (draft.missing) return phone ? <Gone /> : <Empty title={t("noResults")} />;
+	if (!draft.server) return <div className="page">{phone && <Top back />}</div>;
 	return <Editor id={id} draft={draft} />;
 }
 
 function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 	const router = useRouter();
+	const phone = usePhone();
+	const back = useBack();
+	/** What a phone shows under the canvas instead of its tools, or over it. */
+	const [open, setOpen] = useState<"properties" | "layers" | "add" | "more" | "history" | null>(null);
 	const canvas = useRef<HTMLDivElement>(null);
 	const [tool, setTool] = useState<Tool>("select");
 	const [view, setView] = useState<View>({ x: 40, y: 60, zoom: 0.5 });
@@ -122,14 +142,41 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		const all = around(draft.design.screens.map((screen) => boxOf({ screen })));
 		if (!all || !canvas.current) return;
 		const { clientWidth: width, clientHeight: height } = canvas.current;
-		// Leaves room for the names above and the tools below.
-		const zoom = Math.max(MIN_ZOOM, Math.min(1, (width - 60) / all.w, (height - 130) / all.h));
+		// Leaves room for the names above and the tools below. A phone has these outside the canvas.
+		const [aside, above, below] = phone ? [32, 32, 16] : [60, 45, 85];
+		const zoom = Math.max(MIN_ZOOM, Math.min(1, (width - aside) / all.w, (height - above - below) / all.h));
 		setView({
 			zoom,
 			x: (width - all.w * zoom) / 2 - all.x * zoom,
-			y: (height - 40 - all.h * zoom) / 2 - all.y * zoom,
+			y: (height + above - below - all.h * zoom) / 2 - all.y * zoom,
 		});
 	};
+	/** Moves the canvas so that what is picked shows whole, above what just opened under it. */
+	const reveal = () => {
+		const box = around(selected.map(boxOf));
+		if (!box || !canvas.current) return;
+		const { clientWidth: width, clientHeight: height } = canvas.current;
+		const edge = 28;
+		setView((from) => {
+			const zoom = Math.max(
+				MIN_ZOOM,
+				Math.min(from.zoom, (width - 2 * edge) / box.w, (height - 2 * edge) / box.h),
+			);
+			const into = (now: number, at: number, size: number, room: number) =>
+				Math.max(edge - at * zoom, Math.min(room - edge - (at + size) * zoom, now));
+			return { zoom, x: into(from.x, box.x, box.w, width), y: into(from.y, box.y, box.h, height) };
+		});
+	};
+	const revealed = useRef(reveal);
+	revealed.current = reveal;
+	const beside = phone && !old && (open === "properties" || open === "layers") ? open : null;
+	useEffect(() => {
+		if (!beside) return;
+		// Once now, and again when the keyboard comes up.
+		const observer = new ResizeObserver(() => revealed.current());
+		observer.observe(canvas.current!);
+		return () => observer.disconnect();
+	}, [beside, [...picked].join()]);
 	useEffect(() => {
 		fit();
 		const area = canvas.current!;
@@ -149,7 +196,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		};
 		area.addEventListener("wheel", wheel, { passive: false });
 		return () => area.removeEventListener("wheel", wheel);
-	}, []);
+	}, [phone]);
 
 	/** From the browser window to the canvas. */
 	const toCanvas = (clientX: number, clientY: number, from = view) => {
@@ -228,6 +275,36 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		}));
 		addShapes(target.id, copies);
 		clipboard = { ...clipboard, shapes: copies, from: target.id };
+	};
+	/** A phone has no tool to draw with: what is added lands in the middle, ready to be moved. */
+	const insert = (kind: Exclude<Tool, "select">) => {
+		setOpen(null);
+		if (kind === "screen") {
+			const all = around(draft.design.screens.map((screen) => boxOf({ screen })));
+			const [w, h] = SIZES.phone;
+			addScreen({ x: all ? all.x + all.w + 80 : 0, y: all?.y ?? 0, w, h });
+			requestAnimationFrame(() => revealed.current());
+			return;
+		}
+		const { clientWidth, clientHeight } = canvas.current!;
+		const at = { x: (clientWidth / 2 - view.x) / view.zoom, y: (clientHeight / 2 - view.y) / view.zoom };
+		const screen = current ?? screenAt(draft.design, at.x, at.y) ?? draft.design.screens[0];
+		if (!screen) return showToast(t("screenFirst"));
+		const [w, h] = USUAL_SIZE[kind];
+		// In the middle of what is in view, or of the screen when that falls outside it.
+		const within = (middle: number, size: number, room: number) =>
+			Math.round(
+				Math.max(0, Math.min(room - size, (middle > 0 && middle < room ? middle : room / 2) - size / 2)),
+			);
+		addShapes(screen.id, [
+			newShape(kind, {
+				x: within(at.x - (screen.x ?? 0), w, screen.w),
+				y: within(at.y - (screen.y ?? 0), h, screen.h),
+				w,
+				h,
+			}),
+		]);
+		if (kind === "text") setOpen("properties");
 	};
 	const duplicate = () => {
 		const kept = clipboard;
@@ -330,7 +407,9 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		if (twice && find(draft.design, hit)?.shape) {
 			event.preventDefault(); // Keeps the focus for the text field.
 			pick(hit);
-			setWriting(hit);
+			// On a phone, the keyboard would cover it.
+			if (phone) setOpen("properties");
+			else setWriting(hit);
 			return;
 		}
 		if (event.shiftKey) {
@@ -458,14 +537,11 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			if (now.tool === "screen") return addScreen(box);
 			const screen = draft.design.screens.find((s) => s.id === now.screen);
 			if (!screen) return;
-			const shape: Shape = {
+			const shape = newShape(now.tool, {
 				...box,
-				id: newId(),
-				type: now.tool,
 				x: box.x - (screen.x ?? 0),
 				y: box.y - (screen.y ?? 0),
-				...(["text", "button", "input"].includes(now.tool) ? { text: labelOf(now.tool) } : {}),
-			};
+			});
 			addShapes(screen.id, [shape]);
 			if (now.tool === "text") setWriting(shape.id);
 		}
@@ -546,6 +622,325 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 	const written = writing ? find(design, writing) : undefined;
 	const mockup = draft.server!;
 	const openHistory = async () => setHistory(await api("GET", `/mockups/${id}/history`));
+	const openVersion = async (revision: DocRevision) => {
+		if (revision === history?.[0]) return setOld(null);
+		const found = await api<{ title: string; design: Design }>(
+			"GET",
+			`/mockups/${id}/history/${revision.rev}`,
+		);
+		setPicked(NOTHING);
+		setWriting(null);
+		setOld({ rev: revision.rev, ...found });
+	};
+	const restore = ({ design, title, rev }: NonNullable<typeof old>) =>
+		void attempt(async () => {
+			await draft.restore(design, title, t("restoredVersion", { n: rev }));
+			setOld(null);
+			await openHistory();
+		});
+	const archive = async (archived: boolean) => {
+		await draft.sync();
+		await api("POST", `/mockups/${id}/archive`, { archived });
+	};
+	const name = (
+		<input
+			className="mockup-title"
+			value={old?.title ?? draft.title}
+			readOnly={old !== null}
+			maxLength={LIMITS.title}
+			aria-label={t("mockupTitle")}
+			onChange={(event) => draft.rename(event.currentTarget.value)}
+			onBlur={() => !draft.title.trim() && draft.rename(mockup.title)}
+		/>
+	);
+	const status = t(({ saved: "saved", saving: "saving", failed: "notSaved" } as const)[draft.status]);
+	const properties = selected.length > 0 && (
+		<Properties
+			key={[...picked].join()}
+			design={design}
+			shapes={shapes}
+			screens={screens}
+			set={set}
+			align={align}
+			restack={(up) => draft.change(restack(draft.design, picked, up))}
+			duplicate={duplicate}
+			erase={erase}
+			{...(phone ? { onClose: () => setOpen(null) } : {})}
+		/>
+	);
+	const versions = (chosen: () => void) => (
+		<ul>
+			{history?.map((revision) => (
+				<li key={revision.rev}>
+					<button
+						type="button"
+						aria-current={old ? old.rev === revision.rev : revision === history[0]}
+						onClick={() => void attempt(() => openVersion(revision)).then(chosen)}
+					>
+						<span className="strong">{t("version", { n: revision.rev })}</span>
+						<span className="muted">
+							{nameOf(revision.authorId)}, {ago(revision.createdAt)}
+						</span>
+						{revision.note && <span>{revision.note}</span>}
+					</button>
+				</li>
+			))}
+		</ul>
+	);
+	const dialogs = (
+		<>
+			{previewing && <Preview design={design} start={previewing} onClose={() => setPreviewing(null)} />}
+			{asking && (
+				<DescribeToAI
+					title={t("changeWithAI")}
+					label={t("describeChange")}
+					draft={(what) =>
+						current && picked.size > 0
+							? t("changeScreenDraft", { id, title: draft.title, screen: current.name, what })
+							: t("changeDraft", { id, title: draft.title, what })
+					}
+					onClose={() => setAsking(false)}
+				/>
+			)}
+		</>
+	);
+	const drawing = (
+		<div
+			ref={canvas}
+			className={`canvas ${tool === "select" ? "" : "drawing"} ${live ? "dragging" : ""}`}
+			onPointerDown={pointerDown}
+			onPointerMove={pointerMove}
+			onPointerUp={pointerUp}
+			onPointerCancel={pointerUp}
+		>
+			<div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
+				{design.screens.map((screen) => (
+					<div
+						key={screen.id}
+						className="screen"
+						style={{
+							left: screen.x ?? 0,
+							top: screen.y ?? 0,
+							width: screen.w,
+							height: screen.h,
+							background: screen.fill || "#ffffff",
+						}}
+					>
+						{screen.elements.map((shape) => (
+							<ShapeView key={shape.id} shape={shape} hideText={shape.id === writing} />
+						))}
+					</div>
+				))}
+			</div>
+			{design.screens.map((screen) => {
+				const { left, top, width } = place(boxOf({ screen }));
+				return (
+					<span
+						key={screen.id}
+						className={`screen-name ${picked.has(screen.id) ? "picked" : ""}`}
+						data-id={screen.id}
+						style={{ left, top, maxWidth: Math.max(40, width) }}
+					>
+						{screen.name}
+					</span>
+				);
+			})}
+			{selected.map((found) => (
+				<div
+					key={found.shape?.id ?? found.screen.id}
+					className="outline"
+					style={place(boxOf(found))}
+					aria-hidden="true"
+				>
+					{selected.length === 1 &&
+						!writing &&
+						!old &&
+						(phone ? handlesForTouch : handlesFor)(place(boxOf(found))).map((handle) => (
+							<i key={handle} className={handle} data-handle={handle} />
+						))}
+				</div>
+			))}
+			{guides.map((guide, i) => (
+				<div
+					key={i}
+					className="guide"
+					style={
+						guide.x === undefined
+							? { top: view.y + guide.y! * view.zoom, left: 0, right: 0, height: 1 }
+							: { left: view.x + guide.x * view.zoom, top: 0, bottom: 0, width: 1 }
+					}
+				/>
+			))}
+			{marquee && <div className="marquee" style={place(marquee)} />}
+			{written?.shape && !old && (
+				<WriteOn
+					key={writing}
+					shape={written.shape}
+					style={place(boxOf(written))}
+					zoom={view.zoom}
+					done={(text) => {
+						const only = new Set([written.shape!.id]);
+						if (text !== (written.shape!.text ?? "")) {
+							draft.change(patch(draft.design, only, () => ({ text })));
+						}
+						setWriting(null);
+					}}
+				/>
+			)}
+		</div>
+	);
+
+	if (phone) {
+		const close = () => setOpen(null);
+		const more: MenuItem[] = [
+			{
+				icon: "chat",
+				label: t("changeWithAI"),
+				action: () => {
+					close();
+					setAsking(true);
+				},
+			},
+			{
+				icon: "undo",
+				label: t("history"),
+				action: () => void attempt(openHistory).then((worked) => worked && setOpen("history")),
+			},
+			{
+				icon: "box",
+				label: t(mockup.archived ? "unarchive" : "archive"),
+				action: () => {
+					close();
+					void attempt(async () => {
+						await archive(!mockup.archived);
+						if (!mockup.archived)
+							showToast(t("mockupArchived"), {
+								label: t("undo"),
+								act: () => void attempt(() => archive(false)),
+							});
+						back();
+					});
+				},
+			},
+		];
+		if (design.screens.length > 0)
+			more.splice(2, 0, {
+				icon: "down",
+				label: t("downloadPng"),
+				action: () => {
+					close();
+					download();
+				},
+			});
+		const dock = (icon: Parameters<typeof Icon>[0]["name"], text: string, act: () => void, on = true) => (
+			<button type="button" className="tab" disabled={!on} onClick={act}>
+				<Icon name={icon} />
+				{text}
+			</button>
+		);
+		return (
+			<div className="page mockup">
+				<Top
+					back={old ? () => setOld(null) : true}
+					field={name}
+					sub={old ? t("version", { n: old.rev }) : <span role="status">{status}</span>}
+				>
+					<button
+						type="button"
+						className="primary small"
+						disabled={design.screens.length === 0}
+						onClick={() => setPreviewing((current ?? design.screens[0]).id)}
+					>
+						{t("preview")}
+					</button>
+					{!old && (
+						<button
+							type="button"
+							className="quiet square"
+							aria-label={t("moreActions")}
+							onClick={() => setOpen("more")}
+						>
+							<Icon name="dots" />
+						</button>
+					)}
+				</Top>
+				<div className="mockup-layout">
+					{drawing}
+					{beside && (
+						<aside className="panel" aria-label={t(beside)}>
+							<CloseOnBack close={close} />
+							{beside === "properties" ? (
+								properties
+							) : (
+								<>
+									<div className="row">
+										<h2 className="grow">{t("layers")}</h2>
+										<ToolButton icon="close" label="close" onClick={close} />
+									</div>
+									<Layers
+										design={design}
+										picked={picked}
+										current={current}
+										pick={(one) => {
+											pick(one);
+											setOpen("properties");
+										}}
+									/>
+								</>
+							)}
+						</aside>
+					)}
+				</div>
+				{old && (
+					<div className="bottom-bar">
+						<CloseOnBack close={() => setOld(null)} />
+						<button type="button" onClick={() => setOld(null)}>
+							{t("currentVersion")}
+						</button>
+						<button type="button" className="primary" onClick={() => restore(old)}>
+							{t("restoreShort")}
+						</button>
+					</div>
+				)}
+				{/* The first two stay where they are, whatever is picked. */}
+				{!old && !beside && (
+					<div className="dock" role="toolbar" aria-label={t("mockups")}>
+						{dock("plus", t("add"), () => setOpen("add"))}
+						{dock("undo", t("undo"), () => draft.undo(), draft.canUndo)}
+						{picked.size > 0 ? (
+							<>
+								{dock("edit", t("edit"), () => setOpen("properties"))}
+								{dock("copy", t("duplicate"), duplicate)}
+								{dock("trash", t("deleteShape"), erase)}
+							</>
+						) : (
+							<>
+								{dock("redo", t("redo"), () => draft.redo(), draft.canRedo)}
+								{dock("layers", t("layers"), () => setOpen("layers"))}
+								{dock("fit", t("fitShort"), fit)}
+							</>
+						)}
+					</div>
+				)}
+				{open === "add" && (
+					<Choices
+						title={t("add")}
+						onClose={close}
+						items={TOOLS.flatMap(({ tool, icon, label }) =>
+							tool === "select" ? [] : { icon, label: t(label), action: () => insert(tool) },
+						)}
+					/>
+				)}
+				{open === "more" && <Choices title={draft.title} items={more} onClose={close} />}
+				{open === "history" && (
+					<Dialog title={t("history")} className="versions" onClose={close}>
+						{versions(close)}
+					</Dialog>
+				)}
+				{dialogs}
+			</div>
+		);
+	}
 
 	return (
 		<div className="page mockup">
@@ -559,17 +954,9 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 				>
 					<Icon name="back" />
 				</button>
-				<input
-					className="mockup-title"
-					value={old?.title ?? draft.title}
-					readOnly={old !== null}
-					maxLength={LIMITS.title}
-					aria-label={t("mockupTitle")}
-					onChange={(event) => draft.rename(event.currentTarget.value)}
-					onBlur={() => !draft.title.trim() && draft.rename(mockup.title)}
-				/>
+				{name}
 				<p className="grow muted" role="status">
-					{t(({ saved: "saved", saving: "saving", failed: "notSaved" } as const)[draft.status])}
+					{status}
 				</p>
 				<button
 					type="button"
@@ -608,8 +995,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 					className="quiet"
 					onClick={() =>
 						void attempt(async () => {
-							await draft.sync();
-							await api("POST", `/mockups/${id}/archive`, { archived: !mockup.archived });
+							await archive(!mockup.archived);
 							router.push(projectPath("/mockups"));
 						})
 					}
@@ -638,107 +1024,13 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 					<button type="button" className="quiet" onClick={() => setOld(null)}>
 						{t("backToCurrent")}
 					</button>
-					<button
-						type="button"
-						onClick={() =>
-							void attempt(async () => {
-								await draft.restore(old.design, old.title, t("restoredVersion", { n: old.rev }));
-								setOld(null);
-								await openHistory();
-							})
-						}
-					>
+					<button type="button" onClick={() => restore(old)}>
 						{t("restore")}
 					</button>
 				</div>
 			)}
 			<div className="mockup-layout">
-				<div
-					ref={canvas}
-					className={`canvas ${tool === "select" ? "" : "drawing"} ${live ? "dragging" : ""}`}
-					onPointerDown={pointerDown}
-					onPointerMove={pointerMove}
-					onPointerUp={pointerUp}
-					onPointerCancel={pointerUp}
-				>
-					<div
-						className="world"
-						style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}
-					>
-						{design.screens.map((screen) => (
-							<div
-								key={screen.id}
-								className="screen"
-								style={{
-									left: screen.x ?? 0,
-									top: screen.y ?? 0,
-									width: screen.w,
-									height: screen.h,
-									background: screen.fill || "#ffffff",
-								}}
-							>
-								{screen.elements.map((shape) => (
-									<ShapeView key={shape.id} shape={shape} hideText={shape.id === writing} />
-								))}
-							</div>
-						))}
-					</div>
-					{design.screens.map((screen) => {
-						const { left, top, width } = place(boxOf({ screen }));
-						return (
-							<span
-								key={screen.id}
-								className={`screen-name ${picked.has(screen.id) ? "picked" : ""}`}
-								data-id={screen.id}
-								style={{ left, top, maxWidth: Math.max(40, width) }}
-							>
-								{screen.name}
-							</span>
-						);
-					})}
-					{selected.map((found) => (
-						<div
-							key={found.shape?.id ?? found.screen.id}
-							className="outline"
-							style={place(boxOf(found))}
-							aria-hidden="true"
-						>
-							{selected.length === 1 &&
-								!writing &&
-								!old &&
-								handlesFor(place(boxOf(found))).map((handle) => (
-									<i key={handle} className={handle} data-handle={handle} />
-								))}
-						</div>
-					))}
-					{guides.map((guide, i) => (
-						<div
-							key={i}
-							className="guide"
-							style={
-								guide.x === undefined
-									? { top: view.y + guide.y! * view.zoom, left: 0, right: 0, height: 1 }
-									: { left: view.x + guide.x * view.zoom, top: 0, bottom: 0, width: 1 }
-							}
-						/>
-					))}
-					{marquee && <div className="marquee" style={place(marquee)} />}
-					{written?.shape && !old && (
-						<WriteOn
-							key={writing}
-							shape={written.shape}
-							style={place(boxOf(written))}
-							zoom={view.zoom}
-							done={(text) => {
-								const only = new Set([written.shape!.id]);
-								if (text !== (written.shape!.text ?? "")) {
-									draft.change(patch(draft.design, only, () => ({ text })));
-								}
-								setWriting(null);
-							}}
-						/>
-					)}
-				</div>
+				{drawing}
 				{!old && (
 					<div className="tools" role="toolbar" aria-label={t("mockups")}>
 						{TOOLS.map((item) => (
@@ -765,70 +1057,26 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 				<BarEdge name="panel" canFold={!history} />
 				{history ? (
 					<aside className="history" aria-label={t("history")}>
-						<ul>
-							{history.map((revision) => (
-								<li key={revision.rev}>
-									<button
-										type="button"
-										aria-current={old ? old.rev === revision.rev : revision === history[0]}
-										onClick={() =>
-											void attempt(async () => {
-												if (revision === history[0]) return setOld(null);
-												const found = await api<{ title: string; design: Design }>(
-													"GET",
-													`/mockups/${id}/history/${revision.rev}`,
-												);
-												setPicked(NOTHING);
-												setWriting(null);
-												setOld({ rev: revision.rev, ...found });
-											})
-										}
-									>
-										<span className="strong">{t("version", { n: revision.rev })}</span>
-										<span className="muted">
-											{nameOf(revision.authorId)}, {ago(revision.createdAt)}
-										</span>
-										{revision.note && <span>{revision.note}</span>}
-									</button>
-								</li>
-							))}
-						</ul>
+						{versions(() => {})}
 					</aside>
 				) : (
 					<aside className={`panel ${picked.size > 0 ? "" : "idle"}`} aria-label={t("properties")}>
-						{selected.length > 0 && (
-							<Properties
-								key={[...picked].join()}
-								design={design}
-								shapes={shapes}
-								screens={screens}
-								set={set}
-								align={align}
-								restack={(up) => draft.change(restack(draft.design, picked, up))}
-								duplicate={duplicate}
-								erase={erase}
-							/>
-						)}
+						{properties}
 						<Layers design={design} picked={picked} current={current} pick={(one) => pick(one)} />
 					</aside>
 				)}
 			</div>
-			{previewing && <Preview design={design} start={previewing} onClose={() => setPreviewing(null)} />}
-			{asking && (
-				<DescribeToAI
-					title={t("changeWithAI")}
-					label={t("describeChange")}
-					draft={(what) =>
-						current && picked.size > 0
-							? t("changeScreenDraft", { id, title: draft.title, screen: current.name, what })
-							: t("changeDraft", { id, title: draft.title, what })
-					}
-					onClose={() => setAsking(false)}
-				/>
-			)}
+			{dialogs}
 		</div>
 	);
 }
+
+const newShape = (type: ShapeType, box: Box): Shape => ({
+	...box,
+	id: newId(),
+	type,
+	...(["text", "button", "input"].includes(type) ? { text: labelOf(type) } : {}),
+});
 
 function moved(design: Design, ids: ReadonlySet<string>, dx: number, dy: number): Design {
 	return patch(design, ids, ({ x = 0, y = 0 }) => ({ x: Math.round(x + dx), y: Math.round(y + dy) }));
@@ -909,6 +1157,8 @@ function Properties(props: {
 	restack: (up: boolean) => void;
 	duplicate: () => void;
 	erase: () => void;
+	/** On a phone, where they open under the canvas. */
+	onClose?: () => void;
 }) {
 	const { shapes, screens, set } = props;
 	const items = [...shapes, ...screens];
@@ -944,6 +1194,7 @@ function Properties(props: {
 						</button>
 					</>
 				)}
+				{props.onClose && <ToolButton icon="close" label="close" onClick={props.onClose} />}
 			</div>
 			{shape && screens.length === 0 && (
 				<div className="row tight">
@@ -1232,16 +1483,23 @@ function Preview({ design, start, onClose }: { design: Design; start: string; on
 	const dialog = useRef<HTMLDialogElement>(null);
 	const [trail, setTrail] = useState([start]);
 	const [space, setSpace] = useState({ width: 0, height: 0 });
+	const phone = usePhone();
+	useBackFallback(onClose);
 	const screen = design.screens.find((s) => s.id === trail.at(-1)) ?? design.screens[0];
 	useEffect(() => {
-		dialog.current?.showModal();
-		const measure = () => setSpace({ width: innerWidth - 32, height: innerHeight - 90 });
+		if (!dialog.current!.open) dialog.current!.showModal();
+		// On a phone it takes the whole width, and what does not fit scrolls, as it would for real.
+		const measure = () =>
+			phone
+				? setSpace({ width: dialog.current!.clientWidth, height: Infinity })
+				: setSpace({ width: innerWidth - 32, height: innerHeight - 90 });
 		measure();
 		addEventListener("resize", measure);
 		return () => removeEventListener("resize", measure);
-	}, []);
+	}, [phone]);
 	if (!screen) return null;
-	const zoom = Math.max(0.05, Math.min(1, space.width / screen.w, space.height / screen.h));
+	const linked = screen.elements.some((shape) => design.screens.some((s) => s.id === shape.link));
+	const zoom = Math.max(0.05, Math.min(phone ? 1.25 : 1, space.width / screen.w, space.height / screen.h));
 	return (
 		<dialog
 			ref={dialog}
@@ -1263,7 +1521,8 @@ function Preview({ design, start, onClose }: { design: Design; start: string; on
 					<Icon name="back" />
 				</button>
 				<p className="grow">
-					<span className="strong">{screen.name}</span> <span className="muted">{t("previewHint")}</span>
+					<span className="strong">{screen.name}</span>{" "}
+					{(!phone || linked) && <span className="muted">{t(phone ? "previewTouch" : "previewHint")}</span>}
 				</p>
 				<button type="button" className="quiet square" aria-label={t("close")} onClick={onClose}>
 					<Icon name="close" />

@@ -3,9 +3,9 @@
 import { useState } from "react";
 import type { Member } from "./shared.ts";
 import { AddAgent, Invite, Profile } from "./dialogs.tsx";
-import { ago, t } from "./i18n.ts";
-import { attempt, nameOf, openDm, useStore } from "./store.ts";
-import { Avatar, Choices, Dialog, Empty, Icon, Top, useGo, useKeptScroll } from "./ui.tsx";
+import { t } from "./i18n.ts";
+import { attempt, openDm, useStore } from "./store.ts";
+import { Choices, Dialog, Empty, Icon, MemberLine, Top, useGo, useKeptScroll } from "./ui.tsx";
 
 /** Whether a name or a handle has a word that starts like this. */
 export function matches(member: Pick<Member, "name" | "handle">, query: string): boolean {
@@ -20,20 +20,29 @@ export function matches(member: Pick<Member, "name" | "handle">, query: string):
 		.includes(" " + wanted.replaceAll("-", " "));
 }
 
-/** People, then agents. Mine come first. */
-function Members(props: { query?: string; onPick: (member: Member) => void }) {
+/** My agents come first where they are managed, and people do where one is picked to write to. */
+function Members(props: { query?: string; manage?: boolean; onPick: (member: Member) => void }) {
 	const { boot } = useStore();
 	const me = boot?.me.id;
-	const found = (boot?.members ?? [])
-		.filter((m) => !m.removed && matches(m, props.query ?? ""))
-		.sort((a, b) => Number((b.ownerId ?? b.id) === me) - Number((a.ownerId ?? a.id) === me));
+	const found = (boot?.members ?? []).filter((m) => !m.removed && matches(m, props.query ?? ""));
 	if (found.length === 0) return <Empty title={t("noResults")} />;
-	return (["human", "agent"] as const).map((kind) => {
-		const list = found.filter((member) => member.kind === kind);
-		return (
+	const people = found
+		.filter((m) => m.kind === "human")
+		.sort((a, b) => Number(b.id === me) - Number(a.id === me));
+	const agents = found.filter((m) => m.kind === "agent");
+	const mine = { title: t("yourAgents"), list: agents.filter((m) => m.ownerId === me) };
+	const groups = [
+		...(props.manage ? [mine] : []),
+		{ title: t("people"), list: people },
+		...(props.manage ? [] : [mine]),
+		{ title: t("otherAgents"), list: agents.filter((m) => m.ownerId !== me) },
+	];
+	return groups.map(
+		({ title, list }) =>
 			list.length > 0 && (
-				<section key={kind} aria-label={t(kind === "human" ? "people" : "agents")}>
-					<h2>{t(kind === "human" ? "people" : "agents")}</h2>
+				<section key={title} aria-label={title}>
+					<h2>{title}</h2>
+					{props.manage && title === mine.title && <p className="list-hint">{t("yourAgentsHint")}</p>}
 					<ul className="lines">
 						{list.map((member) => (
 							<li key={member.id}>
@@ -42,29 +51,7 @@ function Members(props: { query?: string; onPick: (member: Member) => void }) {
 						))}
 					</ul>
 				</section>
-			)
-		);
-	});
-}
-
-export function MemberLine({ member, onPick }: { member: Member; onPick: () => void }) {
-	const { boot } = useStore();
-	const isMe = member.id === boot?.me.id;
-	return (
-		<button type="button" className="line tall" onClick={onPick}>
-			<Avatar member={member} />
-			<span className="grow">
-				<span className="line-name wrap">
-					{member.name}
-					{isMe && <span className="muted"> {t("you")}</span>}
-				</span>
-				<span className="line-text">
-					{member.kind === "human"
-						? `@${member.handle}`
-						: `${member.ownerId === boot?.me.id ? t("yourAgent") : t("agentOf", { owner: nameOf(member.ownerId) })} · ${member.lastSeen ? t("lastSeen", { time: ago(member.lastSeen) }) : t("neverSeen")}`}
-				</span>
-			</span>
-		</button>
+			),
 	);
 }
 
@@ -80,7 +67,7 @@ export function PeopleView() {
 				</button>
 			</Top>
 			<div className="scroll" {...list}>
-				<Members onPick={(member) => setOpen(member.id)} />
+				<Members manage onPick={(member) => setOpen(member.id)} />
 			</div>
 			{open === "add" && (
 				<Choices

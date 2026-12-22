@@ -5,9 +5,9 @@ import Link from "next/link";
 import type { SearchResults } from "./shared.ts";
 import { ago, fullDate, t } from "./i18n.ts";
 import { plain } from "./markdown.tsx";
-import { MemberLine, matches } from "./people.tsx";
+import { matches } from "./people.tsx";
 import { api, attempt, excerpt, nameOf, openDm, projectPath, roomLabel, useStore } from "./store.ts";
-import { Empty, Icon, Top, useGo, useKept, useKeptScroll, usePhone } from "./ui.tsx";
+import { Empty, Icon, MemberLine, Top, useGo, useKept, useKeptScroll, usePhone } from "./ui.tsx";
 
 export function SearchView() {
 	useStore();
@@ -58,7 +58,11 @@ export function SearchView() {
 					}
 				/>
 				<div className="scroll" {...list}>
-					{wanted ? <Found query={wanted} results={results} /> : <Empty title={t("searchPhoneHint")} />}
+					{wanted ? (
+						<Found query={wanted} results={results} />
+					) : (
+						<Empty icon="search" title={t("searchPhoneHint")} />
+					)}
 				</div>
 			</div>
 		);
