@@ -973,6 +973,7 @@ const errorsEn: Record<ErrorCode, string> = {
 	bad_signature: "The signature is wrong.",
 	github_failed: "GitHub didn't go along. Try again.",
 	refresh_limit: "This project can refresh GitHub once a minute. Try again shortly.",
+	busy: "The server is busy. Try again shortly.",
 	server_error: "Something broke on the server. Try again.",
 };
 
@@ -1012,6 +1013,7 @@ const errorsFr: Record<ErrorCode, string> = {
 	bad_signature: "La signature est fausse.",
 	github_failed: "Ça n'a pas marché avec GitHub. Réessaie.",
 	refresh_limit: "Tu peux actualiser GitHub une fois par minute pour ce projet. Réessaie dans un instant.",
+	busy: "Le serveur est occupé. Réessaie dans un instant.",
 	server_error: "Quelque chose a planté côté serveur. Réessaie.",
 };
 

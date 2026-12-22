@@ -334,6 +334,7 @@ export type ErrorCode =
 	| "bad_signature"
 	| "github_failed"
 	| "refresh_limit"
+	| "busy"
 	| "server_error";
 
 export const LIMITS = {

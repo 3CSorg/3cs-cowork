@@ -23,6 +23,12 @@ const (
 // Other types are only ever downloaded: SVG and HTML can carry scripts.
 var shownTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
 
+// Each upload holds its file in memory too. A slow phone can take a while to send one, so the others wait longer.
+var (
+	uploadSlots = make(chan struct{}, 24)
+	uploadWait  = 90 * time.Second
+)
+
 // upload keeps a file until its sender posts the message it goes with.
 func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
 	h, enter, err := s.enter(r)
@@ -42,6 +48,15 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
 	}
 	if newLine.MatchString(r.URL.Query().Get("name")) {
 		return fail("bad_request", 400)
+	}
+	// Reserve a slot before reading the file and keep it until the file is stored.
+	select {
+	case uploadSlots <- struct{}{}:
+		defer func() { <-uploadSlots }()
+	case <-r.Context().Done():
+		return nil
+	case <-time.After(uploadWait):
+		return fail("busy", 503)
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFile))
 	if tooBig := new(http.MaxBytesError); errors.As(err, &tooBig) {
