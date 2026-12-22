@@ -48,6 +48,7 @@ import {
 	useGo,
 	keepSpot,
 	keptSpot,
+	toneOf,
 	usePhone,
 } from "./ui.tsx";
 
@@ -559,6 +560,7 @@ function MessageItem(props: {
 						onClick={() => props.onAuthor(identity?.id ?? message.authorId)}
 					>
 						<Avatar member={identity} />
+						{owner && <Avatar member={author} size="small" />}
 					</button>
 				)}
 				<div className="message-main">
@@ -572,7 +574,11 @@ function MessageItem(props: {
 								{identity?.name ?? "?"}
 							</button>
 							{owner ? (
-								<button type="button" className="via" onClick={() => props.onAuthor(message.authorId)}>
+								<button
+									type="button"
+									className={`via ${toneOf(author)}`}
+									onClick={() => props.onAuthor(message.authorId)}
+								>
 									{t("viaAgent", { agent: author?.name ?? "?" })}
 								</button>
 							) : (

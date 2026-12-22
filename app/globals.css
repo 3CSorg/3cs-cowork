@@ -394,7 +394,17 @@ fieldset.field {
 	border-radius: 20px;
 	font-size: 2.8rem;
 }
+/* An agent posted for this person: its picture sits on the corner of theirs. */
+.avatar-button > .avatar.small {
+	position: absolute;
+	right: -7px;
+	bottom: -7px;
+	box-sizing: content-box;
+	border: 2px solid var(--raised);
+	border-radius: 50%;
+}
 .avatar-button {
+	position: relative;
 	min-height: 0;
 	align-self: flex-start;
 	padding: 0;
@@ -1050,18 +1060,23 @@ fieldset.field {
 	cursor: help;
 	font-size: 0.86rem;
 }
+/* The agent behind a message, in its own color. */
 .via {
 	min-height: 0;
 	max-width: 100%;
-	padding: 0 5px;
+	padding: 0 6px;
 	overflow: hidden;
+	border: 1px solid color-mix(in srgb, var(--hue) 35%, transparent);
 	border-radius: 5px;
-	color: var(--muted);
+	background: color-mix(in srgb, var(--hue) 10%, var(--raised));
 	font-size: 0.86rem;
-	font-weight: inherit;
+	font-weight: 600;
 	line-height: inherit;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+.via:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--hue) 20%, var(--raised));
 }
 .tag.doubt {
 	border-color: currentcolor;
