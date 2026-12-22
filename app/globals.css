@@ -3719,6 +3719,12 @@ dialog.profile {
 		align-items: center;
 		justify-content: center;
 	}
+	.line > .agent-pair .avatar {
+		width: 21px;
+		height: 21px;
+		border-radius: 5px;
+		font-size: 9px;
+	}
 	.line .dot {
 		width: 9px;
 		height: 9px;
