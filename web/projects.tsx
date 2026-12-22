@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { LIMITS, type Project } from "./shared.ts";
 import { t, currentLang } from "./i18n.ts";
-import { api, ApiError, attempt, isLocal, openProject, state } from "./store.ts";
+import { PicturePicker } from "./dialogs.tsx";
+import { api, ApiError, attempt, iconUrl, isLocal, openProject, useStore, state } from "./store.ts";
 import { Dialog, Field, Form, Icon } from "./ui.tsx";
 
 function ProjectForm({ join, link, cancel }: { join: boolean; link?: string; cancel: () => void }) {
@@ -74,6 +75,7 @@ export function JoinProject() {
 export function Projects({ onClose }: { onClose: () => void }) {
 	const [view, setView] = useState<"projects" | "newProject" | "joinProject">("projects");
 	const [projects, setProjects] = useState<Project[] | null>(null);
+	const { boot } = useStore();
 	useEffect(() => {
 		void attempt(async () => setProjects(await api<Project[]>("GET", "/projects")));
 	}, []);
@@ -84,8 +86,8 @@ export function Projects({ onClose }: { onClose: () => void }) {
 					<p className="muted">{t("createHint")}</p>
 					<ul className="project-list">
 						{!projects && <li>{t("loading")}</li>}
-						{projects?.map(({ id, name, people }) => {
-							const active = id === state.boot?.space.id;
+						{projects?.map(({ id, name, people, icon }) => {
+							const active = id === boot?.space.id;
 							return (
 								<li key={id}>
 									<button
@@ -93,6 +95,7 @@ export function Projects({ onClose }: { onClose: () => void }) {
 										aria-current={active}
 										onClick={() => (active ? onClose() : openProject(id))}
 									>
+										<img src={iconUrl(active ? boot.space : { id, icon })} alt="" width="36" height="36" />
 										<span className="row">
 											<strong className="grow">{name}</strong>
 											{active && <small>{t("currentProject")}</small>}
@@ -106,6 +109,9 @@ export function Projects({ onClose }: { onClose: () => void }) {
 							);
 						})}
 					</ul>
+					{boot?.me.isAdmin && (
+						<PicturePicker label="projectPicture" path="/icon" kind="avatar" has={boot.space.icon !== null} />
+					)}
 					<div className="actions">
 						<button type="button" onClick={() => setView("joinProject")}>
 							{t("joinProject")}

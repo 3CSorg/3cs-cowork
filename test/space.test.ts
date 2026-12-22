@@ -69,6 +69,30 @@ describe("getting in", () => {
 		expect(await seen()).toBe(null);
 	});
 
+	it("gives the project a picture, which only the admin changes", async () => {
+		const greg = await newSpace();
+		const adam = await invite(greg, "Adam");
+		const outsider = await newSpace("Other");
+		const { space } = await greg.me();
+		const image =
+			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+		expect(space.icon).toBe(null);
+		for (const method of ["PUT", "DELETE"])
+			expect((await adam.raw(method, "/icon", { image })).status).toBe(403);
+		for (const bad of [undefined, null, "", "?"])
+			expect((await greg.raw("PUT", "/icon", { image: bad })).status).toBe(400);
+		await greg.call("PUT", "/icon", { image });
+		expect(typeof (await adam.me()).space.icon).toBe("string");
+		const [listed] = await adam.call<{ icon: string | null }[]>("GET", "/projects");
+		expect(listed.icon).toBe((await adam.me()).space.icon);
+		const path = `/icon?project=${space.id}`;
+		expect((await adam.raw("GET", path)).headers.get("content-type")).toBe("image/png");
+		expect((await outsider.raw("GET", path)).status).toBe(403);
+		expect((await request(`/api${path}`)).status).toBe(401);
+		await greg.call("DELETE", "/icon");
+		expect((await greg.me()).space.icon).toBe(null);
+	});
+
 	it("shows a description and a banner on profiles, which only their owner changes", async () => {
 		const greg = await newSpace();
 		const adam = await invite(greg, "Adam");

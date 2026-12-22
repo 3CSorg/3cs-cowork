@@ -296,6 +296,18 @@ describe("reactions", () => {
 		expect((await send(offered[0], true)).status).toBe(200);
 	});
 
+	it("keeps favorites with the account, in all its projects", async () => {
+		const greg = await newSpace();
+		const adam = await invite(greg, "Adam");
+		const list = (who: Person) => who.call<{ emoji: string[] }>("GET", "/favorites");
+		expect((await list(greg)).emoji).toEqual([]);
+		await greg.call("PUT", "/favorites", { emoji: ["🇧🇪", "👍", "🇧🇪"] });
+		expect((await list(greg)).emoji).toEqual(["🇧🇪", "👍"]);
+		expect((await list(adam)).emoji).toEqual([]);
+		for (const emoji of ["👍", ["no"], Array(31).fill("👍")])
+			expect((await greg.raw("PUT", "/favorites", { emoji })).status).toBe(400);
+	});
+
 	it("stays private to those who can read the message", async () => {
 		const greg = await newSpace();
 		const adam = await invite(greg, "Adam");

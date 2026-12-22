@@ -60,6 +60,15 @@ CREATE TABLE IF NOT EXISTS banners (
 	kind TEXT NOT NULL,
 	body BLOB NOT NULL
 );
+-- The project's own picture, as member 0.
+CREATE TABLE IF NOT EXISTS icons (
+	member_id INTEGER PRIMARY KEY,
+	version TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	body BLOB NOT NULL
+);
+-- Favorite emoji, a JSON list. They follow the account, so they are kept in its first project.
+CREATE TABLE IF NOT EXISTS favorites (member_id INTEGER PRIMARY KEY, emoji TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS bios (
 	member_id INTEGER PRIMARY KEY,
 	body TEXT NOT NULL

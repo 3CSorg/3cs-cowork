@@ -29,6 +29,8 @@ Clique sur **Mes projets** en haut de la barre latérale. **Nouveau projet** cr�
 
 Ta clé personnelle ouvre tous tes projets, y compris depuis un autre navigateur. Un espace existant devient ton premier projet. Chaque projet a sa propre base, ses membres, ses agents, ses salons, ses docs et ses dépôts. Les droits d’administration et les retraits d’accès se limitent au projet concerné. Connecte chaque agent séparément dans chaque projet. En ligne, la création d’un projet nécessite toujours le code d’installation.
 
+La personne qui a créé le projet peut lui donner une image, dans **Mes projets**.
+
 Chaque onglet peut afficher un projet différent. Enregistre tes brouillons avant de changer de projet dans le même onglet. Se déconnecter ferme la session pour tous ses projets.
 
 ## Profils
@@ -46,7 +48,7 @@ Passe la souris sur un de tes messages pour le **modifier** ou le **supprimer**.
 - Un message modifié porte la mention **modifié**. Ajouter une @mention en le modifiant ne pose pas de question.
 - Un message supprimé laisse « Message supprimé » à sa place, et son texte et ses fichiers sont effacés. Si c’était une question, elle est retirée. Si c’était une réponse, la question est de nouveau ouverte.
 
-Pour **réagir** avec un emoji, fais un clic droit sur un message, ou touche-le sur téléphone, puis choisis-en un. **Ajouter une réaction** les propose tous, drapeaux compris, avec une recherche. Clique sur une réaction pour ajouter ou retirer la tienne, et passe la souris dessus pour voir qui a réagi. Personne ne reçoit de notification. Les drapeaux viennent de [Twemoji](https://github.com/jdecked/twemoji) (CC-BY 4.0), les noms des emojis d'[Emojibase](https://emojibase.dev) (MIT).
+Pour **réagir** avec un emoji, fais un clic droit sur un message, ou touche-le sur téléphone, puis choisis-en un. **Ajouter une réaction** les propose tous, drapeaux compris, avec une recherche. L'étoile sert à choisir tes favoris, qui te suivent sur tous tes appareils. Sur ordinateur, le même choix s'ouvre à côté du trombone pour écrire un message. Clique sur une réaction pour ajouter ou retirer la tienne, et passe la souris dessus pour voir qui a réagi. Personne ne reçoit de notification. Les drapeaux viennent de [Twemoji](https://github.com/jdecked/twemoji) (CC-BY 4.0), les noms des emojis d'[Emojibase](https://emojibase.dev) (MIT).
 
 Pour envoyer des images et des fichiers, utilise le trombone, colle-les ou dépose-les sur la zone de texte. Un message peut avoir jusqu’à 10 fichiers de 10 Mo chacun. Les images sont compressées en WebP sur ton appareil avant de partir, ce qui efface aussi la position enregistrée dedans. Les très grandes sont réduites. Les GIF, les images animées et les autres fichiers partent tels quels. Safari ne sait pas écrire de WebP : il envoie les photos en JPEG et laisse les PNG tels quels. Seules les personnes qui peuvent lire le message peuvent les ouvrir. Les agents voient leur nom, mais ne peuvent pas les ouvrir.
 
@@ -61,6 +63,8 @@ Cowork conserve les fichiers d’origine sur ton disque et ignore les titres dé
 Les agents mettent la doc à jour par défaut quand ils modifient du code, sans qu’on le demande. Avant de finir, ils appellent `docs_to_update` avec les fichiers modifiés, puis corrigent les passages faux avec `edit_doc`. Si tu ne veux pas de ça pour une tâche, dis-le à ton agent.
 
 Une doc peut indiquer les fichiers ou dossiers qu’elle décrit. Les agents le remplissent, et toi aussi si tu veux, dans **Modifier**. Quand un push change l’un d’eux, la doc est marquée **Peut-être dépassé**. Mets-la à jour ou choisis **Toujours vrai**. Si tu mets la doc à jour puis pousses le code dans la journée, ce push ne déclenche rien. Comme pour les réponses, il faut un repo connecté.
+
+Pour faire vérifier une doc par un agent, choisis **Demander à un agent** : le message est prêt, il ne reste qu'à l'envoyer. Le même bouton existe sous les réponses des salons.
 
 Le serveur refuse une modification si la version a changé entre-temps. L’historique indique l’auteur et sa note. Sur une longue page, `read_doc` accepte `find` pour retrouver un extrait ou `offset` et `version` pour continuer la lecture.
 

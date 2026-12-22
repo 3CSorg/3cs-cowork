@@ -447,6 +447,16 @@ textarea {
 	font-size: 0.86rem;
 	font-weight: 400;
 }
+.project-list img,
+.space-name img,
+.heading-button img {
+	flex: none;
+	border-radius: 7px;
+	object-fit: cover;
+}
+.project-list img {
+	grid-row: span 2;
+}
 .project-list {
 	display: grid;
 	gap: 8px;
@@ -454,7 +464,9 @@ textarea {
 }
 .project-list button {
 	display: grid;
-	gap: 3px;
+	grid-template-columns: auto 1fr;
+	align-items: center;
+	gap: 3px 12px;
 	width: 100%;
 	text-align: start;
 	white-space: normal;
@@ -1318,8 +1330,25 @@ textarea {
 dialog.emoji-picker {
 	width: min(420px, calc(100vw - 32px));
 }
-.emoji-head input {
-	width: 100%;
+.emoji-search {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.emoji-search input {
+	min-width: 0;
+	flex: 1;
+}
+.emoji-search [aria-pressed="true"] {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+.emoji-search [aria-pressed="true"] path {
+	fill: currentcolor;
+}
+.emoji-grid [aria-pressed="true"] {
+	background: var(--accent-soft);
+	box-shadow: inset 0 0 0 1px var(--accent);
 }
 .emoji-head nav {
 	display: flex;

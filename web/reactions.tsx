@@ -22,27 +22,34 @@ const GROUPS: [icon: string, name: TextKey][] = [
 ];
 
 const USUAL = ["👍", "❤️", "😂", "🎉", "👀", "✅"];
-const KEY = "cowork.emoji";
+const RECENT = "cowork.emoji";
+const FAVORITES = "cowork.emoji.favorites";
+const MAX_FAVORITES = 30;
 
-/** The last ones used on this device, filled up with the usual ones. */
-export function quickEmoji(count = 6): string[] {
-	let recent: unknown = [];
+function stored(key: string): string[] {
 	try {
-		recent = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+		const list: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+		return Array.isArray(list) ? list.filter((e): e is string => typeof e === "string") : [];
 	} catch {
-		// Storage can be blocked, or hold something else.
+		return []; // Storage can be blocked, or hold something else.
 	}
-	const known = Array.isArray(recent) ? recent.filter((e): e is string => typeof e === "string") : [];
-	return [...new Set([...known, ...USUAL])].slice(0, count);
 }
 
-function remember(emoji: string): void {
+function store(key: string, list: string[]): void {
 	try {
-		localStorage.setItem(KEY, JSON.stringify([...new Set([emoji, ...quickEmoji(18)])].slice(0, 18)));
+		localStorage.setItem(key, JSON.stringify(list));
 	} catch {
 		// Without storage, the usual ones stay.
 	}
 }
+
+/** The last ones used on this device, filled up with the usual ones. */
+const recentEmoji = () => [...new Set([...stored(RECENT), ...USUAL])].slice(0, 16);
+
+const remember = (emoji: string) => store(RECENT, [...new Set([emoji, ...recentEmoji()])].slice(0, 16));
+
+/** Favorites first. This device keeps a copy of them, so a menu does not wait for the server. */
+const quickEmoji = () => [...new Set([...stored(FAVORITES), ...recentEmoji()])].slice(0, 6);
 
 export const reacted = (message: Message, emoji: string): boolean =>
 	message.reactions.some((r) => r.emoji === emoji && r.memberIds.includes(state.boot?.me.id ?? 0));
@@ -111,16 +118,41 @@ export function QuickReactions({ message, onDone }: { message: Message; onDone: 
 const simple = (text: string) =>
 	text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("œ", "oe").replaceAll("’", "'");
 
-export function EmojiPicker({ message, onClose }: { message: Message; onClose: () => void }) {
+export function EmojiPicker(props: { title: string; onPick: (emoji: string) => void; onClose: () => void }) {
+	const { title, onPick, onClose } = props;
 	const [groups, setGroups] = useState<Entry[][] | null>(null);
 	const [search, setSearch] = useState("");
-	const [recent] = useState(() => quickEmoji(18));
+	const [recent] = useState(recentEmoji);
+	const [favorites, setFavorites] = useState(() => stored(FAVORITES));
+	/** Picking an emoji then adds it to the favorites, or removes it. */
+	const [choosing, setChoosing] = useState(false);
+	const keep = (list: string[]) => {
+		store(FAVORITES, list);
+		setFavorites(list);
+	};
 	useEffect(() => {
 		// Close to 2000 emoji, so they only load when needed.
 		void attempt(async () => {
 			setGroups((await import("./emoji.json")).default as Entry[][]);
 		});
+		// They may have changed on another device. Without the server, the copy will do.
+		api<{ emoji: string[] }>("GET", "/favorites").then(
+			({ emoji }) => keep(emoji),
+			() => {},
+		);
 	}, []);
+	const pick = (emoji: string) => {
+		if (!choosing) {
+			onClose();
+			remember(emoji);
+			return onPick(emoji);
+		}
+		const next = favorites.includes(emoji)
+			? favorites.filter((e) => e !== emoji)
+			: [...favorites, emoji].slice(-MAX_FAVORITES);
+		keep(next);
+		void attempt(() => api("PUT", "/favorites", { emoji: next }));
+	};
 	const column = currentLang() === "fr" ? 2 : 1;
 	const words = useMemo(
 		() => groups?.flat().map((entry) => ({ entry, text: ` ${simple(entry[column]).replaceAll("|", " ")}` })),
@@ -129,6 +161,8 @@ export function EmojiPicker({ message, onClose }: { message: Message; onClose: (
 	const asked = simple(search).split(/\s+/).filter(Boolean);
 	const found = asked.length > 0 && words?.filter(({ text }) => asked.every((w) => text.includes(` ${w}`)));
 
+	const named = (list: string[]) =>
+		list.map((e) => groups?.flat().find(([emoji]) => emoji === e) ?? ([e, e, e] satisfies Entry));
 	const cells = (entries: Entry[]) => (
 		<div className="emoji-grid">
 			{entries.map((entry) => {
@@ -141,10 +175,8 @@ export function EmojiPicker({ message, onClose }: { message: Message; onClose: (
 						className="quiet emoji"
 						title={name}
 						aria-label={name}
-						onClick={() => {
-							onClose();
-							react(message, emoji, true);
-						}}
+						aria-pressed={choosing ? favorites.includes(emoji) : undefined}
+						onClick={() => pick(emoji)}
 					>
 						{emoji}
 					</button>
@@ -154,16 +186,29 @@ export function EmojiPicker({ message, onClose }: { message: Message; onClose: (
 	);
 
 	return (
-		<Dialog title={t("react")} className="emoji-picker" onClose={onClose}>
+		<Dialog title={title} className="emoji-picker" onClose={onClose}>
 			<div className="emoji-head">
-				<input
-					type="search"
-					data-later
-					placeholder={t("findEmoji")}
-					aria-label={t("findEmoji")}
-					value={search}
-					onChange={(event) => setSearch(event.currentTarget.value)}
-				/>
+				<div className="emoji-search">
+					<input
+						type="search"
+						data-later
+						placeholder={t("findEmoji")}
+						aria-label={t("findEmoji")}
+						value={search}
+						onChange={(event) => setSearch(event.currentTarget.value)}
+					/>
+					<button
+						type="button"
+						className="quiet square"
+						aria-pressed={choosing}
+						aria-label={t("editFavorites")}
+						title={t("editFavorites")}
+						onClick={() => setChoosing(!choosing)}
+					>
+						<Icon name="star" />
+					</button>
+				</div>
+				{choosing && <p className="hint">{t("favoritesHint")}</p>}
 				<nav aria-label={t("emojiKinds")}>
 					{GROUPS.map(([icon, name]) => (
 						<button
@@ -191,8 +236,14 @@ export function EmojiPicker({ message, onClose }: { message: Message; onClose: (
 					)
 				) : (
 					<>
+						{favorites.length > 0 && (
+							<>
+								<h3>{t("emojiFavorites")}</h3>
+								{cells(named(favorites))}
+							</>
+						)}
 						<h3>{t("emojiRecent")}</h3>
-						{cells(recent.map((e) => groups?.flat().find(([emoji]) => emoji === e) ?? [e, e, e]))}
+						{cells(named(recent))}
 						{groups?.map((entries, i) => (
 							<section key={GROUPS[i][1]} id={GROUPS[i][1]}>
 								<h3>{t(GROUPS[i][1])}</h3>

@@ -468,6 +468,9 @@ function apply(event: HubEvent): void {
 			refreshAnswers();
 			if (state.pushes) state.pushes = [event.push, ...state.pushes];
 			break;
+		case "space":
+			boot.space = event.space;
+			break;
 		case "sources":
 			boot.sources = event.sources;
 			break;
@@ -575,20 +578,24 @@ export function drawCrop(canvas: HTMLCanvasElement, source: ImageBitmap, crop: C
 
 /** Crops the picture and shrinks it. This also drops its location and other metadata. */
 export async function setPicture(
-	member: Member,
+	path: string,
 	kind: PictureKind,
 	source: ImageBitmap,
 	crop: Crop,
 ): Promise<void> {
 	const canvas = Object.assign(document.createElement("canvas"), PICTURES[kind]);
 	drawCrop(canvas, source, crop);
-	await api("PUT", `/members/${member.id}/${kind}`, { image: canvasData(canvas) });
+	await api("PUT", path, { image: canvasData(canvas) });
 }
 
 export function pictureUrl(member: Member | undefined, kind: PictureKind = "avatar"): string | null {
 	const version = member?.[kind];
 	return version ? projectPath(`/api/members/${member.id}/${kind}?v=${version}`) : null;
 }
+
+/** Each project's picture is asked from that project, so a list can show them all. */
+export const iconUrl = (project: { id: string; icon: string | null }): string =>
+	project.icon ? `/api/icon?v=${project.icon}&project=${project.id}` : "/icon.svg";
 
 // ---------- lookups ----------
 

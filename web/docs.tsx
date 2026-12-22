@@ -8,6 +8,7 @@ import type { Doc, DocRevision, DocSummary } from "./shared.ts";
 import { BarEdge } from "./bars.tsx";
 import { ago, fullDate, t, errorText } from "./i18n.ts";
 import { Changes } from "./changes.tsx";
+import { AskCheck } from "./dialogs.tsx";
 import { Markdown } from "./markdown.tsx";
 import {
 	projectPath,
@@ -523,6 +524,7 @@ export function DocView({ id }: { id: number }) {
 	};
 	const [history, setHistory] = useState<Array<DocRevision> | null>(null);
 	const [old, setOld] = useState<DocDraft | null>(null);
+	const [asking, setAsking] = useState(false);
 
 	const load = async () => {
 		try {
@@ -587,6 +589,7 @@ export function DocView({ id }: { id: number }) {
 	const archive = async (archived: boolean) => {
 		await api("POST", `/docs/${id}/archive`, { archived });
 	};
+	const askCheck = asking && <AskCheck draft={t("docCheckDraft", { id })} onClose={() => setAsking(false)} />;
 	const stillTrue = () => void attempt(async () => setDoc(await api<Doc>("POST", `/docs/${id}/check`)));
 
 	if (phone && draft) {
@@ -682,6 +685,9 @@ export function DocView({ id }: { id: number }) {
 									<button type="button" className="small" onClick={stillTrue}>
 										{t("stillTrue")}
 									</button>
+									<button type="button" className="small" onClick={() => setAsking(true)}>
+										{t("askAgent")}
+									</button>
 								</div>
 							)}
 							{shown.body ? <Markdown source={shown.body} /> : <p className="muted">{t("emptyDoc")}</p>}
@@ -728,11 +734,20 @@ export function DocView({ id }: { id: number }) {
 						</button>
 					</div>
 				)}
+				{askCheck}
 				{sheet === "more" && (
 					<Choices
 						title={doc.title}
 						onClose={() => setSheet(null)}
 						items={[
+							{
+								icon: "chat",
+								label: t("askCheck"),
+								action: () => {
+									setSheet(null);
+									setAsking(true);
+								},
+							},
 							{
 								icon: "undo",
 								label: t("history"),
@@ -805,6 +820,7 @@ export function DocView({ id }: { id: number }) {
 
 	return (
 		<div className="page">
+			{askCheck}
 			<header className="page-head row">
 				<button
 					type="button"
@@ -838,6 +854,12 @@ export function DocView({ id }: { id: number }) {
 					</>
 				) : (
 					<>
+						{/* When something changed, the button is next to what did. */}
+						{doc.outdated.length === 0 && (
+							<button type="button" className="quiet" title={t("askCheck")} onClick={() => setAsking(true)}>
+								{t("askAgent")}
+							</button>
+						)}
 						<button
 							type="button"
 							className="quiet"
@@ -897,9 +919,14 @@ export function DocView({ id }: { id: number }) {
 									<Changes changes={doc.outdated} />
 								</p>
 								{!draft && (
-									<button type="button" title={t("docStillTrueHint")} onClick={stillTrue}>
-										{t("stillTrue")}
-									</button>
+									<>
+										<button type="button" title={t("docStillTrueHint")} onClick={stillTrue}>
+											{t("stillTrue")}
+										</button>
+										<button type="button" title={t("askCheck")} onClick={() => setAsking(true)}>
+											{t("askAgent")}
+										</button>
+									</>
 								)}
 							</div>
 						)}

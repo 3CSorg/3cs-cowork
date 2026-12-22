@@ -260,8 +260,8 @@ const ARROWS: Record<string, [number, number]> = {
 };
 
 /** Choose which part of a picture to keep, by dragging, pinching or with the keyboard. */
-function CropPicture(props: Props & { member: Member; kind: PictureKind; source: ImageBitmap }) {
-	const { member, kind, source, onClose } = props;
+function CropPicture(props: Props & { path: string; kind: PictureKind; source: ImageBitmap }) {
+	const { path, kind, source, onClose } = props;
 	const { width, height } = PICTURES[kind];
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -297,7 +297,7 @@ function CropPicture(props: Props & { member: Member; kind: PictureKind; source:
 				submit="save"
 				onCancel={onClose}
 				action={async () => {
-					await setPicture(member, kind, source, crop);
+					await setPicture(path, kind, source, crop);
 					onClose();
 				}}
 			>
@@ -346,8 +346,9 @@ function CropPicture(props: Props & { member: Member; kind: PictureKind; source:
 	);
 }
 
-/** Changes a picture on your profile, or on one of your agents'. */
-function PicturePicker({ member, kind }: { member: Member; kind: PictureKind }) {
+/** Changes a picture: of your profile, of one of your agents', or of the project. */
+export function PicturePicker(props: { label: TextKey; path: string; kind: PictureKind; has: boolean }) {
+	const { label, path, kind, has } = props;
 	const input = useRef<HTMLInputElement>(null);
 	const [busy, setBusy] = useState(false);
 	const [source, setSource] = useState<ImageBitmap | null>(null);
@@ -358,7 +359,7 @@ function PicturePicker({ member, kind }: { member: Member; kind: PictureKind }) 
 	};
 	return (
 		<div className="field">
-			<span className="label">{t(kind === "avatar" ? "picture" : "banner")}</span>
+			<span className="label">{t(label)}</span>
 			<div className="row">
 				<input
 					ref={input}
@@ -374,12 +375,12 @@ function PicturePicker({ member, kind }: { member: Member; kind: PictureKind }) 
 				<button type="button" disabled={busy} onClick={() => input.current?.click()}>
 					{t("choosePicture")}
 				</button>
-				{member[kind] && (
+				{has && (
 					<button
 						type="button"
 						className="quiet"
 						disabled={busy}
-						onClick={() => void run(() => api("DELETE", `/members/${member.id}/${kind}`))}
+						onClick={() => void run(() => api("DELETE", path))}
 					>
 						{t("removePicture")}
 					</button>
@@ -387,7 +388,7 @@ function PicturePicker({ member, kind }: { member: Member; kind: PictureKind }) 
 			</div>
 			{source && (
 				<CropPicture
-					member={member}
+					path={path}
 					kind={kind}
 					source={source}
 					onClose={() => {
@@ -405,8 +406,18 @@ function EditProfile({ member, onDone }: { member: Member; onDone: () => void })
 	const [bio, setBio] = useState(member.bio);
 	return (
 		<>
-			<PicturePicker member={member} kind="avatar" />
-			<PicturePicker member={member} kind="banner" />
+			<PicturePicker
+				label="picture"
+				path={`/members/${member.id}/avatar`}
+				kind="avatar"
+				has={member.avatar !== null}
+			/>
+			<PicturePicker
+				label="banner"
+				path={`/members/${member.id}/banner`}
+				kind="banner"
+				has={member.banner !== null}
+			/>
 			<Form
 				submit="save"
 				onCancel={onDone}
@@ -652,6 +663,15 @@ export function Settings({ onClose }: Props) {
 					{t("signOut")}
 				</button>
 			</div>
+		</Dialog>
+	);
+}
+
+/** Has an agent look at something that may no longer be true. */
+export function AskCheck({ draft, onClose }: { draft: string; onClose: () => void }) {
+	return (
+		<Dialog title={t("askCheck")} onClose={onClose}>
+			<PickAgent hint="askCheckHint" draft={draft} onClose={onClose} />
 		</Dialog>
 	);
 }

@@ -220,11 +220,14 @@ type Project struct {
 	Name    string   `json:"name"`
 	People  []string `json:"people"`
 	IsAdmin bool     `json:"isAdmin"`
+	// The version of its picture, if it has one.
+	Icon *string `json:"icon"`
 }
 
 type Space struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID   string  `json:"id"`
+	Name string  `json:"name"`
+	Icon *string `json:"icon"`
 }
 
 type Me struct {
@@ -319,6 +322,7 @@ const (
 	messagesPerHour = 500
 	// Different emoji on one message.
 	maxReactions = 20
+	maxFavorites = 30
 	// Leads and channel posts, each, per agent per 24 hours.
 	agentPostsPerDay = 40
 	// Items returned by one check of an agent's messages.

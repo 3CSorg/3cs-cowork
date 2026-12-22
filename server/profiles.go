@@ -21,6 +21,7 @@ type pictureKind struct {
 var (
 	avatars = pictureKind{"avatars", 300_000, 512, 512}
 	banners = pictureKind{"banners", 800_000, 1200, 480}
+	icons   = pictureKind{"icons", 300_000, 512, 512} // The project's own, as member 0.
 )
 
 type picture struct {
@@ -66,13 +67,42 @@ func (t *tx) setPicture(me Member, id int64, k pictureKind, v any) error {
 	if err := t.checkProfileOwner(me, id); err != nil {
 		return err
 	}
+	if err := t.storePicture(id, k, v); err != nil {
+		return err
+	}
+	t.announceMembers()
+	return nil
+}
+
+func (t *tx) storePicture(id int64, k pictureKind, v any) error {
 	p, err := k.parse(v)
 	if err != nil {
 		return err
 	}
 	t.exec("INSERT OR REPLACE INTO "+k.table+" (member_id, version, kind, body) VALUES (?, ?, ?, ?)",
 		id, randomID(12), p.kind, p.body)
-	t.announceMembers()
+	return nil
+}
+
+func (t *tx) icon() *string {
+	version, ok := value[string](t, "SELECT version FROM icons WHERE member_id = 0")
+	if !ok {
+		return nil
+	}
+	return &version
+}
+
+// setIcon changes the project's picture, or removes it when v is nil. Only the admin can.
+func (t *tx) setIcon(me Member, v any) error {
+	if !me.IsAdmin {
+		return fail("forbidden", 403)
+	}
+	if v == nil {
+		t.exec("DELETE FROM icons WHERE member_id = 0")
+	} else if err := t.storePicture(0, icons, v); err != nil {
+		return err
+	}
+	t.broadcast(event{"type": "space", "space": t.space()})
 	return nil
 }
 

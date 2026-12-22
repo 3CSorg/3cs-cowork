@@ -8,7 +8,16 @@ import { Projects } from "./projects.tsx";
 import { AddAgent, Invite, NewChannel, Profile, Settings } from "./dialogs.tsx";
 import { BarEdge, FoldNav } from "./bars.tsx";
 import { t } from "./i18n.ts";
-import { projectPath, attempt, openDm, partner, roomTitle, useStore, waitingCount } from "./store.ts";
+import {
+	projectPath,
+	attempt,
+	iconUrl,
+	openDm,
+	partner,
+	roomTitle,
+	useStore,
+	waitingCount,
+} from "./store.ts";
 import { usePlace } from "./place.ts";
 import { Avatar, Icon, useGo } from "./ui.tsx";
 
@@ -52,7 +61,7 @@ export function Sidebar() {
 				aria-haspopup="dialog"
 				onClick={() => setDialog("projects")}
 			>
-				<img src="/icon.svg" alt="" width="28" height="28" />
+				<img src={iconUrl(boot.space)} alt="" width="28" height="28" />
 				<span className="grow">
 					{boot.space.name}
 					<small>{people.length === 1 ? t("onePerson") : t("projectCount", { n: people.length })}</small>

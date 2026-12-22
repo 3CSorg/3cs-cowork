@@ -8,7 +8,17 @@ import { fullDate, shortTime, t } from "./i18n.ts";
 import { plain } from "./markdown.tsx";
 import { WriteTo } from "./people.tsx";
 import { Projects } from "./projects.tsx";
-import { attempt, memberById, nameOf, openDm, partner, projectPath, roomTitle, useStore } from "./store.ts";
+import {
+	attempt,
+	iconUrl,
+	memberById,
+	nameOf,
+	openDm,
+	partner,
+	projectPath,
+	roomTitle,
+	useStore,
+} from "./store.ts";
 import { Avatar, Choices, Icon, Top, forget, useGo, useKeptScroll } from "./ui.tsx";
 
 /** A phone's first screen: every conversation, the latest first. Seeing it marks nothing as read. */
@@ -39,6 +49,7 @@ export function Discussions() {
 						aria-label={t("projects") + " · " + boot.space.name}
 						onClick={() => setOpen("projects")}
 					>
+						{boot.space.icon && <img src={iconUrl(boot.space)} alt="" width="28" height="28" />}
 						<span className="clamp one">{boot.space.name}</span>
 						<Icon name="chevron" />
 					</button>

@@ -7,11 +7,11 @@ import { LIMITS, channelRecipients } from "./shared.ts";
 import type { Answered, Ask, Member, Message, Room, Source } from "./shared.ts";
 import { Aside } from "./aside.tsx";
 import { Changes } from "./changes.tsx";
-import { AddAgent, Profile } from "./dialogs.tsx";
+import { AddAgent, AskCheck, Profile } from "./dialogs.tsx";
 import { ago, clock, currentLang, dayLabel, fullDate, t } from "./i18n.ts";
 import { Files, Uploads, addFiles } from "./files.tsx";
 import { Markdown, plain } from "./markdown.tsx";
-import { EmojiPicker, QuickReactions, Reactions } from "./reactions.tsx";
+import { EmojiPicker, QuickReactions, Reactions, react } from "./reactions.tsx";
 import { readUpTo } from "./reading.ts";
 import {
 	projectPath,
@@ -602,7 +602,13 @@ function MessageItem(props: {
 						<QuickReactions message={message} onDone={() => setMenu(null)} />
 					</ContextMenu>
 				)}
-				{reacting && <EmojiPicker message={message} onClose={() => setReacting(false)} />}
+				{reacting && (
+					<EmojiPicker
+						title={t("react")}
+						onPick={(emoji) => react(message, emoji, true)}
+						onClose={() => setReacting(false)}
+					/>
+				)}
 			</article>
 		</>
 	);
@@ -769,6 +775,8 @@ export function AskLine({ ask, message }: { ask: Ask; message: Message }) {
 /** Whether an answer still holds, and the way to say so. */
 function Trust({ message }: { message: Message }) {
 	const { check, outdated } = message;
+	const [asking, setAsking] = useState(false);
+	const room = state.boot?.rooms.find((r) => r.id === message.roomId);
 	const refuted = check?.valid === false;
 	const say = (valid: boolean) =>
 		void attempt(async () => {
@@ -798,6 +806,23 @@ function Trust({ message }: { message: Message }) {
 				>
 					{t("noLongerTrue")}
 				</button>
+			)}
+			{/* Agents cannot read other private chats. */}
+			{room?.kind === "channel" && (
+				<button
+					type="button"
+					className={refuted || outdated.length > 0 ? "small" : "link muted"}
+					title={t("askCheck")}
+					onClick={() => setAsking(true)}
+				>
+					{t("askAgent")}
+				</button>
+			)}
+			{asking && room && (
+				<AskCheck
+					draft={t("answerCheckDraft", { id: message.id, room: `#${room.name}` })}
+					onClose={() => setAsking(false)}
+				/>
 			)}
 		</div>
 	);
@@ -867,6 +892,7 @@ function Composer({ room }: { room: Room }) {
 	const [choice, setChoice] = useState(0);
 	const [dismissed, setDismissed] = useState("");
 	const [connecting, setConnecting] = useState(false);
+	const [picking, setPicking] = useState(false);
 	const input = useRef<HTMLTextAreaElement>(null);
 	const picker = useRef<HTMLInputElement>(null);
 	const other = partner(room);
@@ -1140,6 +1166,36 @@ function Composer({ room }: { room: Room }) {
 				>
 					<Icon name="attach" />
 				</button>
+				{!isTouch() && (
+					<button
+						type="button"
+						className="quiet square"
+						aria-label={t("addEmoji")}
+						title={t("addEmoji")}
+						onClick={() => setPicking(true)}
+					>
+						<Icon name="smile" />
+					</button>
+				)}
+				{picking && (
+					<EmojiPicker
+						title={t("addEmoji")}
+						onPick={(emoji) => {
+							const [from, to] = [
+								input.current?.selectionStart ?? caret,
+								input.current?.selectionEnd ?? caret,
+							];
+							const at = from + emoji.length;
+							write(body.slice(0, from) + emoji + body.slice(to), at);
+							// Once the picker is closed.
+							setTimeout(() => {
+								input.current?.focus();
+								input.current?.setSelectionRange(at, at);
+							});
+						}}
+						onClose={() => setPicking(false)}
+					/>
+				)}
 				<textarea
 					ref={input}
 					data-kept

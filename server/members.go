@@ -115,14 +115,16 @@ func (t *tx) name() string {
 	return name
 }
 
+func (t *tx) space() Space { return Space{ID: t.hub.id, Name: t.name(), Icon: t.icon()} }
+
 func (t *tx) summary(me Member) Project {
 	people := values[string](t, "SELECT name FROM members WHERE kind = 'human' AND removed_at IS NULL ORDER BY id")
-	return Project{ID: t.hub.id, Name: t.name(), People: people, IsAdmin: me.IsAdmin}
+	return Project{ID: t.hub.id, Name: t.name(), People: people, IsAdmin: me.IsAdmin, Icon: t.icon()}
 }
 
 func (t *tx) bootstrap(me Member) Bootstrap {
 	return Bootstrap{
-		Space:   Space{ID: t.hub.id, Name: t.name()},
+		Space:   t.space(),
 		Me:      Me{Member: me, Lang: asLang(me.Lang)},
 		Members: t.members(),
 		Rooms:   t.rooms(me),

@@ -78,6 +78,9 @@ func (s *Server) handler(web http.Handler) http.Handler {
 	handle("POST /api/sources/{id}/refresh", s.refreshRepo)
 	handle("GET /api/members/{id}/avatar", s.picture(avatars))
 	handle("GET /api/members/{id}/banner", s.picture(banners))
+	handle("GET /api/icon", s.picture(icons)) // Without an ID, this is number 0.
+	handle("GET /api/favorites", s.favorites)
+	handle("PUT /api/favorites", s.favorites)
 	handle("POST /api/rooms/{id}/files", s.upload)
 	handle("GET /api/files/{id}", s.file)
 	handle("/mcp", s.mcp)
@@ -235,6 +238,11 @@ var api = map[string]func(*call) (any, error){
 		return map[string]string{"key": key}, err
 	},
 	"POST /api/members/{id}/remove": func(c *call) (any, error) { return done, c.removeMember(c.me, c.id()) },
+	"PUT /api/icon": func(c *call) (any, error) {
+		image, _ := c.body["image"].(string) // Never nil, which would remove it.
+		return done, c.setIcon(c.me, image)
+	},
+	"DELETE /api/icon": func(c *call) (any, error) { return done, c.setIcon(c.me, nil) },
 	"PUT /api/members/{id}/avatar": func(c *call) (any, error) {
 		return done, c.setPicture(c.me, c.id(), avatars, c.body["image"])
 	},

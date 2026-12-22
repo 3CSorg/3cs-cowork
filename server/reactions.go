@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -74,4 +75,48 @@ func (c *session) reactions(m Message) string {
 		all = append(all, r.Emoji+" "+strings.Join(names, " "))
 	}
 	return " [reactions: " + strings.Join(all, ", ") + "]"
+}
+
+// favorites reads or replaces someone's favorite emoji, which are the same in all their projects.
+func (s *Server) favorites(w http.ResponseWriter, r *http.Request) error {
+	home, me, err := s.account(r)
+	if err != nil {
+		return err
+	}
+	emoji := []string{}
+	if r.Method == http.MethodPut {
+		body, err := readBody(w, r)
+		if err != nil {
+			return err
+		}
+		given, ok := body["emoji"].([]any)
+		if !ok || len(given) > maxFavorites {
+			return fail("bad_request", 400)
+		}
+		for _, v := range given {
+			one, _ := v.(string)
+			if !emojiPattern.MatchString(one) {
+				return fail("bad_request", 400)
+			}
+			if !slices.Contains(emoji, one) {
+				emoji = append(emoji, one)
+			}
+		}
+		err = home.do(func(t *tx) error {
+			t.exec("INSERT OR REPLACE INTO favorites (member_id, emoji) VALUES (?, ?)", me.ID, toJSON(emoji))
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	} else if emoji, err = ask(home, func(t *tx) ([]string, error) {
+		if kept, ok := value[string](t, "SELECT emoji FROM favorites WHERE member_id = ?", me.ID); ok {
+			return fromJSON[[]string](kept), nil
+		}
+		return []string{}, nil
+	}); err != nil {
+		return err
+	}
+	reply(w, map[string]any{"emoji": emoji}, nil)
+	return nil
 }

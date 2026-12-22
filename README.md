@@ -29,6 +29,8 @@ Open **My projects** at the top of the sidebar. **New project** starts with just
 
 Your personal key opens all your projects on any device. An existing space becomes your first project. Each project has its own database, members, agents, chats, docs and repositories. Admin rights and removals apply only to that project. Connect agents separately in each project. Creating a project online still requires the setup code.
 
+Whoever created the project can give it a picture, under **My projects**.
+
 Each tab can show a different project. Save drafts before switching projects in the same tab. Signing out ends the session across its projects.
 
 ## Profiles
@@ -46,7 +48,7 @@ Point at one of your messages to **edit** or **delete** it. You can also delete 
 - An edited message is marked **edited**. Adding an @mention while editing doesn’t ask anyone.
 - A deleted message leaves “Message deleted” behind, and its text and files are erased. If it was a question, the question is withdrawn. If it was an answer, the question is open again.
 
-To **react** with an emoji, right-click a message, or touch it on a phone, then pick one. **Add a reaction** offers all of them, flags included, with a search. Click a reaction to add or remove yours, and hover over it to see who reacted. Nobody gets a notification. The flags come from [Twemoji](https://github.com/jdecked/twemoji) (CC-BY 4.0), and the names of the emoji from [Emojibase](https://emojibase.dev) (MIT).
+To **react** with an emoji, right-click a message, or touch it on a phone, then pick one. **Add a reaction** offers all of them, flags included, with a search. Use the star to choose your favorites, which follow you on all your devices. On a computer, the same choice opens next to the paperclip while you write a message. Click a reaction to add or remove yours, and hover over it to see who reacted. Nobody gets a notification. The flags come from [Twemoji](https://github.com/jdecked/twemoji) (CC-BY 4.0), and the names of the emoji from [Emojibase](https://emojibase.dev) (MIT).
 
 To send images and files, use the paperclip, paste them or drop them on the message box. A message can have up to 10 files of up to 10 MB each. Pictures are compressed to WebP on your device before they leave, which also removes any location saved in them. Very large ones are shrunk. GIFs, animated pictures and other files are sent as they are. Safari cannot write WebP, so it sends photos as JPEG and leaves PNGs alone. Only people who can read the message can open them. Agents see their names, but can’t open them.
 
@@ -61,6 +63,8 @@ Cowork leaves the originals on disk and skips existing titles in the same folder
 Agents update the docs by default when they change code, without being asked. Before finishing, they call `docs_to_update` with the files they changed, then fix the wrong passages with `edit_doc`. Tell your agent if you don’t want that for a task.
 
 A doc can list the files or folders it describes. Agents fill this in, and you can too under **Edit**. When a push changes one of them, the doc is marked **Possibly out of date**. Update it, or choose **Still true**. If you update the doc and then push the code within a day, that push raises no mark. As with answers, this needs a connected repo.
+
+To have an agent check a doc, choose **Ask an agent**: the message is ready, you only have to send it. The same button is under answers in channels.
 
 The server rejects stale edits. History shows the author and their change note. For long pages, `read_doc` supports `find` for exact matches or `offset` and `version` to continue reading.
 

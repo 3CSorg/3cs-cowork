@@ -280,10 +280,12 @@ export interface Project {
 	name: string;
 	people: string[];
 	isAdmin: boolean;
+	/** The version of its picture, if it has one. */
+	icon: string | null;
 }
 
 export interface Bootstrap {
-	space: { id: string; name: string };
+	space: { id: string; name: string; icon: string | null };
 	me: Member & { lang: Lang };
 	members: Array<Member>;
 	rooms: Array<Room>;
@@ -298,6 +300,7 @@ export type HubEvent =
 	| { type: "doc"; doc: DocSummary }
 	| { type: "mockup"; id: number; rev: number }
 	| { type: "push"; push: Push }
+	| { type: "space"; space: Bootstrap["space"] }
 	| { type: "sources"; sources: Array<PushSource> };
 
 export type ErrorCode =
