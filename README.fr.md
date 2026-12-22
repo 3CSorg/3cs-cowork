@@ -77,8 +77,10 @@ Le serveur refuse une modification si la version a changé entre-temps. L’hist
 Dans **Maquettes**, dessine les écrans d’une appli avant de la construire. Choisis un outil, puis clique ou glisse dans un écran. Glisse pour déplacer, double-clique pour écrire, et utilise le panneau de droite pour les tailles, les couleurs et les calques. Tout s’enregistre tout seul. Plusieurs personnes et agents peuvent travailler sur la même maquette, et **Historique** ramène les versions précédentes.
 
 - **Dessiner à partir d’une description.** Dis à ton agent « Dessine une maquette d’écran de connexion dans Cowork ». **Dessiner avec l’IA** et **Modifier avec l’IA** préparent ce message pour toi. Les agents utilisent `create_mockup` et `edit_mockup`, et tu peux corriger le résultat à la main.
-- **Essayer.** Avec **Ouvre**, relie un bouton à un écran, puis navigue dans **Aperçu**.
-- **Construire.** Les agents lisent les tailles, couleurs et textes exacts avec `read_mockup`. **Télécharger en PNG** donne une image de l’écran choisi, ou de tous.
+- **Faire marcher.** **Prototype** montre tous les boutons et liens, avec des flèches vers là où ils mènent. Choisis un élément et ce que fait un clic, un survol, une touche ou une attente : ouvrir un écran, en ouvrir un par-dessus comme un menu, revenir, défiler, changer un composant ou ouvrir une page web, avec une animation si tu veux. Tu peux aussi glisser depuis sa poignée ronde vers un écran. **Aperçu** marche ensuite comme la vraie appli : on écrit dans les champs, les longs écrans défilent, et un clic dans le vide entoure ce qui est cliquable. Son bouton de lien copie une adresse qui l’ouvre directement.
+- **Réutiliser.** **Créer un composant** fait de ta sélection un élément à placer sur chaque écran : change-le une fois, il change partout. Les couleurs partagées font pareil pour les couleurs, avec une version sombre. **Blocs et icônes** contient des barres, cartes, formulaires et icônes tout prêts. **Grouper** garde des éléments ensemble.
+- **Ajouter des images.** Dépose, colle ou choisis un PNG, JPEG, WebP, GIF ou SVG. Un SVG qui contient des scripts est refusé.
+- **Construire.** Les agents lisent les tailles, couleurs et textes exacts avec `read_mockup`, et regardent un écran avec `see_mockup`. **Copier le CSS** donne le style d’un élément. **Télécharger en PNG** donne une image de l’écran choisi, ou de tous.
 
 ## Répondre à une mention
 

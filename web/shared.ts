@@ -190,7 +190,24 @@ export interface DocRevision {
 	createdAt: number;
 }
 
-export type ShapeType = "box" | "ellipse" | "text" | "button" | "input" | "image";
+export type ShapeType =
+	"box" | "ellipse" | "text" | "button" | "input" | "image" | "icon" | "path" | "instance";
+
+/** What happens when someone tries the mockup. Without `when` or `do`, a click opens a screen. */
+export interface Action {
+	when?: "click" | "hover" | "press" | "delay" | "key";
+	do?: "open" | "overlay" | "change" | "back" | "close" | "scroll" | "url";
+	/** The ID of a screen, component or element, or an address. */
+	to?: string;
+	motion?: "none" | "fade" | "left" | "right" | "up" | "down" | "smart";
+	ms?: number;
+	delay?: number;
+	key?: string;
+	/** Where an overlay goes. */
+	at?: "center" | "top" | "bottom" | "left" | "right" | "under";
+}
+
+export type Pin = "both" | "center" | "scale";
 
 /** One element of a screen. What is left out follows its type: see `look` in design.ts. */
 export interface Shape {
@@ -209,8 +226,41 @@ export interface Shape {
 	size?: number;
 	bold?: boolean;
 	align?: "left" | "center" | "right";
-	/** The screen a click opens in the preview. */
+	/** The screen a click opens in the preview: short for one action. */
 	link?: string;
+	actions?: Action[];
+	name?: string;
+	/** Elements of a screen with the same one are picked and moved together. */
+	group?: string;
+	locked?: boolean;
+	hidden?: boolean;
+	/** Stays in place while the screen scrolls. */
+	fixed?: boolean;
+	opacity?: number;
+	rotate?: number;
+	/** The end of a gradient that starts at `fill`. */
+	fill2?: string;
+	angle?: number;
+	/** Also the thickness of icons and paths. */
+	borderWidth?: number;
+	shadow?: "small" | "medium" | "large";
+	italic?: boolean;
+	underline?: boolean;
+	font?: "sans" | "serif" | "mono" | "round";
+	lineHeight?: number;
+	spacing?: number;
+	valign?: "top" | "middle" | "bottom";
+	icon?: string;
+	/** The ID of an uploaded picture. */
+	picture?: string;
+	fit?: "cover" | "contain" | "fill";
+	/** An SVG path in a box of 100 by 100, stretched over the element. */
+	path?: string;
+	/** For an instance: its component, and the texts it changes there. */
+	of?: string;
+	texts?: Record<string, string>;
+	pinX?: "left" | "right" | Pin;
+	pinY?: "top" | "bottom" | Pin;
 }
 
 export interface MockupScreen {
@@ -221,12 +271,42 @@ export interface MockupScreen {
 	w: number;
 	h: number;
 	fill?: string;
+	/** The height seen at once in the preview, when the screen scrolls. */
+	view?: number;
+	/** Drawn once, and shown wherever an instance of it is. */
+	component?: boolean;
+	actions?: Action[];
 	/** The last one is on top. */
 	elements: Array<Shape>;
 }
 
+/** A shared color. Anything uses it as `$id`. */
+export interface Swatch {
+	id: string;
+	name?: string;
+	value: string;
+	dark?: string;
+}
+
 export interface Design {
+	colors?: Swatch[];
+	/** The screen the preview opens on. */
+	start?: string;
 	screens: Array<MockupScreen>;
+}
+
+export interface MockupComment {
+	id: number;
+	/** The comment it answers. */
+	parentId: number | null;
+	/** What it is pinned on, and where from its top left corner. */
+	target: string;
+	x: number;
+	y: number;
+	authorId: number;
+	body: string;
+	resolved: boolean;
+	createdAt: number;
 }
 
 export interface Mockup {
@@ -236,7 +316,7 @@ export interface Mockup {
 	updatedBy: number;
 	updatedAt: number;
 	archived: boolean;
-	/** How many it has. In lists, `design` only holds the first one. */
+	/** How many it has. In lists, `design` only holds the first one, and the components it needs. */
 	screens: number;
 	design: Design;
 }
@@ -342,6 +422,7 @@ export type ErrorCode =
 	| "doc_limit"
 	| "mockup_limit"
 	| "mockup_history_limit"
+	| "comment_limit"
 	| "push_path_limit"
 	| "push_url_limit"
 	| "push_commit_limit"

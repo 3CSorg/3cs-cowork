@@ -264,37 +264,105 @@ type MockupText struct {
 }
 
 type Design struct {
+	// Colors anything in the mockup can use by writing $ and their ID.
+	Colors []Swatch `json:"colors,omitempty"`
+	// The screen the preview opens on. The first one by default.
+	Start   string   `json:"start,omitempty"`
 	Screens []Screen `json:"screens"`
+}
+
+type Swatch struct {
+	ID    string `json:"id" jsonschema:"Such as brand. Use it as $brand wherever a color goes."`
+	Name  string `json:"name,omitempty"`
+	Value string `json:"value" jsonschema:"As #hex"`
+	Dark  string `json:"dark,omitempty" jsonschema:"What it becomes in dark mode, as #hex"`
+}
+
+// Action is what happens when someone tries the mockup in its preview.
+type Action struct {
+	When   string  `json:"when,omitempty" jsonschema:"click (the default), hover, press, and on a screen also delay or key"`
+	Do     string  `json:"do,omitempty" jsonschema:"open a screen (the default), overlay a screen on this one (menu, dialog, sheet), change this instance into another component, back, close the overlay, scroll to an element, or url"`
+	To     string  `json:"to,omitempty" jsonschema:"ID of the screen, component or element, or an https address for url"`
+	Motion string  `json:"motion,omitempty" jsonschema:"none, fade, left, right, up or down (it slides in that way), or smart (elements with the same name move to their new place)"`
+	Ms     float64 `json:"ms,omitempty" jsonschema:"How long the motion takes. 300 by default."`
+	Delay  float64 `json:"delay,omitempty" jsonschema:"For delay: how long to wait, in milliseconds"`
+	Key    string  `json:"key,omitempty" jsonschema:"For key: a letter, Enter, Escape, ArrowLeft..."`
+	At     string  `json:"at,omitempty" jsonschema:"Where an overlay goes: center (the default), top, bottom, left, right, or under what was clicked"`
 }
 
 // Screen and Element are also what agents send, so they say what each part means.
 type Screen struct {
-	ID       string    `json:"id,omitempty" jsonschema:"Short and unique in the whole mockup, such as home. Made up if missing."`
-	Name     string    `json:"name"`
-	X        float64   `json:"x,omitempty" jsonschema:"Place on the canvas. Screens that overlap are moved apart."`
-	Y        float64   `json:"y,omitempty"`
-	W        float64   `json:"w"`
-	H        float64   `json:"h"`
-	Fill     string    `json:"fill,omitempty" jsonschema:"Background, white by default"`
-	Elements []Element `json:"elements"`
+	ID   string  `json:"id,omitempty" jsonschema:"Short and unique in the whole mockup, such as home. Made up if missing."`
+	Name string  `json:"name"`
+	X    float64 `json:"x,omitempty" jsonschema:"Place on the canvas. Screens that overlap are moved apart."`
+	Y    float64 `json:"y,omitempty"`
+	W    float64 `json:"w"`
+	H    float64 `json:"h"`
+	Fill string  `json:"fill,omitempty" jsonschema:"Background, white by default"`
+	View float64 `json:"view,omitempty" jsonschema:"Height seen at once in the preview. Set it, such as 844, when the screen is taller, so that it scrolls."`
+	// A component is drawn once and used in many places, by elements of type instance.
+	Component bool      `json:"component,omitempty" jsonschema:"True makes it a component, to use with elements of type instance"`
+	Actions   []Action  `json:"actions,omitempty"`
+	Elements  []Element `json:"elements"`
 }
 
 type Element struct {
 	ID     string   `json:"id,omitempty" jsonschema:"Short and unique in the whole mockup, such as home-title. Made up if missing."`
-	Type   string   `json:"type" jsonschema:"box (card, bar, divider), ellipse, text, button, input (its text is the placeholder) or image (a placeholder, its text says what it shows)"`
+	Type   string   `json:"type" jsonschema:"box (card, bar, divider), ellipse, text, button, input (its text is the placeholder) or image (a placeholder unless picture is set, its text says what it shows), icon, path (a free drawing) or instance (of a component)"`
 	X      float64  `json:"x"`
 	Y      float64  `json:"y"`
 	W      float64  `json:"w"`
 	H      float64  `json:"h"`
-	Text   string   `json:"text,omitempty" jsonschema:"Works on every type. Emoji can stand in for icons."`
-	Fill   string   `json:"fill,omitempty" jsonschema:"Background, as #hex"`
-	Color  string   `json:"color,omitempty" jsonschema:"Text color, as #hex"`
-	Border string   `json:"border,omitempty" jsonschema:"Color of a 1 pixel border, as #hex"`
+	Text   string   `json:"text,omitempty" jsonschema:"Works on every type but icon, path and instance"`
+	Fill   string   `json:"fill,omitempty" jsonschema:"Background, as #hex or $color"`
+	Color  string   `json:"color,omitempty" jsonschema:"Color of the text, icon or path"`
+	Border string   `json:"border,omitempty" jsonschema:"Border color"`
 	Radius *float64 `json:"radius,omitempty" jsonschema:"Rounded corners, in pixels"`
 	Size   float64  `json:"size,omitempty" jsonschema:"Text size, 16 by default"`
 	Bold   *bool    `json:"bold,omitempty"`
 	Align  string   `json:"align,omitempty" jsonschema:"left, center or right"`
-	Link   string   `json:"link,omitempty" jsonschema:"ID of the screen a click opens in the preview"`
+	Link   string   `json:"link,omitempty" jsonschema:"ID of the screen a click opens in the preview. Short for one action."`
+
+	Actions     []Action `json:"actions,omitempty" jsonschema:"What it does in the preview, when link is not enough"`
+	Name        string   `json:"name,omitempty" jsonschema:"Name in the layers. Smart motion pairs elements by it."`
+	Group       string   `json:"group,omitempty" jsonschema:"Elements of a screen with the same group move together. Give each card and row one, such as card-1."`
+	Locked      bool     `json:"locked,omitempty"`
+	Hidden      bool     `json:"hidden,omitempty"`
+	Fixed       bool     `json:"fixed,omitempty" jsonschema:"Stays in place while the screen scrolls, as a tab bar does"`
+	Opacity     *float64 `json:"opacity,omitempty" jsonschema:"0 to 1"`
+	Rotate      float64  `json:"rotate,omitempty" jsonschema:"Degrees"`
+	Fill2       string   `json:"fill2,omitempty" jsonschema:"Makes the background a gradient from fill to this"`
+	Angle       *float64 `json:"angle,omitempty" jsonschema:"Of the gradient. 180, the default, goes down and 90 goes right."`
+	BorderWidth float64  `json:"borderWidth,omitempty" jsonschema:"1 by default. Also the thickness of an icon or path, 2 by default."`
+	Shadow      string   `json:"shadow,omitempty" jsonschema:"small, medium or large"`
+	Italic      bool     `json:"italic,omitempty"`
+	Underline   bool     `json:"underline,omitempty"`
+	Font        string   `json:"font,omitempty" jsonschema:"sans (the default), serif, mono or round"`
+	LineHeight  float64  `json:"lineHeight,omitempty" jsonschema:"Times the text size. 1.35 by default."`
+	Spacing     float64  `json:"spacing,omitempty" jsonschema:"Between letters, in pixels"`
+	Valign      string   `json:"valign,omitempty" jsonschema:"top, middle or bottom"`
+	Icon        string   `json:"icon,omitempty" jsonschema:"For type icon: a Lucide name such as house, search, heart, bell, user, settings, plus, chevron-right"`
+	Picture     string   `json:"picture,omitempty" jsonschema:"For type image: ID of a picture people added. You can only reuse the ones already in a mockup."`
+	Fit         string   `json:"fit,omitempty" jsonschema:"For a picture: cover (the default), contain or fill"`
+	Path        string   `json:"path,omitempty" jsonschema:"For type path: SVG path in a 0 to 100 box stretched over the element, with absolute M L C Q Z only"`
+	Of          string   `json:"of,omitempty" jsonschema:"For type instance: ID of the component"`
+	// Keyed by the IDs of the component's elements.
+	Texts map[string]string `json:"texts,omitempty" jsonschema:"For type instance: other texts, by ID of the component's element"`
+	PinX  string            `json:"pinX,omitempty" jsonschema:"In a component, what a wider instance does to it: left, right, both, center or scale. Guessed from its place if missing."`
+	PinY  string            `json:"pinY,omitempty" jsonschema:"The same for the height: top, bottom, both, center or scale"`
+}
+
+// MockupComment is pinned on a screen or an element, or answers another one.
+type MockupComment struct {
+	ID        int64   `json:"id"`
+	ParentID  *int64  `json:"parentId"`
+	Target    string  `json:"target"`
+	X         float64 `json:"x"`
+	Y         float64 `json:"y"`
+	AuthorID  int64   `json:"authorId"`
+	Body      string  `json:"body"`
+	Resolved  bool    `json:"resolved"`
+	CreatedAt int64   `json:"createdAt"`
 }
 
 // Limits. The web app has its own copy in web/shared.ts for the ones it shows.
@@ -311,6 +379,9 @@ const (
 	maxElementText = 2000
 	maxCoordinate  = 50_000
 	maxDesign      = 1_000_000
+	maxSwatches    = 60
+	maxActions     = 10
+	maxPath        = 20_000
 	// Exchanges one agent can open with other agents per 24 hours.
 	agentQuestionsPerDay = 10
 	// Messages in a discussion between two agents: usual budget, most an agent can ask for, most with extensions.

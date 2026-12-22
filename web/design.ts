@@ -1,6 +1,6 @@
 /** What a mockup looks like and how changes to it combine. No React and no page here, so tests can use it. */
 
-import type { Design, MockupScreen, Shape, ShapeType } from "./shared.ts";
+import type { Action, Design, MockupScreen, Shape, ShapeType, Swatch } from "./shared.ts";
 
 export interface Box {
 	x: number;
@@ -13,7 +13,14 @@ export const SIZES = { phone: [390, 844], tablet: [820, 1180], desktop: [1440, 9
 
 export const TRANSPARENT = "#0000";
 export const LINE_HEIGHT = 1.35;
-export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+export const FONTS = {
+	sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+	serif: 'ui-serif, Georgia, "Times New Roman", serif',
+	mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+	round: 'ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", Quicksand, Nunito, sans-serif',
+} as const;
+/** How far down, how blurred and how dark. */
+export const SHADOWS = { small: [1, 3, 0.18], medium: [4, 14, 0.16], large: [12, 40, 0.2] } as const;
 
 interface Look {
 	fill: string;
@@ -25,6 +32,10 @@ interface Look {
 	align: "left" | "center" | "right";
 	/** Space left and right of the text. */
 	pad: number;
+	borderWidth: number;
+	valign: "top" | "middle" | "bottom";
+	lineHeight: number;
+	font: string;
 }
 
 const PLAIN: Look = {
@@ -36,11 +47,16 @@ const PLAIN: Look = {
 	bold: false,
 	align: "center",
 	pad: 8,
+	borderWidth: 1,
+	valign: "middle",
+	lineHeight: LINE_HEIGHT,
+	font: FONTS.sans,
 };
+const LINES: Look = { ...PLAIN, fill: TRANSPARENT, borderWidth: 2 };
 const LOOKS: Record<ShapeType, Look> = {
 	box: PLAIN,
 	ellipse: PLAIN,
-	text: { ...PLAIN, fill: TRANSPARENT, align: "left", pad: 0 },
+	text: { ...PLAIN, fill: TRANSPARENT, align: "left", pad: 0, valign: "top" },
 	button: { ...PLAIN, fill: "#1f2937", color: "#ffffff", radius: 10, bold: true },
 	input: {
 		...PLAIN,
@@ -52,13 +68,17 @@ const LOOKS: Record<ShapeType, Look> = {
 		pad: 12,
 	},
 	image: { ...PLAIN, color: "#6b7280", size: 14 },
+	icon: LINES,
+	path: LINES,
+	instance: { ...PLAIN, fill: TRANSPARENT },
 };
 
 /** An element's style, with what its type decides filled in. */
 export function look(shape: Shape): Look {
 	const usual = LOOKS[shape.type];
 	return {
-		fill: shape.fill || usual.fill,
+		// Nothing behind a picture, which can be see-through.
+		fill: shape.fill || (shape.picture ? TRANSPARENT : usual.fill),
 		color: shape.color || usual.color,
 		border: shape.border || usual.border,
 		radius: shape.radius ?? usual.radius,
@@ -66,8 +86,93 @@ export function look(shape: Shape): Look {
 		bold: shape.bold ?? usual.bold,
 		align: shape.align || usual.align,
 		pad: usual.pad,
+		borderWidth: shape.borderWidth || usual.borderWidth,
+		valign: shape.valign || usual.valign,
+		lineHeight: shape.lineHeight || usual.lineHeight,
+		font: shape.font ? FONTS[shape.font] : usual.font,
 	};
 }
+
+/** Whether an element shows its `text`. */
+export const writes = (type: ShapeType) => type !== "icon" && type !== "path" && type !== "instance";
+
+// ---------- shared colors ----------
+
+/** Shown when a shared color no longer exists. */
+const LOST = "#9ca3af";
+
+/** For a style sheet. Shared colors are variables there, set by `palette` around the drawing. */
+export const css = (color: string) => (color.startsWith("$") ? `var(--c-${color.slice(1)}, ${LOST})` : color);
+
+export function palette(colors: Swatch[] = [], dark = false): Record<`--c-${string}`, string> {
+	return Object.fromEntries(colors.map((c) => [`--c-${c.id}`, (dark && c.dark) || c.value]));
+}
+
+/** The color itself. */
+export function plainColor(color: string, colors: Swatch[] = []): string {
+	return color.startsWith("$") ? (colors.find((c) => c.id === color.slice(1))?.value ?? LOST) : color;
+}
+
+// ---------- components ----------
+
+/** Components can hold instances of others, but not without end. */
+export const MAX_DEPTH = 5;
+
+export const componentOf = (design: Design, shape: Shape) =>
+	design.screens.find((s) => s.component && s.id === shape.of);
+
+/** The component's elements as an instance of this size shows them. The server has the same rules in design.go. */
+export function inside(instance: Shape, component: MockupScreen): Shape[] {
+	return component.elements.map((part) => {
+		const [x, w] = pinned(part.pinX, part.x, part.w, component.w, instance.w);
+		const [y, h] = pinned(part.pinY, part.y, part.h, component.h, instance.h);
+		const text = instance.texts?.[part.id] ?? part.text;
+		return { ...part, x, y, w, h, ...(text === undefined ? {} : { text }) };
+	});
+}
+
+export function pinned(
+	pin: Shape["pinX"] | Shape["pinY"],
+	at: number,
+	size: number,
+	from: number,
+	to: number,
+): [number, number] {
+	if (from === to) return [at, size];
+	const after = from - at - size;
+	if (!pin && Math.abs(at - after) <= 1) pin = size >= from / 2 ? "both" : "center";
+	else if (!pin && after < at && at > from / 2) pin = "right";
+	const by = to - from;
+	if (pin === "right" || pin === "bottom") return [at + by, size];
+	if (pin === "both") return [at, Math.max(1, size + by)];
+	if (pin === "center") return [at + by / 2, size];
+	if (pin === "scale") return [(at * to) / from, (size * to) / from];
+	return [at, size];
+}
+
+/** Whether `inner` is, or holds, `outer`: putting it there would never end. */
+export function loops(design: Design, outer: string, inner: string, depth = 0): boolean {
+	if (outer === inner || depth > MAX_DEPTH) return true;
+	const component = design.screens.find((s) => s.id === inner);
+	return !!component?.elements.some(
+		(e) => e.type === "instance" && !!e.of && loops(design, outer, e.of, depth + 1),
+	);
+}
+
+// ---------- prototyping ----------
+
+export function actionsOf(item: { link?: string; actions?: Action[] }): Action[] {
+	return item.link ? [{ to: item.link }, ...(item.actions ?? [])] : (item.actions ?? []);
+}
+
+/** The IDs of the screens an action can lead to. */
+export const leadsTo = ({ do: deed = "open", to }: Action) =>
+	to && (deed === "open" || deed === "overlay") ? to : undefined;
+
+export const firstScreen = (design: Design) =>
+	design.screens.find((s) => s.id === design.start) ??
+	design.screens.find((s) => !s.component) ??
+	design.screens[0];
 
 /** The size of an element placed with a simple click. */
 export const USUAL_SIZE: Record<ShapeType, readonly [number, number]> = {
@@ -77,6 +182,9 @@ export const USUAL_SIZE: Record<ShapeType, readonly [number, number]> = {
 	button: [160, 48],
 	input: [280, 48],
 	image: [200, 140],
+	icon: [24, 24],
+	path: [120, 60],
+	instance: [200, 60],
 };
 
 /** Not crypto.randomUUID: browsers only have it on secure pages. */
@@ -137,6 +245,7 @@ export function patch(
 	change: (item: MockupScreen | Shape) => Partial<Shape> & Partial<MockupScreen>,
 ): Design {
 	return {
+		...design,
 		screens: design.screens.map((screen) => {
 			let next = screen;
 			if (screen.elements.some((e) => ids.has(e.id))) {
@@ -150,6 +259,7 @@ export function patch(
 
 export function without(design: Design, ids: ReadonlySet<string>): Design {
 	return {
+		...design,
 		screens: design.screens
 			.filter((screen) => !ids.has(screen.id))
 			.map((screen) =>
@@ -177,6 +287,7 @@ export function rehome(design: Design, ids: ReadonlySet<string>): Design {
 	}
 	if (gone.size === 0) return design;
 	return {
+		...design,
 		screens: without(design, gone).screens.map((screen) =>
 			moving.has(screen.id)
 				? { ...screen, elements: [...screen.elements, ...moving.get(screen.id)!] }
@@ -188,6 +299,7 @@ export function rehome(design: Design, ids: ReadonlySet<string>): Design {
 /** Moves elements one step up or down among the others of their screen. */
 export function restack(design: Design, ids: ReadonlySet<string>, up: boolean): Design {
 	return {
+		...design,
 		screens: design.screens.map((screen) => {
 			if (!screen.elements.some((e) => ids.has(e.id))) return screen;
 			const elements = [...screen.elements];
@@ -200,6 +312,135 @@ export function restack(design: Design, ids: ReadonlySet<string>, up: boolean): 
 			return { ...screen, elements };
 		}),
 	};
+}
+
+/** With the other elements of their groups. */
+export function withGroups(design: Design, ids: Iterable<string>): Set<string> {
+	const all = new Set(ids);
+	for (const screen of design.screens) {
+		const groups = new Set(screen.elements.flatMap((e) => (all.has(e.id) && e.group) || []));
+		if (groups.size > 0) for (const e of screen.elements) if (e.group && groups.has(e.group)) all.add(e.id);
+	}
+	return all;
+}
+
+/** Copies with new IDs. Groups, and links between the copies, stay among them. */
+export function copied<T extends Shape | MockupScreen>(items: T[]): T[] {
+	const names = new Map<string, string>();
+	const renamed = (id: string) => names.get(id) ?? names.set(id, newId()).get(id)!;
+	const all = items.flatMap((item) => ("elements" in item ? [item, ...item.elements] : [item]));
+	for (const item of all) renamed(item.id);
+	const known = (id: string | undefined) => (id ? (names.get(id) ?? id) : id);
+	const copy = <I extends Shape | MockupScreen>(item: I): I => {
+		const next = { ...item, id: renamed(item.id) };
+		if (item.actions)
+			next.actions = item.actions.map((a) => (a.do === "url" ? a : { ...a, to: known(a.to) }));
+		if ("elements" in item) return { ...next, elements: item.elements.map(copy) };
+		if (item.group) (next as Shape).group = renamed("group " + item.group);
+		if (item.link) (next as Shape).link = known(item.link);
+		if (item.of) (next as Shape).of = known(item.of);
+		if (item.texts)
+			(next as Shape).texts = Object.fromEntries(
+				Object.entries(item.texts).map(([id, v]) => [known(id)!, v]),
+			);
+		return next;
+	};
+	return items.map(copy);
+}
+
+/** Moves an element right above or below another one, in the order they are drawn. */
+export function placeNext(design: Design, id: string, other: string, above: boolean): Design {
+	const [from, to] = [find(design, id), find(design, other)];
+	if (!from?.shape || !to?.shape || id === other || from.screen !== to.screen) return design;
+	const elements = from.screen.elements.filter((e) => e.id !== id);
+	elements.splice(elements.indexOf(to.shape) + (above ? 1 : 0), 0, from.shape);
+	return { ...design, screens: design.screens.map((s) => (s === from.screen ? { ...s, elements } : s)) };
+}
+
+/** Puts boxes one after the other, in the order they already have. Without a gap, the ends stay in place. */
+export function lineUp(boxes: Box[], down: boolean, gap?: number): Box[] {
+	const [at, size] = down ? (["y", "h"] as const) : (["x", "w"] as const);
+	const order = boxes.map((_, i) => i).sort((a, b) => boxes[a][at] - boxes[b][at]);
+	const all = around(boxes);
+	if (!all) return [];
+	const room = all[size] - boxes.reduce((sum, box) => sum + box[size], 0);
+	const space = gap ?? room / Math.max(1, boxes.length - 1);
+	const result = [...boxes];
+	let next = all[at];
+	for (const i of order) {
+		result[i] = { ...boxes[i], [at]: Math.round(next) };
+		next += boxes[i][size] + space;
+	}
+	return result;
+}
+
+/** The new box after dragging a handle. Of a turned element, the opposite side stays where it is. */
+export function stretch(
+	box: Box,
+	handle: string,
+	dx: number,
+	dy: number,
+	{ ratio = false, rotate = 0 }: { ratio?: boolean; rotate?: number } = {},
+): Box {
+	const angle = (rotate * Math.PI) / 180;
+	const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+	const [ax, ay] = [dx * cos + dy * sin, dy * cos - dx * sin];
+	const sideways = handle.includes("w") ? -1 : handle.includes("e") ? 1 : 0;
+	const down = handle.includes("n") ? -1 : handle.includes("s") ? 1 : 0;
+	let w = Math.max(1, Math.round(box.w + sideways * ax));
+	let h = Math.max(1, Math.round(box.h + down * ay));
+	if (ratio) {
+		const by = Math.max(sideways ? w / box.w : 0, down ? h / box.h : 0) || 1;
+		[w, h] = [Math.max(1, Math.round(box.w * by)), Math.max(1, Math.round(box.h * by))];
+	}
+	const [mx, my] = [(sideways * (w - box.w)) / 2, (down * (h - box.h)) / 2];
+	return {
+		x: Math.round(box.x + box.w / 2 + mx * cos - my * sin - w / 2),
+		y: Math.round(box.y + box.h / 2 + mx * sin + my * cos - h / 2),
+		w,
+		h,
+	};
+}
+
+/** What was at `box` inside `from`, at the same place inside `to`. */
+export function fitInto(box: Box, from: Box, to: Box): Box {
+	const [sx, sy] = [to.w / from.w, to.h / from.h];
+	return {
+		x: Math.round(to.x + (box.x - from.x) * sx),
+		y: Math.round(to.y + (box.y - from.y) * sy),
+		w: Math.max(1, Math.round(box.w * sx)),
+		h: Math.max(1, Math.round(box.h * sy)),
+	};
+}
+
+/** A drawn line as an element: a smooth path in its own box. */
+export function drawnPath(points: { x: number; y: number }[]): (Box & { path: string }) | null {
+	// Points close to each other only record a shaky hand.
+	const kept = points.filter((p, i) => i === 0 || i === points.length - 1 || i % 2 === 0);
+	const line: typeof points = [];
+	for (const p of kept) {
+		const last = line.at(-1);
+		if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= 2) line.push(p);
+	}
+	if (line.length < 2) return null;
+	const all = around(line.map((p) => ({ ...p, w: 0, h: 0 })))!;
+	const box = {
+		x: Math.floor(all.x),
+		y: Math.floor(all.y),
+		w: Math.ceil(all.w) || 1,
+		h: Math.ceil(all.h) || 1,
+	};
+	const at = (x: number, y: number) =>
+		[((x - box.x) / box.w) * 100, ((y - box.y) / box.h) * 100]
+			.map((n) => +Math.max(0, Math.min(100, n)).toFixed(1))
+			.join(" ");
+	let path = `M${at(line[0].x, line[0].y)}`;
+	for (let i = 1; i < line.length - 1 && path.length < 19_000; i++) {
+		const [p, next] = [line[i], line[i + 1]];
+		path += `Q${at(p.x, p.y)} ${at((p.x + next.x) / 2, (p.y + next.y) / 2)}`;
+	}
+	const end = line.at(-1)!;
+	return { ...box, path: `${path}L${at(end.x, end.y)}` };
 }
 
 export interface Guide {
@@ -255,10 +496,16 @@ export function equal(a: unknown, b: unknown): boolean {
 export function merge(base: Design, mine: Design, theirs: Design): Design {
 	if (base === mine) return theirs;
 	if (base === theirs) return mine;
-	return { screens: mergeList(base.screens, mine.screens, theirs.screens) };
+	const colors = mergeList(base.colors ?? [], mine.colors ?? [], theirs.colors ?? []);
+	const start = base.start === mine.start ? theirs.start : mine.start;
+	return {
+		...(colors.length > 0 ? { colors } : {}),
+		...(start ? { start } : {}),
+		screens: mergeList(base.screens, mine.screens, theirs.screens),
+	};
 }
 
-type Item = MockupScreen | Shape;
+type Item = MockupScreen | Shape | Swatch;
 
 function mergeItem<T extends Item>(base: T, mine: T, theirs: T): T {
 	if (equal(base, mine)) return theirs;
@@ -336,63 +583,165 @@ function lines(pen: Pen, text: string, width: number, limit: number): string[] {
 	return result;
 }
 
-function paintShape(pen: Pen, shape: Shape, bottom: number): void {
-	const { x, y, w, h, type, text } = shape;
+/** What `paint` needs besides the screens. */
+interface Paints {
+	design: Design;
+	pictures: ReadonlyMap<string, CanvasImageSource & { width: number; height: number }>;
+	icons: Readonly<Record<string, string>>;
+	/** How many more elements to draw. */
+	left: number;
+}
+
+function paintShape(pen: Pen, shape: Shape, bottom: number, paints: Paints, depth = 0): void {
+	if (shape.hidden || paints.left-- <= 0) return;
+	const { w, h, type, text } = shape;
 	const style = look(shape);
+	const color = (value: string) => plainColor(value, paints.design.colors);
 	const outline = (inset: number) => {
 		pen.beginPath();
 		if (type === "ellipse") {
-			pen.ellipse(
-				x + w / 2,
-				y + h / 2,
-				Math.max(0, w / 2 - inset),
-				Math.max(0, h / 2 - inset),
-				0,
-				0,
-				2 * Math.PI,
-			);
+			pen.ellipse(w / 2, h / 2, Math.max(0, w / 2 - inset), Math.max(0, h / 2 - inset), 0, 0, 2 * Math.PI);
 		} else {
 			const radius = Math.max(0, Math.min(style.radius, w / 2, h / 2) - inset);
-			pen.roundRect(x + inset, y + inset, Math.max(0, w - 2 * inset), Math.max(0, h - 2 * inset), radius);
+			pen.roundRect(inset, inset, Math.max(0, w - 2 * inset), Math.max(0, h - 2 * inset), radius);
 		}
 	};
 	pen.save();
+	pen.translate(shape.x + w / 2, shape.y + h / 2);
+	if (shape.rotate) pen.rotate((shape.rotate * Math.PI) / 180);
+	pen.translate(-w / 2, -h / 2);
+	if (shape.opacity !== undefined) pen.globalAlpha *= shape.opacity;
 	outline(0);
-	pen.fillStyle = style.fill;
-	pen.fill();
+	pen.fillStyle = color(style.fill);
+	if (shape.fill2) {
+		const angle = ((shape.angle ?? 180) * Math.PI) / 180;
+		const [dx, dy] = [Math.sin(angle), -Math.cos(angle)];
+		const reach = (Math.abs(w * dx) + Math.abs(h * dy)) / 2;
+		const mix = pen.createLinearGradient(
+			w / 2 - dx * reach,
+			h / 2 - dy * reach,
+			w / 2 + dx * reach,
+			h / 2 + dy * reach,
+		);
+		mix.addColorStop(0, color(style.fill));
+		mix.addColorStop(1, color(shape.fill2));
+		pen.fillStyle = mix;
+	}
+	if (shape.shadow) {
+		// Shadows ignore the scale of the drawing.
+		const zoom = pen.getTransform().a || 1;
+		const [down, blur, dark] = SHADOWS[shape.shadow];
+		pen.save();
+		pen.shadowColor = `rgb(15 23 42 / ${dark})`;
+		pen.shadowOffsetY = down * Math.abs(zoom);
+		pen.shadowBlur = blur * Math.abs(zoom);
+		pen.fill();
+		pen.restore();
+	} else pen.fill();
 	pen.lineWidth = 1;
-	if (type === "image") {
+	if (type === "instance") {
+		const component = componentOf(paints.design, shape);
+		if (component && depth < MAX_DEPTH) {
+			if (!shape.fill && component.fill) {
+				pen.fillStyle = color(component.fill);
+				pen.fill();
+			}
+			pen.save();
+			pen.clip();
+			for (const part of inside(shape, component)) paintShape(pen, part, h, paints, depth + 1);
+			pen.restore();
+		}
+		pen.restore();
+		return;
+	}
+	if (type === "icon" || type === "path") {
+		pen.strokeStyle = color(style.color);
+		pen.lineCap = pen.lineJoin = "round";
+		pen.lineWidth = style.borderWidth;
+		const [sx, sy] = type === "icon" ? [Math.min(w, h) / 24, Math.min(w, h) / 24] : [w / 100, h / 100];
+		if (type === "icon") pen.translate((w - 24 * sx) / 2, (h - 24 * sy) / 2);
+		const path = new Path2D();
+		path.addPath(new Path2D(type === "icon" ? paints.icons[shape.icon ?? "star"] : shape.path), {
+			a: sx,
+			d: sy,
+		});
+		if (type === "icon") pen.lineWidth *= sx;
+		else if (shape.fill) pen.fill(path);
+		pen.stroke(path);
+		pen.restore();
+		return;
+	}
+	const picture = type === "image" && shape.picture ? paints.pictures.get(shape.picture) : undefined;
+	if (picture) {
+		pen.save();
+		pen.clip();
+		let [sx, sy] = [w / picture.width, h / picture.height];
+		if (shape.fit !== "fill") sx = sy = shape.fit === "contain" ? Math.min(sx, sy) : Math.max(sx, sy);
+		const [pw, ph] = [picture.width * sx, picture.height * sy];
+		pen.drawImage(picture, (w - pw) / 2, (h - ph) / 2, pw, ph);
+		pen.restore();
+	} else if (type === "image") {
 		pen.save();
 		pen.clip();
 		pen.strokeStyle = "#0000001f";
 		pen.beginPath();
-		pen.moveTo(x, y);
-		pen.lineTo(x + w, y + h);
-		pen.moveTo(x + w, y);
-		pen.lineTo(x, y + h);
+		pen.moveTo(0, 0);
+		pen.lineTo(w, h);
+		pen.moveTo(w, 0);
+		pen.lineTo(0, h);
 		pen.stroke();
 		pen.restore();
 	}
-	outline(0.5);
-	pen.strokeStyle = style.border;
+	outline(style.borderWidth / 2);
+	pen.lineWidth = style.borderWidth;
+	pen.strokeStyle = color(style.border);
 	pen.stroke();
-	if (text) {
-		pen.font = `${style.bold ? 650 : 400} ${style.size}px ${FONT}`;
-		pen.fillStyle = style.color;
+	if (text && !shape.picture) {
+		pen.font = `${shape.italic ? "italic " : ""}${style.bold ? 650 : 400} ${style.size}px ${style.font}`;
+		pen.letterSpacing = `${shape.spacing ?? 0}px`;
+		pen.fillStyle = color(style.color);
 		pen.textAlign = style.align;
 		pen.textBaseline = "middle";
-		const step = style.size * LINE_HEIGHT;
-		const limit = type === "text" ? Math.max(1, Math.ceil((bottom - y) / step) + 1) : Infinity;
+		const step = style.size * style.lineHeight;
+		const limit = type === "text" ? Math.max(1, Math.ceil((bottom - shape.y) / step) + 1) : Infinity;
 		const all = lines(pen, text, w - 2 * style.pad + 0.5, limit);
-		const left = { left: x + style.pad, center: x + w / 2, right: x + w - style.pad }[style.align];
-		const top = type === "text" ? y : y + (h - all.length * step) / 2;
-		all.forEach((line, i) => pen.fillText(line, left, top + (i + 0.5) * step));
+		const left = { left: style.pad, center: w / 2, right: w - style.pad }[style.align];
+		const top = { top: 0, middle: (h - all.length * step) / 2, bottom: h - all.length * step }[style.valign];
+		all.forEach((line, i) => {
+			const y = top + (i + 0.5) * step;
+			pen.fillText(line, left, y);
+			if (!shape.underline) return;
+			const wide = pen.measureText(line).width;
+			const from = { left, center: left - wide / 2, right: left - wide }[style.align];
+			pen.fillRect(from, y + style.size * 0.42, wide, Math.max(1, style.size / 16));
+		});
 	}
 	pen.restore();
 }
 
+/** The pictures these screens show, those in their components included. */
+export function picturesIn(design: Design, screens: MockupScreen[]): Set<string> {
+	const found = new Set<string>();
+	const seen = new Set<string>();
+	const search = (screen: MockupScreen | undefined) => {
+		if (!screen || seen.has(screen.id)) return;
+		seen.add(screen.id);
+		for (const e of screen.elements) {
+			if (e.type === "image" && e.picture) found.add(e.picture);
+			if (e.type === "instance") search(componentOf(design, e));
+		}
+	};
+	screens.forEach(search);
+	return found;
+}
+
 /** Screens as one picture, at twice their size for sharp displays when that fits. */
-export function paint(screens: MockupScreen[]): HTMLCanvasElement {
+export function paint(
+	design: Design,
+	screens: MockupScreen[],
+	pictures: Paints["pictures"] = new Map(),
+	icons: Paints["icons"] = {},
+): HTMLCanvasElement {
 	const margin = screens.length > 1 ? 40 : 0;
 	const all = around(screens.map((screen) => boxOf({ screen })))!;
 	const [width, height] = [all.w + 2 * margin, all.h + 2 * margin];
@@ -404,16 +753,51 @@ export function paint(screens: MockupScreen[]): HTMLCanvasElement {
 	const pen = canvas.getContext("2d")!;
 	pen.scale(scale, scale);
 	pen.translate(margin - all.x, margin - all.y);
+	const paints = { design, pictures, icons, left: 20_000 };
 	for (const screen of screens) {
 		pen.save();
 		pen.translate(screen.x ?? 0, screen.y ?? 0);
 		pen.beginPath();
 		pen.rect(0, 0, screen.w, screen.h);
 		pen.clip();
-		pen.fillStyle = screen.fill || "#ffffff";
+		pen.fillStyle = plainColor(screen.fill || "#ffffff", design.colors);
 		pen.fillRect(0, 0, screen.w, screen.h);
-		for (const shape of screen.elements) paintShape(pen, shape, screen.h);
+		for (const shape of screen.elements) paintShape(pen, shape, screen.h, paints);
 		pen.restore();
 	}
 	return canvas;
+}
+
+// ---------- for whoever builds it ----------
+
+/** An element as a style sheet would write it. */
+export function asCss(shape: Shape, colors?: Swatch[]): string {
+	const style = look(shape);
+	const color = (value: string) => plainColor(value, colors);
+	const rules = [`width: ${shape.w}px`, `height: ${shape.h}px`];
+	if (writes(shape.type) && shape.type !== "text" && shape.type !== "image") {
+		const fill = shape.fill2
+			? `linear-gradient(${shape.angle ?? 180}deg, ${color(style.fill)}, ${color(shape.fill2)})`
+			: color(style.fill);
+		rules.push(`background: ${fill}`);
+	}
+	if (shape.type === "ellipse") rules.push("border-radius: 50%");
+	else if (style.radius > 0) rules.push(`border-radius: ${style.radius}px`);
+	if (style.border !== TRANSPARENT) rules.push(`border: ${style.borderWidth}px solid ${color(style.border)}`);
+	if (shape.shadow) {
+		const [down, blur, dark] = SHADOWS[shape.shadow];
+		rules.push(`box-shadow: 0 ${down}px ${blur}px rgb(15 23 42 / ${dark * 100}%)`);
+	}
+	if (shape.opacity !== undefined && shape.opacity < 1) rules.push(`opacity: ${shape.opacity}`);
+	if (shape.rotate) rules.push(`rotate: ${shape.rotate}deg`);
+	if (shape.text || !writes(shape.type)) rules.push(`color: ${color(style.color)}`);
+	if (shape.text && writes(shape.type)) {
+		rules.push(
+			`font: ${shape.italic ? "italic " : ""}${style.bold ? 650 : 400} ${style.size}px/${style.lineHeight} ${style.font}`,
+			`text-align: ${style.align}`,
+		);
+		if (shape.spacing) rules.push(`letter-spacing: ${shape.spacing}px`);
+		if (shape.underline) rules.push("text-decoration: underline");
+	}
+	return rules.map((rule) => rule + ";").join("\n");
 }

@@ -271,3 +271,24 @@ CREATE TABLE IF NOT EXISTS mockup_revisions (
 	created_at INTEGER NOT NULL,
 	PRIMARY KEY (mockup_id, rev)
 );
+CREATE TABLE IF NOT EXISTS mockup_pictures (
+	id TEXT PRIMARY KEY,
+	kind TEXT NOT NULL,
+	size INTEGER NOT NULL,
+	body BLOB NOT NULL,
+	owner_id INTEGER NOT NULL,
+	created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mockup_comments (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	mockup_id INTEGER NOT NULL,
+	parent_id INTEGER,
+	target TEXT NOT NULL,
+	x REAL NOT NULL,
+	y REAL NOT NULL,
+	author_id INTEGER NOT NULL,
+	body TEXT NOT NULL,
+	resolved INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS mockup_comments_by_mockup ON mockup_comments (mockup_id);

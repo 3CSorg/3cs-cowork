@@ -1808,17 +1808,43 @@ dialog.emoji-picker {
 	min-width: 0;
 	max-width: 100%;
 }
-.shape svg {
+.shape:is(.icon, .path) {
+	overflow: visible;
+}
+.shape > :is(svg, img) {
 	position: absolute;
 	inset: 0;
 	width: 100%;
 	height: 100%;
+	overflow: visible;
 	fill: none;
+	stroke: currentColor;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.shape > svg.cross {
 	stroke: #0000001f;
 	stroke-width: 1px;
 }
-.shape svg path {
+.shape > svg.cross path {
 	vector-effect: non-scaling-stroke;
+}
+.shape.instance {
+	padding: 0 !important;
+}
+.shape .parts {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	border-radius: inherit;
+}
+.shape .lost {
+	margin: auto;
+	font-size: 12px;
+	opacity: 0.6;
+}
+.canvas .shape.locked {
+	pointer-events: none;
 }
 
 .describe {
@@ -1934,6 +1960,103 @@ dialog.emoji-picker {
 .outline :is(.e, .w) {
 	cursor: ew-resize;
 }
+.outline .turn {
+	top: -22px;
+	left: 50%;
+	border-radius: 50%;
+	cursor: grab;
+}
+.outline .connect {
+	top: 50%;
+	left: 100%;
+	width: 14px;
+	height: 14px;
+	margin: -7px;
+	border-radius: 50%;
+	background: var(--accent);
+	cursor: crosshair;
+}
+.outline.all {
+	outline-style: dashed;
+	outline-width: 1px;
+}
+.world .screen.component {
+	box-shadow: none;
+	outline: 1px dashed #8b5cf6;
+	outline-offset: 4px;
+}
+.screen-name.component {
+	color: #8b5cf6;
+	translate: 0 calc(-100% - 5px);
+}
+.acts {
+	position: absolute;
+	border: 1.5px solid var(--accent);
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--accent) 12%, transparent);
+	pointer-events: none;
+}
+.acts span {
+	position: absolute;
+	top: 100%;
+	left: 0;
+	max-width: 180px;
+	overflow: hidden;
+	padding: 1px 5px;
+	border-radius: 0 0 4px 4px;
+	background: var(--accent);
+	color: var(--raised);
+	font-size: 10px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.all-actions {
+	display: grid;
+	gap: 10px;
+	margin-block: 12px;
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--border);
+}
+.all-actions h2 {
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+.all-actions .nav-item {
+	height: auto;
+	padding-block: 5px;
+	text-align: start;
+	white-space: normal;
+}
+.all-actions .nav-item .grow > span {
+	display: block;
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+.wires {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	fill: none;
+	stroke: var(--accent);
+	stroke-width: 1.5px;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.wires g:not(.picked) {
+	opacity: 0.55;
+}
+.wires circle {
+	fill: var(--accent);
+}
+.wires .new {
+	stroke-width: 2px;
+}
+.wires .pencil {
+	stroke: var(--text);
+	stroke-width: 2.5px;
+}
 .guide {
 	position: absolute;
 	background: #e0457b;
@@ -2006,8 +2129,161 @@ dialog.emoji-picker {
 	padding-bottom: 16px;
 	border-bottom: 1px solid var(--border);
 }
+.panel-head {
+	flex-wrap: nowrap;
+	gap: 2px;
+	margin-bottom: 10px;
+}
+.panel-head .segmented button {
+	flex: 1;
+}
+.panel h2.picked-name {
+	margin-bottom: 8px;
+}
 .properties .segmented {
 	justify-self: start;
+}
+.properties .buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.arrange {
+	display: flex;
+	align-items: end;
+	gap: 2px;
+}
+.arrange .prop {
+	flex: 1;
+}
+.properties .more {
+	border-top: 1px solid var(--border);
+	padding-top: 8px;
+}
+.properties .more summary {
+	color: var(--muted);
+	cursor: pointer;
+}
+.properties .more > div {
+	display: grid;
+	gap: 8px;
+	padding-top: 8px;
+}
+.prototype fieldset {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+	padding: 10px;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+}
+.prototype fieldset > .row {
+	flex-wrap: nowrap;
+	align-items: end;
+}
+.prototype fieldset > .row .prop {
+	flex: 1;
+}
+.swatches {
+	display: flex;
+	flex-wrap: wrap;
+	grid-column: 1 / -1;
+	gap: 5px;
+}
+.swatch,
+.swatch:hover:not(:disabled) {
+	width: 22px;
+	min-width: 0;
+	height: 22px;
+	min-height: 0 !important;
+	padding: 0;
+	border: 1px solid var(--border);
+	border-radius: 50%;
+}
+.swatch[aria-pressed="true"] {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+.swatch.add-one {
+	display: grid;
+	place-items: center;
+	border-style: dashed;
+}
+.shared-colors {
+	margin-bottom: 14px;
+}
+.shared-colors h2 {
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+.shared-colors li {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	margin-bottom: 4px;
+}
+.shared-colors li input[type="color"] {
+	width: 28px;
+	height: 28px;
+	flex: none;
+	padding: 2px;
+	border-radius: 7px;
+	cursor: pointer;
+}
+.shared-colors li input.none {
+	opacity: 0.4;
+}
+.shared-colors li input.grow {
+	min-width: 0;
+	padding: 4px 8px;
+}
+.mockup-icon {
+	width: 24px;
+	height: 24px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2px;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+dialog.adding {
+	width: min(680px, calc(100vw - 32px));
+}
+.adding .segmented {
+	margin-bottom: 14px;
+}
+.adding .wide-input {
+	width: 100%;
+	margin-bottom: 12px;
+}
+.icon-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+	gap: 4px;
+}
+.icon-grid button {
+	width: 44px;
+	height: 44px;
+}
+.block-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	gap: 10px;
+}
+.block-grid > button {
+	display: grid;
+	min-width: 0;
+	gap: 6px;
+	padding: 8px;
+	white-space: normal;
+}
+.block-grid .cover {
+	height: 110px;
+	margin: 0;
+	background: #eef0f4;
+}
+.block-grid .thumbnail {
+	box-shadow: none;
 }
 .properties .segmented button {
 	padding-inline: 9px;
@@ -2073,7 +2349,41 @@ dialog.emoji-picker {
 .layers .nav-item.nested {
 	padding-inline-start: 26px;
 }
-.layers [aria-pressed="true"] {
+.layers li {
+	display: flex;
+	align-items: center;
+}
+.layers li > .nav-item {
+	min-width: 0;
+	flex: 1;
+}
+.layers li > input {
+	width: 100%;
+	margin-inline-start: 26px;
+	padding: 3px 8px;
+}
+.layers li.over {
+	box-shadow: 0 -2px var(--accent);
+}
+.layers li.off .nav-item {
+	opacity: 0.5;
+}
+.layers .nested.grouped {
+	border-inline-start: 2px solid var(--accent);
+}
+.layers .mark {
+	width: 24px;
+	min-width: 0;
+	height: 24px;
+	min-height: 0;
+	padding: 4px;
+	opacity: 0;
+}
+.layers li:is(:hover, :focus-within) .mark,
+.layers .mark.on {
+	opacity: 0.8;
+}
+.layers .nav-item[aria-pressed="true"] {
 	background: var(--accent-soft);
 	font-weight: 600;
 }
@@ -2105,8 +2415,64 @@ dialog.preview {
 	border-radius: 0;
 	background: none;
 }
-.hotspot:hover:not(:disabled) {
-	background: rgb(127 127 127 / 14%);
+/* After a click on nothing, everything that does something shows itself for a moment. */
+.play.hint :is(.hotspot, .hotspot:hover:not(:disabled)) {
+	animation: hint 0.6s ease-out;
+}
+@keyframes hint {
+	from {
+		background: rgb(37 99 235 / 18%);
+		box-shadow:
+			0 0 0 2px #2563eb,
+			0 0 0 4px rgb(255 255 255 / 70%);
+	}
+}
+.play .screen {
+	transform-origin: 0 0;
+}
+.play :is(.visit, .overlay) {
+	position: absolute;
+	overflow: hidden;
+	inset: 0;
+}
+.play .over {
+	position: absolute;
+	overflow: hidden;
+}
+.play .overlay.light {
+	pointer-events: none;
+}
+.play .backdrop,
+.play .backdrop:hover:not(:disabled) {
+	position: absolute;
+	width: 100%;
+	height: 100%;
+	border: 0;
+	border-radius: 0;
+	background: rgb(8 14 34 / 45%);
+	inset: 0;
+}
+.play .backdrop.clear,
+.play .backdrop.clear:hover:not(:disabled) {
+	background: none;
+}
+.play .scroller {
+	position: relative;
+	overflow: hidden auto;
+	scrollbar-width: none;
+}
+.play .screen.pinned {
+	overflow: visible;
+	pointer-events: none;
+}
+.play .pinned > * {
+	pointer-events: auto;
+}
+.play .typed {
+	position: absolute;
+	padding: 0 12px;
+	border: 0;
+	background: none;
 }
 
 /* ---------- pushes ---------- */
@@ -3286,8 +3652,7 @@ dialog.profile {
 		font-size: 15px;
 		overscroll-behavior: contain;
 	}
-	.panel > .row,
-	.properties > .row:first-child {
+	.panel > .row {
 		position: sticky;
 		z-index: 1;
 		top: -4px;
@@ -3302,11 +3667,18 @@ dialog.profile {
 		border: 0;
 	}
 	/* What it says is what gets changed the most. */
-	.properties > * {
-		order: 2;
+	.properties > .prop.tall {
+		order: -1;
 	}
-	.properties > :is(.row:first-child, .prop.tall) {
-		order: 1;
+	.layers .mark {
+		width: 44px;
+		height: 44px;
+		padding: 13px;
+		opacity: 0.5;
+	}
+	.panel .swatch {
+		width: 32px;
+		height: 32px;
 	}
 	.properties .segmented {
 		justify-self: stretch;
@@ -3380,8 +3752,14 @@ dialog.profile {
 	}
 	.preview header .muted {
 		display: block;
+		overflow: hidden;
 		font-size: 13px;
 		line-height: 17px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.preview header p {
+		min-width: 0;
 	}
 	.preview .stage {
 		border-radius: 0;

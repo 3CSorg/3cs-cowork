@@ -1,12 +1,23 @@
 "use client";
 
-import { type CSSProperties, memo, useEffect, useState } from "react";
+import { type CSSProperties, createContext, memo, use, useEffect, useState } from "react";
 import Link from "next/link";
-import { FONT, LINE_HEIGHT, SIZES, look, newId } from "./design.ts";
+import {
+	MAX_DEPTH,
+	SHADOWS,
+	SIZES,
+	css as cssColor,
+	inside,
+	look,
+	newId,
+	palette,
+	writes,
+} from "./design.ts";
 import { PickAgent } from "./dialogs.tsx";
 import { ago, t } from "./i18n.ts";
+import { MOCKUP_ICONS } from "./icons.ts";
 import { LIMITS } from "./shared.ts";
-import type { Mockup, MockupScreen, Shape } from "./shared.ts";
+import type { Design, Mockup, MockupScreen, Shape } from "./shared.ts";
 import { api, attempt, nameOf, projectPath, useStore } from "./store.ts";
 import {
 	AddButton,
@@ -25,46 +36,159 @@ import {
 // ---------- drawing ----------
 
 const PLACES = { left: "flex-start", center: "center", right: "flex-end" } as const;
+const HEIGHTS = { top: "flex-start", middle: "center", bottom: "flex-end" } as const;
 
-export const ShapeView = memo(function ShapeView({ shape, hideText }: { shape: Shape; hideText?: boolean }) {
+export const pictureUrl = (id: string) => projectPath(`/api/mockup-pictures/${id}`);
+
+/** What elements need to know about the rest: components, and in the preview, what trying it has changed. */
+interface Around {
+	design: Design;
+	/** Instances that show another component now, by path. */
+	swaps?: ReadonlyMap<string, string>;
+	/** Elements whose text is typed over, by path. */
+	typed?: ReadonlySet<string>;
+}
+export const Drawing = createContext<Around>({ design: { screens: [] } });
+
+const NOWHERE: readonly string[] = [];
+
+/** Pairs elements of two screens when one turns into the other. */
+const matchOf = (shape: Shape) =>
+	shape.name || `${shape.type} ${shape.text || shape.icon || shape.picture || shape.of || ""}`;
+
+/** `path` names an element among all those drawn, inside instances too. Only the preview needs it. */
+export const ShapeView = memo(function ShapeView(props: {
+	shape: Shape;
+	hideText?: boolean;
+	path?: string;
+	/** The components it is in. */
+	within?: readonly string[];
+}) {
+	const { shape, path, within = NOWHERE } = props;
+	if (shape.hidden) return null;
+	const { type } = shape;
 	const style = look(shape);
+	const shadows: string[] = [];
+	const lines = type === "icon" || type === "path";
+	if (!lines && type !== "instance")
+		shadows.push(`inset 0 0 0 ${style.borderWidth}px ${cssColor(style.border)}`);
+	if (shape.shadow) {
+		const [down, blur, dark] = SHADOWS[shape.shadow];
+		shadows.push(`0 ${down}px ${blur}px rgb(15 23 42 / ${dark})`);
+	}
+	const fill = cssColor(style.fill);
 	const css: CSSProperties = {
 		left: shape.x,
 		top: shape.y,
 		width: shape.w,
 		height: shape.h,
 		padding: `0 ${style.pad}px`,
-		alignItems: shape.type === "text" ? "flex-start" : "center",
+		alignItems: HEIGHTS[style.valign],
 		justifyContent: PLACES[style.align],
-		borderRadius: shape.type === "ellipse" ? "50%" : style.radius,
-		background: style.fill,
-		boxShadow: `inset 0 0 0 1px ${style.border}`,
-		color: style.color,
-		font: `${style.bold ? 650 : 400} ${style.size}px/${LINE_HEIGHT} ${FONT}`,
+		borderRadius: type === "ellipse" ? "50%" : style.radius,
+		// A path is filled inside its line, not in its box.
+		...(type === "path"
+			? {}
+			: shape.fill2
+				? { backgroundImage: `linear-gradient(${shape.angle ?? 180}deg, ${fill}, ${cssColor(shape.fill2)})` }
+				: { backgroundColor: fill }),
+		boxShadow: shadows.join(", "),
+		color: cssColor(style.color),
+		font: `${shape.italic ? "italic " : ""}${style.bold ? 650 : 400} ${style.size}px/${style.lineHeight} ${style.font}`,
 		textAlign: style.align,
+		...(shape.spacing ? { letterSpacing: shape.spacing } : {}),
+		...(shape.underline ? { textDecoration: "underline" } : {}),
+		...(shape.opacity === undefined ? {} : { opacity: shape.opacity }),
+		...(shape.rotate ? { rotate: `${shape.rotate}deg` } : {}),
 	};
 	return (
-		<div className={`shape ${shape.type}`} data-id={shape.id} style={css}>
-			{shape.type === "image" && (
-				<svg preserveAspectRatio="none" viewBox="0 0 10 10" aria-hidden="true">
-					<path d="M0 0 10 10M10 0 0 10" />
+		<div
+			className={`shape ${type} ${shape.locked ? "locked" : ""}`}
+			// Inside an instance, only the instance itself can be picked.
+			data-id={within.length > 0 ? undefined : shape.id}
+			data-path={path}
+			data-match={path && matchOf(shape)}
+			style={css}
+		>
+			{type === "image" &&
+				(shape.picture ? (
+					<img
+						src={pictureUrl(shape.picture)}
+						alt={shape.text ?? ""}
+						draggable={false}
+						style={{ objectFit: shape.fit ?? "cover" }}
+					/>
+				) : (
+					<svg className="cross" preserveAspectRatio="none" viewBox="0 0 10 10" aria-hidden="true">
+						<path d="M0 0 10 10M10 0 0 10" />
+					</svg>
+				))}
+			{type === "icon" && (
+				<svg viewBox="0 0 24 24" strokeWidth={style.borderWidth} aria-hidden="true">
+					<path d={MOCKUP_ICONS[shape.icon ?? "star"]} />
 				</svg>
 			)}
-			{!hideText && shape.text && <span>{shape.text}</span>}
+			{type === "path" && (
+				<svg viewBox={`0 0 ${shape.w} ${shape.h}`} strokeWidth={style.borderWidth} aria-hidden="true">
+					<path d={stretched(shape)} fill={shape.fill ? fill : "none"} />
+				</svg>
+			)}
+			{type === "instance" && <InstanceParts shape={shape} path={path} within={within} />}
+			{writes(type) && !props.hideText && !shape.picture && shape.text && (
+				<Words text={shape.text} path={path} />
+			)}
 		</div>
 	);
 });
 
+function Words({ text, path }: { text: string; path?: string }) {
+	const { typed } = use(Drawing);
+	return path && typed?.has(path) ? null : <span>{text}</span>;
+}
+
+/** Only has pairs of numbers, x then y, so that its line keeps the same thickness everywhere. */
+function stretched({ path = "", w, h }: Shape): string {
+	let across = false;
+	return path.replace(/[\d.]+/g, (n) => {
+		across = !across;
+		return String(+((+n * (across ? w : h)) / 100).toFixed(2));
+	});
+}
+
+function InstanceParts({ shape, path, within }: { shape: Shape; path?: string; within: readonly string[] }) {
+	const { design, swaps } = use(Drawing);
+	const of = (path && swaps?.get(path)) || shape.of;
+	const component = design.screens.find((s) => s.component && s.id === of);
+	if (!component || within.includes(component.id) || within.length >= MAX_DEPTH)
+		return <span className="lost">{t("lostComponent")}</span>;
+	return (
+		<div
+			className="parts"
+			style={{ background: component.fill && !shape.fill ? cssColor(component.fill) : undefined }}
+		>
+			{inside(shape, component).map((part) => (
+				<ShapeView
+					key={part.id}
+					shape={part}
+					within={[...within, component.id]}
+					{...(path ? { path: `${path}/${part.id}` } : {})}
+				/>
+			))}
+		</div>
+	);
+}
+
+/** The colors a screen is drawn with, and its size. */
+export const screenStyle = (design: Design, screen: MockupScreen, dark = false): CSSProperties => ({
+	...palette(design.colors, dark),
+	width: screen.w,
+	height: screen.h,
+	background: cssColor(screen.fill || "#ffffff"),
+});
+
 /** A screen drawn small, only to look at. */
-export function Thumbnail({
-	screen,
-	width,
-	height,
-}: {
-	screen: MockupScreen;
-	width: number;
-	height: number;
-}) {
+export function Thumbnail(props: { design: Design; screen: MockupScreen; width: number; height: number }) {
+	const { design, screen, width, height } = props;
 	const scale = Math.min(width / screen.w, height / screen.h);
 	return (
 		<div
@@ -72,19 +196,13 @@ export function Thumbnail({
 			style={{ width: screen.w * scale, height: screen.h * scale }}
 			aria-hidden="true"
 		>
-			<div
-				className="screen"
-				style={{
-					width: screen.w,
-					height: screen.h,
-					background: screen.fill || "#ffffff",
-					scale: String(scale),
-				}}
-			>
-				{screen.elements.map((shape) => (
-					<ShapeView key={shape.id} shape={shape} />
-				))}
-			</div>
+			<Drawing value={{ design }}>
+				<div className="screen" style={{ ...screenStyle(design, screen), scale: String(scale) }}>
+					{screen.elements.map((shape) => (
+						<ShapeView key={shape.id} shape={shape} />
+					))}
+				</div>
+			</Drawing>
 		</div>
 	);
 }
@@ -171,7 +289,12 @@ export function MockupsView() {
 								<Link className="line" href={projectPath(`/mockups?id=${mockup.id}`)}>
 									<span className="mini">
 										{mockup.design.screens[0] && (
-											<Thumbnail screen={mockup.design.screens[0]} width={64} height={64} />
+											<Thumbnail
+												design={mockup.design}
+												screen={mockup.design.screens[0]}
+												width={64}
+												height={64}
+											/>
 										)}
 									</span>
 									<span className="grow">
@@ -231,9 +354,14 @@ export function MockupsView() {
 							<li key={mockup.id}>
 								<Link href={projectPath(`/mockups?id=${mockup.id}`)}>
 									<span className="cover">
-										{mockup.design.screens.map((screen) => (
-											<Thumbnail key={screen.id} screen={screen} width={196} height={150} />
-										))}
+										{mockup.design.screens[0] && (
+											<Thumbnail
+												design={mockup.design}
+												screen={mockup.design.screens[0]}
+												width={196}
+												height={150}
+											/>
+										)}
 									</span>
 									<span className="strong">{mockup.title}</span>
 									<span className="muted">{about(mockup)}</span>

@@ -1,8 +1,8 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
-import { find, merge, paint, rehome, snap } from "../web/design.ts";
+import { copied, find, lineUp, merge, paint, rehome, snap, stretch, withGroups } from "../web/design.ts";
 import type { Design, DocRevision, Mockup, MockupScreen, Shape } from "../web/shared.ts";
-import { invite, newSpace } from "./helpers.ts";
+import { invite, newSpace, request } from "./helpers.ts";
 
 const shape = (id: string, more: Partial<Shape> = {}): Shape => ({
 	id,
@@ -203,10 +203,127 @@ it("wraps narrow text without measuring every remaining suffix", () => {
 		},
 	});
 	try {
-		paint([screen("home", [shape("text", { type: "text", w: 1, text: "a".repeat(2000) })])]);
+		const design = {
+			screens: [screen("home", [shape("text", { type: "text", w: 1, text: "a".repeat(2000) })])],
+		};
+		paint(design, design.screens);
 		assert.ok(calls < 1000, String(calls));
 	} finally {
 		if (old) Object.defineProperty(globalThis, "document", old);
 		else Reflect.deleteProperty(globalThis, "document");
 	}
+});
+
+it("keeps prototypes, components and shared colors, and refuses what is unsafe in them", async () => {
+	const greg = await newSpace("Greg");
+	const design: Design = {
+		colors: [{ id: "brand", name: "Brand", value: "#c2542d", dark: "#ffb08a" }],
+		start: "home",
+		screens: [
+			screen("home", [
+				shape("go", { fill: "$brand", actions: [{ do: "overlay", to: "menu", at: "bottom", motion: "up" }] }),
+				shape("tabs", { type: "instance", of: "bar", texts: { "bar-a": "Home" } }),
+			]),
+			screen("menu", [], { actions: [{ when: "key", key: "Escape", do: "close" }] }),
+			screen("bar", [shape("bar-a", { type: "text", text: "First" })], { component: true }),
+		],
+	};
+	const { id } = await greg.call<Mockup>("POST", "/mockups", { title: "App", design });
+	assert.deepEqual((await greg.call<Mockup>("GET", `/mockups/${id}`)).design, design);
+	const [listed] = await greg.call<Mockup[]>("GET", "/mockups");
+	assert.deepEqual(
+		listed.design.screens.map((s) => s.id),
+		["home", "bar"], // The cover, and the component it shows.
+	);
+	assert.deepEqual(listed.design.colors, design.colors);
+	const bad: Partial<Shape>[] = [
+		{ actions: [{ do: "url", to: "javascript:alert(1)" }] },
+		{ actions: [{ do: "explode" as "open", to: "home" }] },
+		{ fill: "$a;b" },
+		{ type: "path", path: 'M0 0"><script>' },
+		{ type: "icon", icon: "nope" },
+		{ type: "image", picture: "../../etc" },
+		{ type: "instance" },
+		{ opacity: 2 },
+	];
+	for (const change of bad) {
+		const next = { screens: [screen("home", [shape("a", change)])] };
+		const answer = await greg.raw("PUT", `/mockups/${id}`, { baseRev: 1, title: "App", design: next });
+		assert.equal(answer.status, 400, JSON.stringify(change));
+	}
+	const loop = {
+		screens: [screen("bar", [shape("a", { type: "instance", of: "bar" })], { component: true })],
+	};
+	assert.equal((await greg.raw("POST", "/mockups", { title: "Loop", design: loop })).status, 400);
+});
+
+it("stores pictures, and only SVGs that are just drawings", async () => {
+	const greg = await newSpace("Greg");
+	const send = (body: string | Uint8Array<ArrayBuffer>) =>
+		request("/api/mockup-pictures", { method: "POST", headers: { cookie: greg.cookie }, body });
+	const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg>';
+	const { id } = (await (await send(svg)).json()) as { id: string };
+	const read = await request(`/api/mockup-pictures/${id}`, { headers: { cookie: greg.cookie } });
+	assert.equal(read.headers.get("content-type"), "image/svg+xml");
+	assert.match(read.headers.get("content-security-policy")!, /default-src 'none'.*sandbox/);
+	assert.equal(await read.text(), svg);
+	assert.notEqual((await request(`/api/mockup-pictures/${id}`)).status, 200);
+	for (const bad of [
+		"hello",
+		"<html><body>hi</body></html>",
+		svg.replace("<path", "<script>alert(1)</script><path"),
+		svg.replace("<path", '<path onload="alert(1)"'),
+		svg.replace("<path", '<a href="javascript:alert(1)"/><path'),
+	]) {
+		assert.equal((await send(bad)).status, 400, bad);
+	}
+});
+
+it("lets agents change a few fields, and see the result", async () => {
+	const greg = await newSpace("Greg");
+	const claude = await greg.agent("Claude");
+	const made = await claude.tool("create_mockup", {
+		title: "App",
+		colors: [{ id: "brand", value: "#c2542d" }],
+		screens: [screen("home", [shape("go", { type: "button", w: 200, h: 48, text: "Go", fill: "$brand" })])],
+	});
+	assert.match(made.text, /open it at http.*\/mockups\?id=\d+&project=/);
+	const id = Number(/mockup:(\d+)/.exec(made.text)?.[1]);
+	const change = (version: number, set: object) =>
+		claude.tool("edit_mockup", { mockup_id: id, version, changes: [{ id: "go", set }] });
+	assert.match((await change(1, { text: "Start", radius: 24 })).text, /version 2/);
+	const { design } = await greg.call<Mockup>("GET", `/mockups/${id}`);
+	const go = shape("go", { type: "button", w: 200, h: 48, text: "Start", fill: "$brand", radius: 24 });
+	assert.deepEqual(design.screens[0].elements[0], go);
+	assert.equal((await change(2, { colour: "#000" })).failed, true);
+	const seen = await claude.result<{ content: { type: string; mimeType?: string; data?: string }[] }>(
+		"tools/call",
+		{ name: "see_mockup", arguments: { mockup_id: id, screen: "home" } },
+	);
+	assert.equal(seen.content[1].mimeType, "image/png");
+	assert.match(seen.content[1].data!, /^iVBOR/);
+});
+
+it("resizes, groups and lines up elements", () => {
+	const box = { x: 0, y: 0, w: 100, h: 50 };
+	assert.deepEqual(stretch(box, "se", 100, 0, { ratio: true }), { x: 0, y: 0, w: 200, h: 100 });
+	// Turned a quarter, its right side points down, and the left one stays in place.
+	assert.deepEqual(stretch(box, "e", 0, 20, { rotate: 90 }), { x: -10, y: 10, w: 120, h: 50 });
+	const boxes = [box, { x: 300, y: 5, w: 20, h: 20 }, { x: 150, y: 9, w: 40, h: 20 }];
+	assert.deepEqual(
+		lineUp(boxes, false, 10).map((b) => b.x),
+		[0, 160, 110],
+	);
+	const design = {
+		screens: [screen("home", [shape("a", { group: "g" }), shape("b", { group: "g" }), shape("c")])],
+	};
+	assert.deepEqual([...withGroups(design, ["a"])], ["a", "b"]);
+	const [one, two] = copied([shape("a", { group: "g", link: "b" }), shape("b", { group: "g" })]);
+	assert.ok(one.group !== "g" && one.group === two.group && one.link === two.id);
+	const both = merge(
+		{ screens: [], colors: [{ id: "a", value: "#000" }] },
+		{ screens: [], colors: [{ id: "a", value: "#111" }] },
+		{ screens: [], colors: [{ id: "a", value: "#000", dark: "#fff" }], start: "home" },
+	);
+	assert.deepEqual(both, { screens: [], colors: [{ id: "a", value: "#111", dark: "#fff" }], start: "home" });
 });

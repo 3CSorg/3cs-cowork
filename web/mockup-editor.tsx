@@ -1,6 +1,6 @@
 "use client";
 
-import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
 	type Box,
@@ -8,25 +8,58 @@ import {
 	SIZES,
 	TRANSPARENT,
 	USUAL_SIZE,
+	actionsOf,
 	around,
 	boxOf,
+	componentOf,
+	copied,
+	drawnPath,
 	find,
+	firstScreen,
+	fitInto,
+	inside,
+	leadsTo,
+	lineUp,
 	look,
+	loops,
 	merge,
 	newId,
 	paint,
+	palette,
 	patch,
+	picturesIn,
+	placeNext,
+	plainColor,
 	rehome,
 	restack,
 	screenAt,
 	snap,
+	stretch,
 	touches,
+	withGroups,
 	without,
 } from "./design.ts";
 import { BarEdge } from "./bars.tsx";
-import { ago, t, type TextKey } from "./i18n.ts";
+import { compressPicture } from "./compress.ts";
+import { ago, t } from "./i18n.ts";
+import { MOCKUP_ICONS } from "./icons.ts";
+import { type Block, placed } from "./mockup-blocks.ts";
 import { type MockupDraft, useDraft } from "./mockup-draft.ts";
-import { DescribeToAI, ShapeView } from "./mockups.tsx";
+import {
+	AddDialog,
+	type Doing,
+	Layers,
+	Properties,
+	Prototype,
+	SharedColors,
+	describe,
+	TOOLS,
+	type Tool,
+	ToolButton,
+	labelOf,
+} from "./mockup-panel.tsx";
+import { Preview } from "./mockup-play.tsx";
+import { DescribeToAI, Drawing, ShapeView, pictureUrl, screenStyle } from "./mockups.tsx";
 import { LIMITS } from "./shared.ts";
 import type { Design, DocRevision, MockupScreen, Shape, ShapeType } from "./shared.ts";
 import { api, attempt, nameOf, projectPath, showToast, state } from "./store.ts";
@@ -40,23 +73,8 @@ import {
 	type MenuItem,
 	Top,
 	useBack,
-	useBackFallback,
 	usePhone,
 } from "./ui.tsx";
-
-type Tool = "select" | "screen" | ShapeType;
-
-const TOOLS: { tool: Tool; icon: Parameters<typeof Icon>[0]["name"]; label: TextKey; key: string }[] = [
-	{ tool: "select", icon: "pointer", label: "toolSelect", key: "v" },
-	{ tool: "screen", icon: "screen", label: "toolScreen", key: "f" },
-	{ tool: "box", icon: "box", label: "toolBox", key: "r" },
-	{ tool: "ellipse", icon: "ellipse", label: "toolEllipse", key: "o" },
-	{ tool: "text", icon: "text", label: "toolText", key: "t" },
-	{ tool: "button", icon: "button", label: "toolButton", key: "b" },
-	{ tool: "input", icon: "input", label: "toolInput", key: "i" },
-	{ tool: "image", icon: "image", label: "toolImage", key: "m" },
-];
-const labelOf = (type: Tool) => t(TOOLS.find((item) => item.tool === type)!.label);
 
 /** Where the canvas is looking: a point at x on it shows at view.x + x * view.zoom. */
 interface View {
@@ -75,14 +93,39 @@ const handlesFor = ({ width, height }: { width: number; height: number }) =>
 const handlesForTouch = ({ width, height }: { width: number; height: number }) =>
 	Math.min(width, height) < 100 ? HANDLES.filter((h) => h === "se") : HANDLES.filter((h) => h.length === 2);
 const NOTHING: ReadonlySet<string> = new Set();
+/** What copying a style takes. */
+const STYLE = [
+	"fill",
+	"fill2",
+	"angle",
+	"color",
+	"border",
+	"borderWidth",
+	"radius",
+	"shadow",
+	"opacity",
+	"size",
+	"bold",
+	"italic",
+	"underline",
+	"font",
+	"lineHeight",
+	"spacing",
+	"align",
+	"valign",
+] as const;
+let copiedStyle: Partial<Shape> | null = null;
 
 type Gesture = { fromX: number; fromY: number; moved: boolean } & (
 	| { kind: "pan"; view: View }
 	| { kind: "pinch"; view: View; apart: number }
-	| { kind: "move"; before: Design; ids: ReadonlySet<string>; single: string | null }
-	| { kind: "resize"; before: Design; id: string; handle: string }
+	| { kind: "move"; before: Design; ids: ReadonlySet<string>; single: string | null; copies: boolean }
+	| { kind: "resize"; before: Design; ids: ReadonlySet<string>; handle: string }
+	| { kind: "rotate"; before: Design; id: string }
+	| { kind: "connect"; id: string }
+	| { kind: "pencil"; screen: string; points: { x: number; y: number }[] }
 	| { kind: "marquee"; keep: ReadonlySet<string>; screen: string | null }
-	| { kind: "draw"; tool: Exclude<Tool, "select">; screen: string | null }
+	| { kind: "draw"; tool: Exclude<Tool, "select" | "comment" | "path">; screen: string | null }
 );
 
 export function MockupEditor({ id }: { id: number }) {
@@ -108,7 +151,15 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 	const [guides, setGuides] = useState<Guide[]>([]);
 	const [marquee, setMarquee] = useState<Box | null>(null);
 	const [writing, setWriting] = useState<string | null>(null);
-	const [previewing, setPreviewing] = useState<string | null>(null);
+	/** The line being drawn by hand, or on its way to a screen, on the canvas. */
+	const [line, setLine] = useState<{ x: number; y: number }[] | null>(null);
+	const [tab, setTab] = useState<"design" | "prototype">("design");
+	const [adding, setAdding] = useState<"all" | "icon" | "another icon" | null>(null);
+	// A link can open the preview right away.
+	const [previewing, setPreviewing] = useState<string | null>(() => {
+		const start = new URLSearchParams(location.search).get("play");
+		return draft.design.screens.some((s) => s.id === start) ? start : null;
+	});
 	const [asking, setAsking] = useState(false);
 	const [history, setHistory] = useState<DocRevision[] | null>(null);
 	const [old, setOld] = useState<{ rev: number; title: string; design: Design } | null>(null);
@@ -116,6 +167,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 	const pointers = useRef(new Map<number, { x: number; y: number }>());
 	const lastTap = useRef({ id: "", at: 0 });
 	const holdingSpace = useRef(false);
+	const pictures = useRef<HTMLInputElement>(null);
 
 	const design = old?.design ?? live ?? draft.design;
 	const selected = [...picked].flatMap((one) => find(design, one) ?? []);
@@ -135,13 +187,16 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		const { clientWidth, clientHeight } = canvas.current!;
 		setView((from) => zoomAt(from, factor, clientWidth / 2, clientHeight / 2));
 	};
-	const fit = () => {
-		const all = around(draft.design.screens.map((screen) => boxOf({ screen })));
+	const fit = (boxes?: Box[]) => {
+		const all = around(boxes ?? draft.design.screens.map((screen) => boxOf({ screen })));
 		if (!all || !canvas.current) return;
 		const { clientWidth: width, clientHeight: height } = canvas.current;
 		// Leaves room for the names above and the tools below. A phone has these outside the canvas.
 		const [aside, above, below] = phone ? [32, 32, 16] : [60, 45, 85];
-		const zoom = Math.max(MIN_ZOOM, Math.min(1, (width - aside) / all.w, (height - above - below) / all.h));
+		const zoom = Math.max(
+			MIN_ZOOM,
+			Math.min(boxes ? 3 : 1, (width - aside) / all.w, (height - above - below) / all.h),
+		);
 		setView({
 			zoom,
 			x: (width - all.w * zoom) / 2 - all.x * zoom,
@@ -209,6 +264,8 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			patch(draft.design, picked, () => change),
 			label && `${label} ${[...picked].join()}`,
 		);
+	const setDesign: Doing["setDesign"] = (change, label) =>
+		draft.change({ ...draft.design, ...change }, label);
 	const erase = () => {
 		draft.change(without(draft.design, picked));
 		setPicked(NOTHING);
@@ -226,11 +283,15 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			...box,
 			elements: [],
 		};
-		draft.change({ screens: [...draft.design.screens, screen] });
+		draft.change({ ...draft.design, screens: [...draft.design.screens, screen] });
 		pick(screen.id);
 	};
-	const addShapes = (screenId: string, added: Shape[]): void => {
+	const addShapes = (screenId: string, wanted: Shape[]): void => {
+		// A component inside itself would never end.
+		const added = wanted.filter((e) => e.type !== "instance" || !loops(draft.design, screenId, e.of!));
+		if (added.length === 0) return showToast(t("noLoops"));
 		draft.change({
+			...draft.design,
 			screens: draft.design.screens.map((screen) =>
 				screen.id === screenId ? { ...screen, elements: [...screen.elements, ...added] } : screen,
 			),
@@ -252,31 +313,22 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			const all = around(draft.design.screens.map((screen) => boxOf({ screen })));
 			const from = around(clipboard.screens.map((screen) => boxOf({ screen })))!;
 			const by = all ? all.x + all.w + 80 - from.x : 0;
-			const copies = clipboard.screens.map((screen) => ({
-				...screen,
-				id: newId(),
-				x: (screen.x ?? 0) + by,
-				elements: screen.elements.map((shape) => ({ ...shape, id: newId() })),
-			}));
-			draft.change({ screens: [...draft.design.screens, ...copies] });
+			const copies = copied(clipboard.screens).map((screen) => ({ ...screen, x: (screen.x ?? 0) + by }));
+			draft.change({ ...draft.design, screens: [...draft.design.screens, ...copies] });
 			pick(...copies.map((screen) => screen.id));
 			return;
 		}
 		const target = current ?? draft.design.screens[0];
 		if (!target) return;
 		const by = target.id === clipboard.from ? 16 : 0;
-		const copies = clipboard.shapes.map((shape) => ({
-			...shape,
-			id: newId(),
-			x: shape.x + by,
-			y: shape.y + by,
-		}));
+		const copies = copied(clipboard.shapes).map((shape) => ({ ...shape, x: shape.x + by, y: shape.y + by }));
 		addShapes(target.id, copies);
 		state.clipboard = { ...clipboard, shapes: copies, from: target.id };
 	};
 	/** A phone has no tool to draw with: what is added lands in the middle, ready to be moved. */
 	const insert = (kind: Exclude<Tool, "select">) => {
 		setOpen(null);
+		if (kind === "path" || kind === "comment") return setTool(kind);
 		if (kind === "screen") {
 			const all = around(draft.design.screens.map((screen) => boxOf({ screen })));
 			const [w, h] = SIZES.phone;
@@ -284,25 +336,139 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			requestAnimationFrame(() => revealed.current());
 			return;
 		}
+		const [w, h] = USUAL_SIZE[kind];
+		insertShapes(w, h, (x, y) => [newShape(kind, { x, y, w, h })]);
+		if (kind === "text") setOpen("properties");
+	};
+	/** In the middle of what is in view, or of the screen when that falls outside it. */
+	const insertShapes = (w: number, h: number, make: (x: number, y: number) => Shape[]) => {
 		const { clientWidth, clientHeight } = canvas.current!;
 		const at = { x: (clientWidth / 2 - view.x) / view.zoom, y: (clientHeight / 2 - view.y) / view.zoom };
 		const screen = current ?? screenAt(draft.design, at.x, at.y) ?? draft.design.screens[0];
 		if (!screen) return showToast(t("screenFirst"));
-		const [w, h] = USUAL_SIZE[kind];
-		// In the middle of what is in view, or of the screen when that falls outside it.
 		const within = (middle: number, size: number, room: number) =>
 			Math.round(
 				Math.max(0, Math.min(room - size, (middle > 0 && middle < room ? middle : room / 2) - size / 2)),
 			);
-		addShapes(screen.id, [
-			newShape(kind, {
-				x: within(at.x - (screen.x ?? 0), w, screen.w),
-				y: within(at.y - (screen.y ?? 0), h, screen.h),
-				w,
-				h,
-			}),
-		]);
-		if (kind === "text") setOpen("properties");
+		addShapes(
+			screen.id,
+			make(within(at.x - (screen.x ?? 0), w, screen.w), within(at.y - (screen.y ?? 0), h, screen.h)),
+		);
+	};
+	const accent = draft.design.colors?.[0] ? "$" + draft.design.colors[0].id : "#2563eb";
+	const addBlock = (block: Block) => {
+		setAdding(null);
+		insertShapes(block.w, block.h, (x, y) => {
+			// Bars go where they belong.
+			const place = { blockTopBar: 0, blockMenuBar: 0, blockTabBar: 1e6 }[block.name as "blockTopBar"];
+			const height = (current ?? draft.design.screens[0])?.h ?? 0;
+			return placed(block, x, place === undefined ? y : Math.min(place, height - block.h), accent);
+		});
+	};
+	const addPictures = (files: Iterable<File>) =>
+		void attempt(async () => {
+			for (const file of [...files].filter((f) => f.type.startsWith("image/"))) {
+				const small = await compressPicture(file);
+				const { id: picture } = await api<{ id: string }>("POST", "/mockup-pictures", small);
+				const only = shapes.length === 1 && shapes[0].type === "image" ? shapes[0].id : null;
+				if (only) {
+					draft.change(patch(draft.design, new Set([only]), () => ({ picture })));
+					return;
+				}
+				const image = Object.assign(new Image(), { src: pictureUrl(picture) });
+				await image.decode();
+				// An SVG may not say its size.
+				const [width, height] = [image.naturalWidth || 200, image.naturalHeight || 200];
+				const by = Math.min(1, 300 / width, 300 / height);
+				const [w, h] = [Math.max(1, Math.round(width * by)), Math.max(1, Math.round(height * by))];
+				insertShapes(w, h, (x, y) => [{ ...newShape("image", { x, y, w, h }), picture }]);
+			}
+		});
+
+	const group = (together: boolean) => {
+		const name = together ? newId() : undefined;
+		draft.change(patch(draft.design, new Set(shapes.map((s) => s.id)), () => ({ group: name })));
+	};
+	const arrange: Doing["arrange"] = (down, gap) => {
+		const items = selected.filter((found) => found.shape);
+		const boxes = lineUp(items.map(boxOf), down, gap);
+		const places = new Map(
+			items.map(({ screen, shape }, i) => [
+				shape!.id,
+				{ x: boxes[i].x - (screen.x ?? 0), y: boxes[i].y - (screen.y ?? 0) },
+			]),
+		);
+		draft.change(patch(draft.design, new Set(places.keys()), (item) => places.get(item.id)!));
+	};
+	/** What is picked becomes the component, beside the screens, with an instance of it in its place. */
+	const makeComponent = () => {
+		const home = selected[0].screen;
+		const parts = home.elements.filter((e) => picked.has(e.id));
+		const box = around(parts);
+		const all = around(draft.design.screens.map((screen) => boxOf({ screen })));
+		if (!box || !all) return;
+		const n = draft.design.screens.filter((s) => s.component).length + 1;
+		const component: MockupScreen = {
+			id: newId(),
+			name: parts[0].name || t("componentN", { n }),
+			component: true,
+			x: all.x + all.w + 80,
+			y: home.y ?? 0,
+			w: box.w,
+			h: box.h,
+			fill: TRANSPARENT,
+			elements: parts.map((e) => ({ ...e, x: e.x - box.x, y: e.y - box.y })),
+		};
+		const { x, y, w, h } = box;
+		const instance: Shape = { id: newId(), type: "instance", of: component.id, x, y, w, h };
+		if (parts.every((e) => e.fixed)) instance.fixed = true;
+		const top = parts.at(-1)!;
+		draft.change({
+			...draft.design,
+			screens: [
+				...draft.design.screens.map((screen) =>
+					screen.id === home.id
+						? {
+								...screen,
+								elements: screen.elements.flatMap((e) =>
+									e === top ? [instance] : picked.has(e.id) ? [] : [e],
+								),
+							}
+						: screen,
+				),
+				component,
+			],
+		});
+		pick(instance.id);
+	};
+	const detach = () => {
+		const [{ screen, shape }] = selected;
+		const component = shape && componentOf(draft.design, shape);
+		if (!shape || !component) return;
+		const name = newId();
+		const parts = copied(inside(shape, component)).map((e) => ({
+			...e,
+			x: Math.round(e.x + shape.x),
+			y: Math.round(e.y + shape.y),
+			w: Math.max(1, Math.round(e.w)),
+			h: Math.max(1, Math.round(e.h)),
+			group: name,
+		}));
+		draft.change({
+			...draft.design,
+			screens: draft.design.screens.map((s) =>
+				s.id === screen.id
+					? { ...s, elements: s.elements.flatMap((e) => (e.id === shape.id ? parts : [e])) }
+					: s,
+			),
+		});
+		pick(...parts.map((e) => e.id));
+	};
+	const copyStyle = () => {
+		if (shapes[0]) copiedStyle = Object.fromEntries(STYLE.map((key) => [key, shapes[0][key]]));
+	};
+	const pasteStyle = () => {
+		if (copiedStyle) set(copiedStyle);
 	};
 	const duplicate = () => {
 		const kept = state.clipboard;
@@ -337,7 +503,22 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			const chosen = current && picked.size > 0 ? [current] : design.screens;
 			if (chosen.length === 0) return;
 			const name = chosen.length === 1 ? `${draft.title} - ${chosen[0].name}` : draft.title;
-			const picture = await new Promise<Blob | null>((resolve) => paint(chosen).toBlob(resolve));
+			const shown = new Map<string, HTMLImageElement>();
+			await Promise.all(
+				[...picturesIn(design, chosen)].map(async (one) => {
+					const image = Object.assign(new Image(), { src: pictureUrl(one) });
+					// One that cannot be read is left out.
+					if (
+						await image.decode().then(
+							() => true,
+							() => false,
+						)
+					)
+						shown.set(one, image);
+				}),
+			);
+			const drawing = paint(design, chosen, shown, MOCKUP_ICONS);
+			const picture = await new Promise<Blob | null>((resolve) => drawing.toBlob(resolve));
 			if (!picture) throw new Error("The picture is too large.");
 			const link = document.createElement("a");
 			link.href = URL.createObjectURL(picture);
@@ -345,6 +526,15 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			link.click();
 			setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 		});
+
+	/** Shows a screen or component, picked. */
+	const goTo = (id: string, near = false) => {
+		const found = find(draft.design, id);
+		if (!found) return;
+		pick(id);
+		// An element is shown with its screen around it.
+		fit([boxOf(near ? { screen: found.screen } : found)]);
+	};
 
 	// ---------- the pointer ----------
 
@@ -378,18 +568,27 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		}
 		const at = toCanvas(event.clientX, event.clientY);
 		const under = screenAt(draft.design, at.x, at.y);
-		if (tool !== "select") {
+		if (tool !== "select" && tool !== "comment") {
 			if (tool !== "screen" && !under) {
 				showToast(t("drawOnScreen"));
 				return;
 			}
-			gesture.current = { ...start, kind: "draw", tool, screen: under?.id ?? null };
+			gesture.current =
+				tool === "path"
+					? { ...start, kind: "pencil", screen: under!.id, points: [at] }
+					: { ...start, kind: "draw", tool, screen: under?.id ?? null };
 			return;
 		}
 		const target = event.target as HTMLElement;
 		const handle = target.dataset.handle;
 		if (handle) {
-			gesture.current = { ...start, kind: "resize", before: draft.design, id: [...picked][0], handle };
+			const before = draft.design;
+			gesture.current =
+				handle === "connect"
+					? { ...start, kind: "connect", id: [...picked][0] }
+					: handle === "rotate"
+						? { ...start, kind: "rotate", before, id: [...picked][0] }
+						: { ...start, kind: "resize", before, ids: picked, handle };
 			return;
 		}
 		const hit = target.closest<HTMLElement>("[data-id]")?.dataset.id ?? null;
@@ -402,21 +601,33 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		}
 		const twice = lastTap.current.id === hit && event.timeStamp - lastTap.current.at < 400;
 		lastTap.current = { id: hit, at: event.timeStamp };
-		if (twice && find(draft.design, hit)?.shape) {
+		const double = find(draft.design, hit)?.shape;
+		if (twice && double) {
 			event.preventDefault(); // Keeps the focus for the text field.
+			const wasAlone = picked.size === 1;
 			pick(hit);
+			// The first time goes into its group.
+			if (double.group && !wasAlone) return void (lastTap.current.at = 0);
+			if (double.type === "instance") return goTo(double.of!);
+			if (double.type === "image") return pictures.current!.click();
+			if (double.type === "icon") return setAdding("another icon");
+			if (double.type === "path") return;
 			// On a phone, the keyboard would cover it.
 			if (phone) setOpen("properties");
 			else setWriting(hit);
 			return;
 		}
+		// With Ctrl, only this one out of its group.
+		const one = event.ctrlKey || event.metaKey ? new Set([hit]) : withGroups(draft.design, [hit]);
 		if (event.shiftKey) {
 			const next = new Set(picked);
-			if (!next.delete(hit)) next.add(hit);
+			for (const id of one)
+				if (picked.has(hit)) next.delete(id);
+				else next.add(id);
 			setPicked(next);
 			return;
 		}
-		const ids = picked.has(hit) ? picked : new Set([hit]);
+		const ids = picked.has(hit) ? picked : one;
 		setPicked(ids);
 		gesture.current = {
 			...start,
@@ -424,6 +635,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			before: draft.design,
 			ids,
 			single: ids.size > 1 ? hit : null,
+			copies: event.altKey,
 		};
 	};
 
@@ -460,17 +672,48 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			case "marquee": {
 				setMarquee(area);
 				const inside = draft.design.screens.flatMap((screen) =>
-					screen.elements.filter((shape) => touches(area, boxOf({ screen, shape }))).map((shape) => shape.id),
+					screen.elements
+						.filter((e) => !e.locked && !e.hidden && touches(area, boxOf({ screen, shape: e })))
+						.map((shape) => shape.id),
 				);
-				setPicked(new Set([...now.keep, ...inside]));
+				setPicked(withGroups(draft.design, [...now.keep, ...inside]));
 				break;
 			}
 			case "draw":
 				setMarquee(area);
 				break;
+			case "pencil":
+				now.points.push(toCanvas(event.clientX, event.clientY));
+				setLine([...now.points]);
+				break;
+			case "connect":
+				setLine([from, toCanvas(event.clientX, event.clientY)]);
+				break;
+			case "rotate": {
+				const found = find(now.before, now.id);
+				if (!found) break;
+				const box = boxOf(found);
+				const to = toCanvas(event.clientX, event.clientY);
+				const angle = (Math.atan2(to.y - box.y - box.h / 2, to.x - box.x - box.w / 2) * 180) / Math.PI + 90;
+				const step = event.shiftKey ? 15 : 1;
+				const rotate = ((Math.round(angle / step) * step + 540) % 360) - 180;
+				setLive(patch(now.before, new Set([now.id]), () => ({ rotate: rotate || undefined })));
+				break;
+			}
 			case "resize": {
-				const box = find(now.before, now.id);
-				if (box) setLive(patch(now.before, new Set([now.id]), (item) => resized(item, now.handle, dx, dy)));
+				const items = [...now.ids].flatMap((one) => find(now.before, one) ?? []);
+				const box = around(items.map(boxOf));
+				if (!box) break;
+				const rotate = items.length === 1 ? items[0].shape?.rotate : 0;
+				const next = stretch(box, now.handle, dx, dy, { ratio: event.shiftKey, rotate });
+				const boxes = new Map(
+					items.map((found) => {
+						const placed = fitInto(boxOf(found), box, next);
+						const { x = 0, y = 0 } = found.shape ? found.screen : {};
+						return [found.shape?.id ?? found.screen.id, { ...placed, x: placed.x - x, y: placed.y - y }];
+					}),
+				);
+				setLive(patch(now.before, now.ids, (item) => boxes.get(item.id)!));
 				break;
 			}
 			case "move": {
@@ -483,10 +726,12 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 							boxOf({ screen }),
 							...screen.elements.filter((s) => !now.ids.has(s.id)).map((shape) => boxOf({ screen, shape })),
 						]);
-				const near = event.altKey ? [] : others; // Alt moves freely.
-				const line = snap({ ...box, x: box.x + dx, y: box.y + dy }, near, 6 / view.zoom);
+				const near = event.ctrlKey || event.metaKey ? [] : others; // Ctrl moves freely.
+				// Shift keeps it on one line.
+				const [ax, ay] = !event.shiftKey ? [dx, dy] : Math.abs(dx) > Math.abs(dy) ? [dx, 0] : [0, dy];
+				const line = snap({ ...box, x: box.x + ax, y: box.y + ay }, near, 6 / view.zoom);
 				setGuides(line.guides);
-				setLive(moved(now.before, now.ids, dx + line.dx, dy + line.dy));
+				setLive(moved(now.before, now.ids, ax + line.dx, ay + line.dy));
 				break;
 			}
 		}
@@ -500,13 +745,50 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		setGuides([]);
 		setMarquee(null);
 		setLive(null);
+		setLine(null);
 		if (event.type === "pointercancel") return;
-		if ((now.kind === "move" || now.kind === "resize") && now.moved && live) {
+		if (now.kind === "connect") {
+			const at = toCanvas(event.clientX, event.clientY);
+			const to = now.moved && screenAt(draft.design, at.x, at.y);
+			const from = find(draft.design, now.id);
+			if (!to || !from || to === from.screen || to.component) return;
+			const item = from.shape ?? from.screen;
+			draft.change(
+				patch(draft.design, new Set([now.id]), () => ({
+					actions: [...actionsOf(item), { do: "open", to: to.id }],
+					link: undefined,
+				})),
+			);
+			return;
+		}
+		if (now.kind === "pencil") {
+			setTool("select");
+			const screen = draft.design.screens.find((s) => s.id === now.screen);
+			const drawn = drawnPath(now.points);
+			if (!screen || !drawn) return;
+			const place = { x: drawn.x - (screen.x ?? 0), y: drawn.y - (screen.y ?? 0) };
+			return addShapes(screen.id, [{ ...drawn, ...place, id: newId(), type: "path", borderWidth: 3 }]);
+		}
+		if (now.kind === "move" && now.moved && live && now.copies) {
+			// The originals stay, and copies land where they were dragged.
+			const moving = live.screens.flatMap((screen) =>
+				screen.elements.filter((e) => now.ids.has(e.id)).map((e) => ({ screen, shape: e })),
+			);
+			if (moving.length === 0) return;
+			const target = screenAt(live, ...middleOf(around(moving.map(boxOf))!)) ?? moving[0].screen;
+			const copies = copied(moving.map((found) => found.shape)).map((shape, i) => ({
+				...shape,
+				x: shape.x + (moving[i].screen.x ?? 0) - (target.x ?? 0),
+				y: shape.y + (moving[i].screen.y ?? 0) - (target.y ?? 0),
+			}));
+			return addShapes(target.id, copies);
+		}
+		if ((now.kind === "move" || now.kind === "resize" || now.kind === "rotate") && now.moved && live) {
 			const after = now.kind === "move" ? rehome(live, now.ids) : live;
 			// Someone else may have saved meanwhile.
 			draft.change(merge(now.before, after, draft.design));
 		} else if (now.kind === "move" && !now.moved && now.single) {
-			pick(now.single);
+			setPicked(withGroups(draft.design, [now.single]));
 		} else if (now.kind === "marquee" && !now.moved) {
 			setPicked(now.screen ? new Set([now.screen]) : now.keep);
 		} else if (now.kind === "pan" && !now.moved && event.button === 0 && !holdingSpace.current) {
@@ -549,7 +831,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 
 	const keyDown = (event: KeyboardEvent) => {
 		const target = event.target as HTMLElement;
-		if (target.closest("input, textarea, select, dialog") || previewing || asking || old) return;
+		if (target.closest("input, textarea, select, dialog") || previewing || asking || adding || old) return;
 		const command = event.ctrlKey || event.metaKey;
 		const key = event.key.toLowerCase();
 		const step = event.shiftKey ? 10 : 1;
@@ -559,6 +841,10 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		};
 		if (event.key === " " && !target.closest("button, a")) return act(() => (holdingSpace.current = true));
 		if (command) {
+			if (event.altKey && event.code === "KeyC") return act(copyStyle);
+			if (event.altKey && event.code === "KeyV") return act(pasteStyle);
+			if (event.altKey) return;
+			if (key === "g" && shapes.length > 0) return act(() => group(!event.shiftKey));
 			if (key === "z") return act(() => (event.shiftKey ? draft.redo() : draft.undo()));
 			if (key === "y") return act(() => draft.redo());
 			if (key === "d") return act(duplicate);
@@ -568,11 +854,14 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 				copy();
 				return act(erase);
 			}
-			if (key === "v" && state.clipboard) return act(paste);
-			if (key === "0") return act(fit);
+			if (key === "0") return act(() => fit());
 			return;
 		}
 		if (event.altKey) return;
+		if (event.shiftKey && event.code === "Digit1") return act(() => fit());
+		if (event.shiftKey && event.code === "Digit2" && picked.size > 0) {
+			return act(() => fit(selected.map(boxOf)));
+		}
 		if (event.key === "Escape") {
 			setTool("select");
 			return setPicked(NOTHING);
@@ -583,15 +872,31 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			if (event.key === "ArrowRight") return act(() => nudge(step, 0));
 			if (event.key === "ArrowUp") return act(() => nudge(0, -step));
 			if (event.key === "ArrowDown") return act(() => nudge(0, step));
-			if (event.key === "Enter" && shapes.length === 1 && !target.closest("button, a")) {
+			if (
+				event.key === "Enter" &&
+				shapes.length === 1 &&
+				shapes[0].type !== "instance" &&
+				!target.closest("button, a")
+			) {
 				return act(() => setWriting(shapes[0].id));
 			}
 			if (key === "]") return act(() => draft.change(restack(draft.design, picked, true)));
 			if (key === "[") return act(() => draft.change(restack(draft.design, picked, false)));
 		}
+		if (key === "a") return act(() => setAdding("all"));
 		const chosen = TOOLS.find((item) => item.key === key);
 		if (chosen) setTool(chosen.tool);
 	};
+	const pasted = (event: ClipboardEvent) => {
+		const target = event.target as HTMLElement;
+		if (target.closest("input, textarea, select, dialog") || previewing || asking || adding || old) return;
+		const files = [...(event.clipboardData?.files ?? [])];
+		if (files.some((f) => f.type.startsWith("image/"))) addPictures(files);
+		else paste();
+		event.preventDefault();
+	};
+	const onPaste = useRef(pasted);
+	onPaste.current = pasted;
 	const onKey = useRef(keyDown);
 	onKey.current = keyDown;
 	useEffect(() => {
@@ -599,11 +904,14 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		const release = (event: Event) => {
 			if (event.type === "blur" || (event as KeyboardEvent).key === " ") holdingSpace.current = false;
 		};
+		const put = (event: ClipboardEvent) => onPaste.current(event);
 		addEventListener("keydown", down);
+		addEventListener("paste", put);
 		addEventListener("keyup", release);
 		addEventListener("blur", release);
 		return () => {
 			removeEventListener("keydown", down);
+			removeEventListener("paste", put);
 			removeEventListener("keyup", release);
 			removeEventListener("blur", release);
 		};
@@ -617,6 +925,66 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		width: box.w * view.zoom,
 		height: box.h * view.zoom,
 	});
+	const world = useMemo(() => ({ design }), [design]);
+	const handles = (box: { width: number; height: number }, turns: boolean) =>
+		!writing &&
+		!old &&
+		(tab === "prototype" ? (
+			selected.length === 1 && <i className="connect" data-handle="connect" />
+		) : (
+			<>
+				{(phone ? handlesForTouch : handlesFor)(box).map((handle) => (
+					<i key={handle} className={handle} data-handle={handle} />
+				))}
+				{turns && <i className="turn" data-handle="rotate" />}
+			</>
+		));
+	/** From everything that opens a screen, to that screen. */
+	const wires =
+		tab === "prototype" &&
+		design.screens.flatMap((screen) =>
+			[undefined, ...screen.elements].flatMap((shape) =>
+				actionsOf(shape ?? screen).flatMap((action, i) => {
+					const to = design.screens.find((s) => s.id === leadsTo(action));
+					if (!to || to === screen) return [];
+					const [a, b] = [place(boxOf({ screen, shape })), place(boxOf({ screen: to }))];
+					const right = b.left + b.width / 2 > a.left + a.width / 2;
+					const [x1, y1] = [right ? a.left + a.width : a.left, a.top + a.height / 2];
+					const [x2, y2] = [right ? b.left - 6 : b.left + b.width + 6, b.top + Math.min(b.height / 2, 60)];
+					const bend = Math.max(30, Math.abs(x2 - x1) / 2) * (right ? 1 : -1);
+					const side = right ? -7 : 7;
+					const id = shape?.id ?? screen.id;
+					return (
+						<g key={`${id} ${i}`} className={picked.has(id) ? "picked" : ""}>
+							<path d={`M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`} />
+							<path d={`M${x2 + side} ${y2 - 5}L${x2} ${y2}L${x2 + side} ${y2 + 5}`} />
+							<circle cx={x1} cy={y1} r={3} />
+						</g>
+					);
+				}),
+			),
+		);
+	/** Marks everything that does something. */
+	const marks =
+		tab === "prototype" &&
+		!live &&
+		design.screens.flatMap((screen) =>
+			screen.elements.flatMap((shape) => {
+				const actions = [...actionsOf(shape), ...(componentOf(design, shape)?.actions ?? [])];
+				if (actions.length === 0 || shape.hidden) return [];
+				const box = place(boxOf({ screen, shape }));
+				return (
+					<div
+						key={shape.id}
+						className="acts"
+						style={{ ...box, rotate: `${shape.rotate ?? 0}deg` }}
+						aria-hidden="true"
+					>
+						{box.width > 60 && !leadsTo(actions[0]) && <span>{describe(design, actions[0])}</span>}
+					</div>
+				);
+			}),
+		);
 	const written = writing ? find(design, writing) : undefined;
 	const mockup = draft.server!;
 	const openHistory = async () => setHistory(await api("GET", `/mockups/${id}/history`));
@@ -652,18 +1020,70 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		/>
 	);
 	const status = t(({ saved: "saved", saving: "saving", failed: "notSaved" } as const)[draft.status]);
-	const properties = selected.length > 0 && (
-		<Properties
-			key={[...picked].join()}
+	const doing: Doing = {
+		set,
+		setDesign,
+		align,
+		arrange,
+		restack: (up) => draft.change(restack(draft.design, picked, up)),
+		duplicate,
+		erase,
+		group,
+		makeComponent,
+		detach,
+		choosePicture: () => pictures.current!.click(),
+		chooseIcon: () => setAdding("another icon"),
+		goTo,
+		play: setPreviewing,
+	};
+	const about = { design, shapes, screens, doing };
+	const properties = (
+		<>
+			<div className="row panel-head">
+				<div className="segmented grow" role="group">
+					{(["design", "prototype"] as const).map((name) => (
+						<button key={name} type="button" aria-pressed={tab === name} onClick={() => setTab(name)}>
+							{t(name)}
+						</button>
+					))}
+				</div>
+				{tab === "design" && shapes.length > 0 && (
+					<>
+						<ToolButton icon="send" label="forward" onClick={() => doing.restack(true)} />
+						<span className="flip">
+							<ToolButton icon="send" label="backward" onClick={() => doing.restack(false)} />
+						</span>
+					</>
+				)}
+				{phone && <ToolButton icon="close" label="close" onClick={() => setOpen(null)} />}
+			</div>
+			{selected.length > 0 && (
+				<h2 className="picked-name">
+					{selected.length === 1
+						? labelOf(shapes[0]?.type ?? "screen")
+						: t("selectedCount", { n: selected.length })}
+				</h2>
+			)}
+			{tab === "prototype" ? (
+				<Prototype key={[...picked].join()} {...about} pick={(id) => goTo(id, true)} />
+			) : (
+				selected.length > 0 && <Properties key={[...picked].join()} {...about} />
+			)}
+		</>
+	);
+	const layers = (chosen: (id: string, add: boolean) => void) => (
+		<Layers
 			design={design}
-			shapes={shapes}
-			screens={screens}
-			set={set}
-			align={align}
-			restack={(up) => draft.change(restack(draft.design, picked, up))}
-			duplicate={duplicate}
-			erase={erase}
-			{...(phone ? { onClose: () => setOpen(null) } : {})}
+			picked={picked}
+			current={current}
+			pick={chosen}
+			change={(id, change) =>
+				draft.change(
+					patch(draft.design, new Set([id]), () => change),
+					`layer ${id}`,
+				)
+			}
+			move={(id, other, above) => draft.change(placeNext(draft.design, id, other, above))}
 		/>
 	);
 	const versions = (chosen: () => void) => (
@@ -688,6 +1108,35 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 	const dialogs = (
 		<>
 			{previewing && <Preview design={design} start={previewing} onClose={() => setPreviewing(null)} />}
+			<input
+				ref={pictures}
+				type="file"
+				accept="image/*"
+				hidden
+				onChange={(event) => {
+					addPictures([...(event.currentTarget.files ?? [])]);
+					event.currentTarget.value = "";
+				}}
+			/>
+			{adding && (
+				<AddDialog
+					design={design}
+					accent={accent}
+					icons={adding !== "all"}
+					onClose={() => setAdding(null)}
+					onBlock={addBlock}
+					onComponent={(of) => {
+						setAdding(null);
+						const { w, h } = of;
+						insertShapes(w, h, (x, y) => [{ id: newId(), type: "instance", of: of.id, x, y, w, h }]);
+					}}
+					onIcon={(icon) => {
+						setAdding(null);
+						if (adding === "another icon") return set({ icon });
+						insertShapes(24, 24, (x, y) => [{ ...newShape("icon", { x, y, w: 24, h: 24 }), icon }]);
+					}}
+				/>
+			)}
 			{asking && (
 				<DescribeToAI
 					title={t("changeWithAI")}
@@ -710,54 +1159,76 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			onPointerMove={pointerMove}
 			onPointerUp={pointerUp}
 			onPointerCancel={pointerUp}
+			onDragOver={(event) => event.preventDefault()}
+			onDrop={(event) => {
+				event.preventDefault();
+				if (!old) addPictures([...event.dataTransfer.files]);
+			}}
 		>
-			<div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
-				{design.screens.map((screen) => (
-					<div
-						key={screen.id}
-						className="screen"
-						style={{
-							left: screen.x ?? 0,
-							top: screen.y ?? 0,
-							width: screen.w,
-							height: screen.h,
-							background: screen.fill || "#ffffff",
-						}}
-					>
-						{screen.elements.map((shape) => (
-							<ShapeView key={shape.id} shape={shape} hideText={shape.id === writing} />
-						))}
-					</div>
-				))}
-			</div>
+			<Drawing value={world}>
+				<div
+					className="world"
+					style={{
+						...palette(design.colors),
+						transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
+					}}
+				>
+					{design.screens.map((screen) => (
+						<div
+							key={screen.id}
+							className={`screen ${screen.component ? "component" : ""}`}
+							style={{ ...screenStyle(design, screen), left: screen.x ?? 0, top: screen.y ?? 0 }}
+						>
+							{screen.elements.map((shape) => (
+								<ShapeView key={shape.id} shape={shape} hideText={shape.id === writing} />
+							))}
+						</div>
+					))}
+				</div>
+			</Drawing>
+			{(tab === "prototype" || line) && !old && (
+				<svg className="wires" aria-hidden="true">
+					{tab === "prototype" && !live && wires}
+					{line && (
+						<path
+							className={gesture.current?.kind === "pencil" ? "pencil" : "new"}
+							d={line
+								.map((p, i) => `${i ? "L" : "M"}${view.x + p.x * view.zoom} ${view.y + p.y * view.zoom}`)
+								.join("")}
+						/>
+					)}
+				</svg>
+			)}
 			{design.screens.map((screen) => {
 				const { left, top, width } = place(boxOf({ screen }));
 				return (
 					<span
 						key={screen.id}
-						className={`screen-name ${picked.has(screen.id) ? "picked" : ""}`}
+						className={`screen-name ${picked.has(screen.id) ? "picked" : ""} ${screen.component ? "component" : ""}`}
 						data-id={screen.id}
 						style={{ left, top, maxWidth: Math.max(40, width) }}
 					>
+						{design.start === screen.id && "▶ "}
 						{screen.name}
 					</span>
 				);
 			})}
+			{!old && marks}
 			{selected.map((found) => (
 				<div
 					key={found.shape?.id ?? found.screen.id}
 					className="outline"
-					style={place(boxOf(found))}
+					style={{ ...place(boxOf(found)), rotate: `${found.shape?.rotate ?? 0}deg` }}
 					aria-hidden="true"
 				>
-					{selected.length === 1 &&
-						!writing &&
-						!old &&
-						(phone ? handlesForTouch : handlesFor)(place(boxOf(found))).map((handle) => (
-							<i key={handle} className={handle} data-handle={handle} />
-						))}
+					{selected.length === 1 && handles(place(boxOf(found)), !!found.shape && !phone)}
 				</div>
 			))}
+			{selected.length > 1 && screens.length === 0 && (
+				<div className="outline all" style={place(around(selected.map(boxOf))!)} aria-hidden="true">
+					{handles(place(around(selected.map(boxOf))!), false)}
+				</div>
+			)}
 			{guides.map((guide, i) => (
 				<div
 					key={i}
@@ -774,8 +1245,9 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 				<WriteOn
 					key={writing}
 					shape={written.shape}
-					style={place(boxOf(written))}
+					style={{ ...place(boxOf(written)), rotate: `${written.shape.rotate ?? 0}deg` }}
 					zoom={view.zoom}
+					colors={design.colors}
 					done={(text) => {
 						const only = new Set([written.shape!.id]);
 						if (text !== (written.shape!.text ?? "")) {
@@ -821,8 +1293,18 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 				},
 			},
 		];
+		more.unshift({
+			icon: "flow",
+			label: t(tab === "prototype" ? "leavePrototype" : "showPrototype"),
+			hint: t("showPrototypeHint"),
+			action: () => {
+				setTab(tab === "prototype" ? "design" : "prototype");
+				close();
+				fit();
+			},
+		});
 		if (design.screens.length > 0)
-			more.splice(2, 0, {
+			more.splice(3, 0, {
 				icon: "down",
 				label: t("downloadPng"),
 				action: () => {
@@ -847,7 +1329,11 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 						type="button"
 						className="primary small"
 						disabled={design.screens.length === 0}
-						onClick={() => setPreviewing((current ?? design.screens[0]).id)}
+						onClick={() =>
+							setPreviewing(
+								(picked.size > 0 && current && !current.component ? current : firstScreen(design)).id,
+							)
+						}
 					>
 						{t("preview")}
 					</button>
@@ -875,15 +1361,11 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 										<h2 className="grow">{t("layers")}</h2>
 										<ToolButton icon="close" label="close" onClick={close} />
 									</div>
-									<Layers
-										design={design}
-										picked={picked}
-										current={current}
-										pick={(one) => {
-											pick(one);
-											setOpen("properties");
-										}}
-									/>
+									<SharedColors design={design} setDesign={setDesign} />
+									{layers((one) => {
+										pick(one);
+										setOpen("properties");
+									})}
 								</>
 							)}
 						</aside>
@@ -915,7 +1397,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 							<>
 								{dock("redo", t("redo"), () => draft.redo(), draft.canRedo)}
 								{dock("layers", t("layers"), () => setOpen("layers"))}
-								{dock("fit", t("fitShort"), fit)}
+								{dock("fit", t("fitShort"), () => fit())}
 							</>
 						)}
 					</div>
@@ -924,9 +1406,20 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 					<Choices
 						title={t("add")}
 						onClose={close}
-						items={TOOLS.flatMap(({ tool, icon, label }) =>
-							tool === "select" ? [] : { icon, label: t(label), action: () => insert(tool) },
-						)}
+						items={[
+							{
+								icon: "blocks",
+								label: t("insert"),
+								hint: t("insertHint"),
+								action: () => {
+									close();
+									setAdding("all");
+								},
+							},
+							...TOOLS.flatMap(({ tool, icon, label }) =>
+								tool === "select" ? [] : { icon, label: t(label), action: () => insert(tool) },
+							),
+						]}
 					/>
 				)}
 				{open === "more" && <Choices title={draft.title} items={more} onClose={close} />}
@@ -1003,6 +1496,16 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 				<button type="button" className="quiet" disabled={design.screens.length === 0} onClick={download}>
 					{t("downloadPng")}
 				</button>
+				<button
+					type="button"
+					className="row"
+					aria-pressed={tab === "prototype"}
+					title={t("showPrototypeHint")}
+					onClick={() => setTab(tab === "prototype" ? "design" : "prototype")}
+				>
+					<Icon name="flow" />
+					{t("prototype")}
+				</button>
 				<button type="button" onClick={() => setAsking(true)}>
 					{t("changeWithAI")}
 				</button>
@@ -1010,7 +1513,11 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 					type="button"
 					className="primary row"
 					disabled={design.screens.length === 0}
-					onClick={() => setPreviewing((current ?? design.screens[0]).id)}
+					onClick={() =>
+						setPreviewing(
+							(picked.size > 0 && current && !current.component ? current : firstScreen(design)).id,
+						)
+					}
 				>
 					<Icon name="play" />
 					{t("preview")}
@@ -1044,13 +1551,22 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 								<Icon name={item.icon} />
 							</button>
 						))}
+						<button
+							type="button"
+							className="quiet square"
+							aria-label={t("insert")}
+							title={`${t("insert")} (A)`}
+							onClick={() => setAdding("all")}
+						>
+							<Icon name="blocks" />
+						</button>
 					</div>
 				)}
 				<div className="zoom">
 					<ToolButton icon="minus" label="zoomOut" onClick={() => zoomBy(1 / 1.25)} />
 					<span>{Math.round(view.zoom * 100)}%</span>
 					<ToolButton icon="plus" label="zoomIn" onClick={() => zoomBy(1.25)} />
-					<ToolButton icon="fit" label="zoomFit" onClick={fit} />
+					<ToolButton icon="fit" label="zoomFit" onClick={() => fit()} />
 				</div>
 				<BarEdge name="panel" canFold={!history} />
 				{history ? (
@@ -1058,9 +1574,15 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 						{versions(() => {})}
 					</aside>
 				) : (
-					<aside className={`panel ${picked.size > 0 ? "" : "idle"}`} aria-label={t("properties")}>
+					<aside
+						className={`panel ${picked.size > 0 || tab === "prototype" ? "" : "idle"}`}
+						aria-label={t("properties")}
+					>
 						{properties}
-						<Layers design={design} picked={picked} current={current} pick={(one) => pick(one)} />
+						{tab === "design" && selected.length === 0 && (
+							<SharedColors design={design} setDesign={setDesign} />
+						)}
+						{layers((one, add) => setPicked(add ? new Set([...picked, one]) : new Set([one])))}
 					</aside>
 				)}
 			</div>
@@ -1080,38 +1602,14 @@ function moved(design: Design, ids: ReadonlySet<string>, dx: number, dy: number)
 	return patch(design, ids, ({ x = 0, y = 0 }) => ({ x: Math.round(x + dx), y: Math.round(y + dy) }));
 }
 
-function resized({ x = 0, y = 0, w, h }: MockupScreen | Shape, handle: string, dx: number, dy: number): Box {
-	let [left, top, right, bottom] = [x, y, x + w, y + h];
-	if (handle.includes("w")) left = Math.min(Math.round(left + dx), right - 1);
-	if (handle.includes("e")) right = Math.max(Math.round(right + dx), left + 1);
-	if (handle.includes("n")) top = Math.min(Math.round(top + dy), bottom - 1);
-	if (handle.includes("s")) bottom = Math.max(Math.round(bottom + dy), top + 1);
-	return { x: left, y: top, w: right - left, h: bottom - top };
-}
-
-function ToolButton(props: {
-	icon: Parameters<typeof Icon>[0]["name"];
-	label: TextKey;
-	onClick: () => void;
-}) {
-	return (
-		<button
-			type="button"
-			className="quiet square"
-			aria-label={t(props.label)}
-			title={t(props.label)}
-			onClick={props.onClick}
-		>
-			<Icon name={props.icon} />
-		</button>
-	);
-}
+const middleOf = ({ x, y, w, h }: Box): [number, number] => [x + w / 2, y + h / 2];
 
 /** Typing right on the canvas. */
 function WriteOn(props: {
 	shape: Shape;
-	style: { left: number; top: number; width: number; height: number };
+	style: CSSProperties;
 	zoom: number;
+	colors: Design["colors"];
 	done: (text: string) => void;
 }) {
 	const area = useRef<HTMLTextAreaElement>(null);
@@ -1128,10 +1626,13 @@ function WriteOn(props: {
 			aria-label={t("shapeText")}
 			style={{
 				...props.style,
-				color: css.color,
+				color: plainColor(css.color, props.colors),
 				textAlign: css.align,
 				fontSize: css.size * props.zoom,
 				fontWeight: css.bold ? 650 : 400,
+				fontFamily: css.font,
+				fontStyle: props.shape.italic ? "italic" : undefined,
+				lineHeight: css.lineHeight,
 			}}
 			onChange={(event) => setText(event.currentTarget.value)}
 			onKeyDown={(event) => {
@@ -1141,419 +1642,5 @@ function WriteOn(props: {
 			}}
 			onBlur={() => props.done(text)}
 		/>
-	);
-}
-
-// ---------- the panel ----------
-
-function Properties(props: {
-	design: Design;
-	shapes: Shape[];
-	screens: MockupScreen[];
-	set: (change: Partial<Shape> & Partial<MockupScreen>, label?: string) => void;
-	align: (side: "left" | "center" | "right" | "top" | "middle" | "bottom") => void;
-	restack: (up: boolean) => void;
-	duplicate: () => void;
-	erase: () => void;
-	/** On a phone, where they open under the canvas. */
-	onClose?: () => void;
-}) {
-	const { shapes, screens, set } = props;
-	const items = [...shapes, ...screens];
-	const [item] = items;
-	const only = items.length === 1;
-	const shape = shapes[0];
-	const style = shape && look(shape);
-	return (
-		<section className="properties">
-			<div className="row">
-				<h2 className="grow">
-					{only ? labelOf(shape ? shape.type : "screen") : t("selectedCount", { n: items.length })}
-				</h2>
-				{shape && (
-					<>
-						<button
-							type="button"
-							className="quiet square"
-							title={t("forward") + " (])"}
-							aria-label={t("forward")}
-							onClick={() => props.restack(true)}
-						>
-							<Icon name="send" />
-						</button>
-						<button
-							type="button"
-							className="quiet square flip"
-							title={t("backward") + " ([)"}
-							aria-label={t("backward")}
-							onClick={() => props.restack(false)}
-						>
-							<Icon name="send" />
-						</button>
-					</>
-				)}
-				{props.onClose && <ToolButton icon="close" label="close" onClick={props.onClose} />}
-			</div>
-			{shape && screens.length === 0 && (
-				<div className="row tight">
-					<ToolButton icon="left" label="alignLeft" onClick={() => props.align("left")} />
-					<ToolButton icon="center" label="alignCenter" onClick={() => props.align("center")} />
-					<ToolButton icon="right" label="alignRight" onClick={() => props.align("right")} />
-					<ToolButton icon="top" label="alignTop" onClick={() => props.align("top")} />
-					<ToolButton icon="middle" label="alignMiddle" onClick={() => props.align("middle")} />
-					<ToolButton icon="bottom" label="alignBottom" onClick={() => props.align("bottom")} />
-				</div>
-			)}
-			{only && screens.length === 1 && (
-				<>
-					<label className="prop">
-						<span>{t("mockupTitle")}</span>
-						<input
-							value={screens[0].name}
-							maxLength={LIMITS.title}
-							onChange={(event) => set({ name: event.currentTarget.value }, "name")}
-						/>
-					</label>
-					<div className="segmented">
-						{(Object.keys(SIZES) as (keyof typeof SIZES)[]).map((name) => {
-							const [w, h] = SIZES[name];
-							return (
-								<button
-									key={name}
-									type="button"
-									aria-pressed={screens[0].w === w && screens[0].h === h}
-									onClick={() => set({ w, h })}
-								>
-									{t(name)}
-								</button>
-							);
-						})}
-					</div>
-				</>
-			)}
-			{only && (
-				<div className="pair">
-					<NumberField label="X" value={item.x ?? 0} min={-50_000} onChange={(x) => set({ x }, "x")} />
-					<NumberField label="Y" value={item.y ?? 0} min={-50_000} onChange={(y) => set({ y }, "y")} />
-					<NumberField label={t("shapeWidth")} value={item.w} min={1} onChange={(w) => set({ w }, "w")} />
-					<NumberField label={t("shapeHeight")} value={item.h} min={1} onChange={(h) => set({ h }, "h")} />
-				</div>
-			)}
-			{only && shape && (
-				<label className="prop tall">
-					<span>{t("shapeText")}</span>
-					<textarea
-						rows={2}
-						value={shape.text ?? ""}
-						maxLength={2000}
-						onChange={(event) => set({ text: event.currentTarget.value }, "text")}
-					/>
-				</label>
-			)}
-			{shape && style && screens.length === 0 && (
-				<>
-					<div className="pair">
-						<NumberField
-							label={t("shapeSize")}
-							value={style.size}
-							min={1}
-							max={400}
-							onChange={(size) => set({ size }, "size")}
-						/>
-						<NumberField
-							label={t("shapeRadius")}
-							value={style.radius}
-							min={0}
-							onChange={(radius) => set({ radius }, "radius")}
-						/>
-					</div>
-					<div className="row">
-						<div className="segmented" role="group" aria-label={t("alignText")}>
-							{(["left", "center", "right"] as const).map((align) => (
-								<button
-									key={align}
-									type="button"
-									aria-pressed={style.align === align}
-									aria-label={t(
-										({ left: "alignLeft", center: "alignCenter", right: "alignRight" } as const)[align],
-									)}
-									onClick={() => set({ align })}
-								>
-									<TextLines align={align} />
-								</button>
-							))}
-						</div>
-						<label className="check">
-							<input
-								type="checkbox"
-								checked={style.bold}
-								onChange={(event) => set({ bold: event.currentTarget.checked })}
-							/>
-							{t("shapeBold")}
-						</label>
-					</div>
-				</>
-			)}
-			{(screens.length === 0 || shapes.length === 0) && (
-				<ColorField
-					label={t("shapeFill")}
-					value={style ? style.fill : screens[0].fill || "#ffffff"}
-					clearable={screens.length === 0}
-					onChange={(fill) => set({ fill }, "fill")}
-				/>
-			)}
-			{style && screens.length === 0 && (
-				<>
-					<ColorField
-						label={t("shapeColor")}
-						value={style.color}
-						onChange={(color) => set({ color }, "color")}
-					/>
-					<ColorField
-						label={t("shapeBorder")}
-						value={style.border}
-						clearable
-						onChange={(border) => set({ border }, "border")}
-					/>
-					<label className="prop">
-						<span>{t("shapeLink")}</span>
-						<select
-							value={shape.link ?? ""}
-							onChange={(event) => set({ link: event.currentTarget.value || undefined })}
-						>
-							<option value="">{t("noLink")}</option>
-							{props.design.screens.map((screen) => (
-								<option key={screen.id} value={screen.id}>
-									{screen.name}
-								</option>
-							))}
-						</select>
-					</label>
-				</>
-			)}
-			<div className="row">
-				<button type="button" onClick={props.duplicate}>
-					{t("duplicate")}
-				</button>
-				<button type="button" className="danger" onClick={props.erase}>
-					{t("deleteShape")}
-				</button>
-			</div>
-		</section>
-	);
-}
-
-function TextLines({ align }: { align: "left" | "center" | "right" }) {
-	const start = { left: 3, center: 5, right: 7 }[align];
-	return (
-		<svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-			<path d={`M3 4h10M${start} 8h6M3 12h10`} />
-		</svg>
-	);
-}
-
-/** Keeps what is typed until it is a number, so a field can be emptied on the way to another value. */
-function NumberField(props: {
-	label: string;
-	value: number;
-	min: number;
-	max?: number;
-	onChange: (n: number) => void;
-}) {
-	const { min, max = 50_000 } = props;
-	const [typed, setTyped] = useState<string | null>(null);
-	return (
-		<label className="prop">
-			<span>{props.label}</span>
-			<input
-				type="number"
-				min={min}
-				max={max}
-				value={typed ?? props.value}
-				onChange={(event) => {
-					setTyped(event.currentTarget.value);
-					const n = Math.round(event.currentTarget.valueAsNumber);
-					if (n >= min && n <= max) props.onChange(n);
-				}}
-				onBlur={() => setTyped(null)}
-			/>
-		</label>
-	);
-}
-
-function ColorField(props: {
-	label: string;
-	value: string;
-	clearable?: boolean;
-	onChange: (color: string) => void;
-}) {
-	const [typed, setTyped] = useState<string | null>(null);
-	const digits = props.value.slice(1);
-	const none =
-		(digits.length === 4 && digits.endsWith("0")) || (digits.length === 8 && digits.endsWith("00"));
-	// The browser's color picker only knows six digits.
-	const solid = digits.length < 6 ? [...digits.slice(0, 3)].map((d) => d + d).join("") : digits.slice(0, 6);
-	return (
-		<div className="prop color">
-			<span>{props.label}</span>
-			<input
-				type="color"
-				className={none ? "none" : ""}
-				aria-label={props.label}
-				value={"#" + (none ? "ffffff" : solid)}
-				onChange={(event) => props.onChange(event.currentTarget.value)}
-			/>
-			<input
-				value={typed ?? (none ? "" : props.value)}
-				placeholder={t("shapeNone")}
-				aria-label={props.label}
-				spellCheck={false}
-				maxLength={9}
-				onChange={(event) => {
-					const next = event.currentTarget.value.trim().toLowerCase();
-					setTyped(next);
-					const color = next.startsWith("#") ? next : "#" + next;
-					if (/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(color)) props.onChange(color);
-				}}
-				onBlur={() => setTyped(null)}
-			/>
-			{props.clearable && !none && (
-				<button
-					type="button"
-					className="quiet square"
-					aria-label={`${props.label}: ${t("shapeNone")}`}
-					title={t("shapeNone")}
-					onClick={() => props.onChange(TRANSPARENT)}
-				>
-					<Icon name="close" />
-				</button>
-			)}
-		</div>
-	);
-}
-
-function Layers(props: {
-	design: Design;
-	picked: ReadonlySet<string>;
-	current: MockupScreen | undefined;
-	pick: (id: string) => void;
-}) {
-	const row = (
-		id: string,
-		icon: Parameters<typeof Icon>[0]["name"],
-		name: string,
-		nested: boolean,
-	): ReactNode => (
-		<li key={id}>
-			<button
-				type="button"
-				className={`nav-item ${nested ? "nested" : ""}`}
-				aria-pressed={props.picked.has(id)}
-				onClick={() => props.pick(id)}
-			>
-				<Icon name={icon} />
-				<span className="grow">{name}</span>
-			</button>
-		</li>
-	);
-	return (
-		<section className="layers">
-			<h2>{t("layers")}</h2>
-			<ul>
-				{props.design.screens.flatMap((screen) => [
-					row(screen.id, "screen", screen.name || t("toolScreen"), false),
-					// The one on top comes first, as on the canvas.
-					...(screen === props.current
-						? screen.elements
-								.toReversed()
-								.map((e) => row(e.id, e.type, e.text?.trim() || labelOf(e.type), true))
-						: []),
-				])}
-			</ul>
-		</section>
-	);
-}
-
-// ---------- trying it ----------
-
-/** One screen at a time. Clicking an element with a link opens its screen, like the real thing would. */
-function Preview({ design, start, onClose }: { design: Design; start: string; onClose: () => void }) {
-	const dialog = useRef<HTMLDialogElement>(null);
-	const [trail, setTrail] = useState([start]);
-	const [space, setSpace] = useState({ width: 0, height: 0 });
-	const phone = usePhone();
-	useBackFallback(onClose);
-	const screen = design.screens.find((s) => s.id === trail.at(-1)) ?? design.screens[0];
-	useEffect(() => {
-		if (!dialog.current!.open) dialog.current!.showModal();
-		// On a phone it takes the whole width, and what does not fit scrolls, as it would for real.
-		const measure = () =>
-			phone
-				? setSpace({ width: dialog.current!.clientWidth, height: Infinity })
-				: setSpace({ width: innerWidth - 32, height: innerHeight - 90 });
-		measure();
-		addEventListener("resize", measure);
-		return () => removeEventListener("resize", measure);
-	}, [phone]);
-	if (!screen) return null;
-	const linked = screen.elements.some((shape) => design.screens.some((s) => s.id === shape.link));
-	const zoom = Math.max(0.05, Math.min(phone ? 1.25 : 1, space.width / screen.w, space.height / screen.h));
-	return (
-		<dialog
-			ref={dialog}
-			className="preview"
-			aria-label={t("preview")}
-			onCancel={(event) => {
-				event.preventDefault();
-				onClose();
-			}}
-		>
-			<header className="row">
-				<button
-					type="button"
-					className="quiet square"
-					aria-label={t("previousScreen")}
-					disabled={trail.length < 2}
-					onClick={() => setTrail(trail.slice(0, -1))}
-				>
-					<Icon name="back" />
-				</button>
-				<p className="grow">
-					<span className="strong">{screen.name}</span>{" "}
-					{(!phone || linked) && <span className="muted">{t(phone ? "previewTouch" : "previewHint")}</span>}
-				</p>
-				<button type="button" className="quiet square" aria-label={t("close")} onClick={onClose}>
-					<Icon name="close" />
-				</button>
-			</header>
-			<div className="stage" style={{ width: screen.w * zoom, height: screen.h * zoom }}>
-				<div
-					className="screen"
-					style={{
-						width: screen.w,
-						height: screen.h,
-						background: screen.fill || "#ffffff",
-						scale: String(zoom),
-					}}
-				>
-					{screen.elements.map((shape) => (
-						<ShapeView key={shape.id} shape={shape} />
-					))}
-					{screen.elements.map(
-						(shape) =>
-							design.screens.some((s) => s.id === shape.link) && (
-								<button
-									key={shape.id}
-									type="button"
-									className="hotspot"
-									aria-label={shape.text || design.screens.find((s) => s.id === shape.link)!.name}
-									style={{ left: shape.x, top: shape.y, width: shape.w, height: shape.h }}
-									onClick={() => setTrail([...trail, shape.link!])}
-								/>
-							),
-					)}
-				</div>
-			</div>
-		</dialog>
 	);
 }

@@ -104,14 +104,22 @@ func readUpload(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 // keepFile stores a file its owner has not sent yet. Agents prepare theirs before choosing a room: that is room 0.
 func (t *tx) keepFile(me Member, roomID int64, file File, body []byte) (File, error) {
 	t.exec("DELETE FROM files WHERE message_id IS NULL AND created_at < ?", now()-day) // Never sent.
-	full, _ := value[bool](t, "SELECT count(*) >= ? OR coalesce(sum(size), 0) + ? > ? FROM files",
-		maxProjectFiles, file.Size, int64(maxUploadBytes))
-	if full {
-		return file, fail("upload_limit", 413, "This project has reached its upload limit (5 GiB or 100,000 files).")
+	if err := t.checkRoom(file.Size); err != nil {
+		return file, err
 	}
 	file.ID = t.insert("INSERT INTO files (room_id, owner_id, name, kind, size, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
 		roomID, me.ID, file.Name, file.Kind, file.Size, body, now())
 	return file, nil
+}
+
+// checkRoom refuses files past the project's limit, which messages and mockups share.
+func (t *tx) checkRoom(size int64) error {
+	full, _ := value[bool](t, `SELECT count(*) >= ? OR coalesce(sum(size), 0) + ? > ? FROM
+		(SELECT size FROM files UNION ALL SELECT size FROM mockup_pictures)`, maxProjectFiles, size, int64(maxUploadBytes))
+	if full {
+		return fail("upload_limit", 413, "This project has reached its upload limit (5 GiB or 100,000 files).")
+	}
+	return nil
 }
 
 func fileName(raw string) string {
@@ -167,15 +175,11 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	// Reserve a slot before loading the body from SQLite and keep it through the write.
-	select {
-	case downloadSlots <- struct{}{}:
-		defer func() { <-downloadSlots }()
-	case <-r.Context().Done():
-		return nil
-	case <-time.After(downloadWait):
-		return fail("busy", 503)
+	sent, err := downloadSlot(r)
+	if err != nil {
+		return err
 	}
+	defer sent()
 	type stored struct {
 		name, kind string
 		body       []byte
@@ -199,18 +203,37 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	how := "attachment"
-	if slices.Contains(shownTypes, file.kind) {
-		how = "inline"
+	serveFile(w, file.name, file.kind, file.body)
+	return nil
+}
+
+// downloadSlot is reserved before loading a file from SQLite, and kept through the write.
+func downloadSlot(r *http.Request) (sent func(), err error) {
+	select {
+	case downloadSlots <- struct{}{}:
+		return func() { <-downloadSlots }, nil
+	case <-r.Context().Done():
+	case <-time.After(downloadWait):
 	}
-	w.Header().Set("Content-Type", file.kind)
-	w.Header().Set("Content-Length", strconv.Itoa(len(file.body)))
-	w.Header().Set("Content-Disposition", mime.FormatMediaType(how, map[string]string{"filename": file.name}))
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	return nil, fail("busy", 503)
+}
+
+func serveFile(w http.ResponseWriter, name, kind string, body []byte) {
+	how := "attachment"
+	policy := "default-src 'none'; sandbox"
+	if slices.Contains(shownTypes, kind) {
+		how = "inline"
+	} else if kind == svgType {
+		// Its own colors can be in a style sheet inside it.
+		how, policy = "inline", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
+	}
+	w.Header().Set("Content-Type", kind)
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(how, map[string]string{"filename": name}))
+	w.Header().Set("Content-Security-Policy", policy)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// A file never changes, so browsers can keep it. Shared caches must not.
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(downloadTime))
-	w.Write(file.body)
-	return nil
+	w.Write(body)
 }

@@ -12,10 +12,11 @@ import (
 // canvas and agents edit with tools, so both can work on the same one.
 
 var (
-	elementTypes = []string{"box", "ellipse", "text", "button", "input", "image"}
+	elementTypes = []string{"box", "ellipse", "text", "button", "input", "image", "icon", "path", "instance"}
 	alignments   = []string{"", "left", "center", "right"}
-	// Only plain colors: a mockup can come from anyone's agent, and must not load anything from elsewhere.
-	colorPattern     = regexp.MustCompile(`^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$`)
+	// Only plain colors, or $ and the ID of a shared one: a mockup can come from anyone's agent, and must not
+	// load anything from elsewhere.
+	colorPattern     = regexp.MustCompile(`^(#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|\$[A-Za-z0-9_-]{1,40})$`)
 	elementIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 )
 
@@ -41,6 +42,9 @@ func (d *Design) check() error {
 	if err := d.checkElementCount(); err != nil {
 		return err
 	}
+	if err := d.checkColors(); err != nil {
+		return err
+	}
 	used := map[string]bool{}
 	// Given IDs come first, so that a made up one never takes theirs.
 	for i := range d.Screens {
@@ -58,6 +62,9 @@ func (d *Design) check() error {
 		if err := d.Screens[i].check(used); err != nil {
 			return err
 		}
+	}
+	if err := d.checkDepth(); err != nil {
+		return err
 	}
 	if len(toJSON(d)) > maxDesign {
 		return fail("too_long", 400, "The mockup would be too large.")
@@ -103,6 +110,12 @@ func (s *Screen) check(used map[string]bool) (err error) {
 	if err := checkColors(s.ID, &s.Fill); err != nil {
 		return err
 	}
+	if s.View = math.Round(s.View); s.View < 0 || s.View > maxCoordinate {
+		return fail("bad_request", 400, sprintf("%s: view is a height in pixels.", s.ID))
+	}
+	if err := checkActions(s.ID, s.Actions); err != nil {
+		return err
+	}
 	for i := range s.Elements {
 		e := &s.Elements[i]
 		if e.ID == "" {
@@ -129,6 +142,9 @@ func (s *Screen) check(used map[string]bool) (err error) {
 		if err := checkColors(e.ID, &e.Fill, &e.Color, &e.Border); err != nil {
 			return err
 		}
+		if err := e.checkMore(); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -148,8 +164,11 @@ func checkBox(id string, x, y, w, h *float64) error {
 
 func checkColors(id string, colors ...*string) error {
 	for _, c := range colors {
-		if *c = strings.ToLower(strings.TrimSpace(*c)); *c != "" && !colorPattern.MatchString(*c) {
-			return fail("bad_request", 400, sprintf("%s: write colors like #1f2937.", id))
+		if *c = strings.TrimSpace(*c); !strings.HasPrefix(*c, "$") {
+			*c = strings.ToLower(*c)
+		}
+		if *c != "" && !colorPattern.MatchString(*c) {
+			return fail("bad_request", 400, sprintf("%s: write colors like #1f2937, or $ and the ID of a shared color.", id))
 		}
 	}
 	return nil
@@ -178,11 +197,13 @@ const maxMockups = 1000
 // Keep the newest covers within a shared budget. The other mockups still have a title and screen count.
 func (t *tx) mockups(archived bool) []Mockup {
 	return list(t, func(scan scanner) (m Mockup) {
-		var cover string
-		scan(&m.ID, &m.Title, &m.Rev, &m.UpdatedBy, &m.UpdatedAt, &m.Archived, &m.Screens, &cover)
+		var cover, components, colors string
+		scan(&m.ID, &m.Title, &m.Rev, &m.UpdatedBy, &m.UpdatedAt, &m.Archived, &m.Screens, &cover, &components, &colors)
 		m.Design.Screens = []Screen{}
 		if cover != "" {
-			m.Design.Screens = []Screen{fromJSON[Screen](cover)}
+			// What the first screen needs to be drawn comes after it.
+			m.Design.Screens = append([]Screen{fromJSON[Screen](cover)}, fromJSON[[]Screen](components)...)
+			m.Design.Colors = fromJSON[[]Swatch](colors)
 		}
 		return m
 	}, `WITH recent AS (
@@ -190,8 +211,12 @@ func (t *tx) mockups(archived bool) []Mockup {
 			FROM mockups WHERE archived = ? ORDER BY updated_at DESC, id DESC LIMIT ?
 		)
 		SELECT id, title, rev, updated_by, updated_at, archived, coalesce(json_array_length(design, '$.screens'), 0),
-			CASE WHEN bytes <= ? THEN coalesce(json_extract(design, '$.screens[0]'), '') ELSE '' END
-		FROM recent JOIN mockups USING (id) ORDER BY updated_at DESC, id DESC`, archived, maxMockups, 4<<20)
+			CASE WHEN bytes <= ? THEN coalesce(json_extract(design, '$.screens[0]'), '') ELSE '' END,
+			CASE WHEN bytes <= ? AND instr(json_extract(design, '$.screens[0]'), '"instance"') THEN
+				(SELECT json_group_array(json(value)) FROM json_each(design, '$.screens')
+					WHERE key > 0 AND json_extract(value, '$.component')) ELSE '[]' END,
+			coalesce(json_extract(design, '$.colors'), '[]')
+		FROM recent JOIN mockups USING (id) ORDER BY updated_at DESC, id DESC`, archived, maxMockups, 4<<20, 4<<20)
 }
 
 func (t *tx) mockup(id int64) (Mockup, error) {
@@ -332,8 +357,10 @@ func (c *call) mockupBody() (title string, design Design, err error) {
 
 const howToDraw = `Coordinates are pixels. An element's x and y start at its screen's top left corner, and later elements are drawn on top. ` +
 	`Usual screens: phone 390x844, tablet 820x1180, desktop 1440x900. ` +
-	`Colors are #hex, and #0000 is transparent. Text is centered in the element, except that type text starts at the top left and input at the left. Text wraps inside w, at about 0.55 x size per character and 1.35 x size per line, so leave room for it. ` +
-	`Use real, plausible text, one accent color, and consistent margins.`
+	`Colors are #hex, and #0000 is transparent. A mockup's shared colors are used as $id. ` +
+	`Text is centered in the element, except that type text starts at the top left and input at the left. Text wraps inside w, at about 0.55 x size per character and 1.35 x size per line, so leave room for it. ` +
+	`Use real, plausible text, one accent color, consistent margins, and icons rather than emoji. ` +
+	`Give the parts of a card the same group. Draw what repeats, such as a tab bar, once as a component beside the screens and use instances of it.`
 
 func (b *toolbox) mockups() {
 	type listInput struct {
@@ -358,7 +385,7 @@ func (b *toolbox) mockups() {
 		MockupID int64  `json:"mockup_id"`
 		Screen   string `json:"screen,omitempty" jsonschema:"ID of the only screen to read in full. The others are listed without their elements."`
 	}
-	add(b, "read_mockup", "Read a mockup", "Reads a mockup as JSON, with the version edit_mockup needs. Also use it to build the real interface from a mockup.",
+	add(b, "read_mockup", "Read a mockup", "Reads a mockup as JSON, with the version edit_mockup needs and the open comments on it. Also use it to build the real interface from a mockup.",
 		reads, nil, func(c *session, in readInput) (string, error) {
 			m, err := c.mockup(in.MockupID)
 			if err != nil {
@@ -374,45 +401,58 @@ func (b *toolbox) mockups() {
 					}
 				}
 			}
+			comments, err := c.describeMockupComments(m.ID)
+			if err != nil {
+				return "", err
+			}
 			// Its text is what someone drew, so it stays inside quoted JSON.
-			return sprintf("mockup:%d %q\nVersion: %d\nLast edited by %s, %s\n%s\n\n%s", m.ID, m.Title, m.Rev,
-				c.who(m.UpdatedBy), date(m.UpdatedAt), howToDraw, toJSON(m.Design)), nil
+			return sprintf("mockup:%d %q\nVersion: %d\nOpen it at %s\nLast edited by %s, %s\n%s\n\n%s%s", m.ID, m.Title, m.Rev, b.mockupLink(m.ID),
+				c.who(m.UpdatedBy), date(m.UpdatedAt), howToDraw, toJSON(m.Design), comments), nil
 		})
 
 	type createInput struct {
 		Title   string   `json:"title"`
+		Colors  []Swatch `json:"colors,omitempty" jsonschema:"Colors to share, so that changing one changes it everywhere"`
+		Start   string   `json:"start,omitempty" jsonschema:"ID of the screen the preview opens on. The first one by default."`
 		Screens []Screen `json:"screens"`
 	}
-	add(b, "create_mockup", "Draw a mockup", "Draws an interface mockup that people can then edit on a canvas, from your user's description. Put several screens side by side and use link to connect them, so the preview is clickable. "+howToDraw,
-		writes, limits{"screens": maxItems(maxScreens)}, func(c *session, in createInput) (string, error) {
+	add(b, "create_mockup", "Draw a mockup", "Draws an interface mockup that people can then edit on a canvas, from your user's description. Put several screens side by side and use link and actions to connect them, so the preview works like the real thing. "+howToDraw+" Look at the result with see_mockup, and fix what is wrong.",
+		writes, limits{"colors": maxItems(maxSwatches), "screens": maxItems(maxScreens)}, func(c *session, in createInput) (string, error) {
 			title, err := singleLine(in.Title, maxTitle, true)
 			if err != nil {
 				return "", err
 			}
-			design := Design{Screens: in.Screens}
+			design := Design{Colors: in.Colors, Start: in.Start, Screens: in.Screens}
 			if err := design.check(); err != nil {
 				return "", err
 			}
 			design.spread()
 			m, err := c.createMockup(c.agent, title, design)
-			return sprintf("Created mockup:%d, version 1. Your user can open it in the app, under Mockups.%s", m.ID, design.advice()), err
+			return sprintf("Created mockup:%d, version 1. Your user can open it at %s%s", m.ID, b.mockupLink(m.ID), design.advice()), err
 		})
 
 	type placed struct {
 		Screen string `json:"screen" jsonschema:"ID of the screen it goes on"`
 		Element
 	}
+	type changeItem struct {
+		ID  string         `json:"id"`
+		Set map[string]any `json:"set" jsonschema:"Only the fields to change, such as {\"text\": \"Sign in\"}. null removes one."`
+	}
 	type editInput struct {
-		MockupID int64    `json:"mockup_id"`
-		Version  int64    `json:"version" jsonschema:"The version you read. The edit is refused if the mockup changed since."`
-		Title    string   `json:"title,omitempty" jsonschema:"Set only to rename it."`
-		Remove   []string `json:"remove,omitempty" jsonschema:"IDs of screens and elements to remove. Done first."`
-		Screens  []Screen `json:"screens,omitempty" jsonschema:"Whole screens, elements included. One with a known ID is replaced, any other is added."`
-		Elements []placed `json:"elements,omitempty" jsonschema:"Whole elements. One with a known ID is replaced where it is, any other is added on top. Best for small changes."`
-		Note     string   `json:"note,omitempty" jsonschema:"What you changed, in a few words"`
+		MockupID int64        `json:"mockup_id"`
+		Version  int64        `json:"version" jsonschema:"The version you read. The edit is refused if the mockup changed since."`
+		Title    string       `json:"title,omitempty" jsonschema:"Set only to rename it."`
+		Remove   []string     `json:"remove,omitempty" jsonschema:"IDs of screens and elements to remove. Done first."`
+		Screens  []Screen     `json:"screens,omitempty" jsonschema:"Whole screens, elements included. One with a known ID is replaced, any other is added."`
+		Elements []placed     `json:"elements,omitempty" jsonschema:"Whole elements. One with a known ID is replaced where it is, any other is added on top."`
+		Changes  []changeItem `json:"changes,omitempty" jsonschema:"Changes a few fields of screens and elements, and keeps the rest of each. Best for small changes. Done last."`
+		Colors   []Swatch     `json:"colors,omitempty" jsonschema:"All the shared colors. Replaces the list."`
+		Start    string       `json:"start,omitempty" jsonschema:"ID of the screen the preview opens on"`
+		Note     string       `json:"note,omitempty" jsonschema:"What you changed, in a few words"`
 	}
 	add(b, "edit_mockup", "Edit a mockup", "Changes parts of a mockup and leaves the rest as it is. Read it first. Every version is kept, so an edit can be undone.",
-		writes, limits{"remove": maxItems(maxElements), "screens": maxItems(maxScreens), "elements": maxItems(maxElements)},
+		writes, limits{"changes": maxItems(maxElements), "colors": maxItems(maxSwatches), "remove": maxItems(maxElements), "screens": maxItems(maxScreens), "elements": maxItems(maxElements)},
 		func(c *session, in editInput) (string, error) {
 			m, err := c.mockupAt(in.MockupID, in.Version)
 			if err != nil {
@@ -446,6 +486,17 @@ func (b *toolbox) mockups() {
 					return "", fail("not_found", 404, sprintf("There is no screen %q in this mockup.", e.Screen))
 				}
 			}
+			for _, item := range in.Changes {
+				if err := design.change(item.ID, item.Set); err != nil {
+					return "", err
+				}
+			}
+			if in.Colors != nil {
+				design.Colors = in.Colors
+			}
+			if in.Start != "" {
+				design.Start = in.Start
+			}
 			if err := design.check(); err != nil {
 				return "", err
 			}
@@ -453,6 +504,12 @@ func (b *toolbox) mockups() {
 			m, err = c.saveMockup(c.agent, in.MockupID, in.Version, title, design, note)
 			return sprintf("Saved mockup:%d, version %d.%s", m.ID, m.Rev, design.advice()), err
 		})
+
+	b.seeMockup()
+}
+
+func (b *toolbox) mockupLink(id int64) string {
+	return sprintf("%s/mockups?id=%d&project=%s", b.base, id, b.hub.id)
 }
 
 func (d *Design) remove(id string) bool {
@@ -520,23 +577,57 @@ func (d *Design) spread() {
 
 // advice tells an agent, which cannot see the result, about its likely mistakes.
 func (d *Design) advice() string {
-	outside, lost := []string{}, []string{}
+	outside, lost, unknown := []string{}, []string{}, []string{}
+	reaches := func(id, link string, actions []Action) {
+		if link != "" && d.screen(link) == nil {
+			lost = append(lost, id)
+		}
+		for _, a := range actions {
+			// A component's actions can also name what is on the screens that use it.
+			if a.To != "" && a.Do != "url" && !d.has(a.To) {
+				lost = append(lost, id)
+			}
+		}
+	}
+	colored := func(id string, colors ...string) {
+		for _, c := range colors {
+			if name, shared := strings.CutPrefix(c, "$"); shared && !slices.ContainsFunc(d.Colors, func(s Swatch) bool { return s.ID == name }) {
+				unknown = append(unknown, id)
+				return
+			}
+		}
+	}
 	for _, s := range d.Screens {
+		reaches(s.ID, "", s.Actions)
+		colored(s.ID, s.Fill)
 		for _, e := range s.Elements {
 			if e.X < 0 || e.Y < 0 || e.X+e.W > s.W || e.Y+e.H > s.H {
 				outside = append(outside, e.ID)
 			}
-			if e.Link != "" && !slices.ContainsFunc(d.Screens, func(s Screen) bool { return s.ID == e.Link }) {
-				lost = append(lost, e.ID)
+			reaches(e.ID, e.Link, e.Actions)
+			colored(e.ID, e.Fill, e.Fill2, e.Color, e.Border)
+			if e.Type == "instance" {
+				if of := d.screen(e.Of); of == nil || !of.Component {
+					unknown = append(unknown, e.ID)
+				}
 			}
 		}
 	}
+	tight, covered := d.textTrouble()
 	advice := ""
-	if len(outside) > 0 {
-		advice += "\nPartly outside their screen, so cut off: " + strings.Join(outside[:min(len(outside), 20)], ", ") + "."
-	}
-	if len(lost) > 0 {
-		advice += "\nTheir link is not the ID of a screen: " + strings.Join(lost[:min(len(lost), 20)], ", ") + "."
+	for _, problem := range []struct {
+		text string
+		ids  []string
+	}{
+		{"Partly outside their screen, so cut off", outside},
+		{"Their link is not the ID of a screen", lost},
+		{"They use a shared color or a component that does not exist", unknown},
+		{"Their text does not fit in w and h", tight},
+		{"Texts on top of each other", covered},
+	} {
+		if len(problem.ids) > 0 {
+			advice += "\n" + problem.text + ": " + strings.Join(problem.ids[:min(len(problem.ids), 20)], ", ") + "."
+		}
 	}
 	return advice
 }

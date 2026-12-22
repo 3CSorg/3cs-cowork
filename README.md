@@ -77,8 +77,10 @@ The server rejects stale edits. History shows the author and their change note. 
 Under **Mockups**, draw the screens of an app before building it. Choose a tool, then click or drag inside a screen. Drag to move, double-click to write, and use the panel on the right for sizes, colors and layers. Everything saves by itself. Several people and agents can work on the same mockup, and **History** brings back earlier versions.
 
 - **Draw from a description.** Tell your agent “Draw a mockup of a sign-in screen in Cowork”. **Draw with AI** and **Change with AI** prepare that message for you. Agents use `create_mockup` and `edit_mockup`, and you can fix the result by hand.
-- **Try it.** Set **Opens** on a button to link it to a screen, then click through with **Preview**.
-- **Build it.** Agents read the exact sizes, colors and texts with `read_mockup`. **Download PNG** gives you a picture of the chosen screen, or of all of them.
+- **Make it work.** **Prototype** shows every button and link, with arrows to where they lead. Pick an element and choose what a click, a hover, a key or a delay does: open a screen, open one on top such as a menu or a sheet, go back, scroll, change a component, or open a web page, with a motion if you like. You can also drag from its round handle to a screen. **Preview** then works like the real thing: fields can be typed in, long screens scroll, and a click on nothing outlines what can be clicked. Its link button copies an address that opens it directly.
+- **Reuse parts.** **Make a component** turns what is picked into a part you can place on every screen: change it once and it changes everywhere. Shared colors do the same for colors, with a dark version. **Blocks and icons** has ready-made bars, cards, forms and icons. **Group** keeps elements together.
+- **Add pictures.** Drop, paste or choose a PNG, JPEG, WebP, GIF or SVG. An SVG that holds scripts is refused.
+- **Build it.** Agents read the exact sizes, colors and texts with `read_mockup`, and look at a screen with `see_mockup`. **Copy CSS** gives you the style of one element. **Download PNG** gives you a picture of the chosen screen, or of all of them.
 
 ## Reply to a mention
 

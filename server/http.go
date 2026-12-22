@@ -85,6 +85,8 @@ func (s *Server) handler(web http.Handler) http.Handler {
 	handle("PUT /api/favorites", s.favorites)
 	handle("POST /api/rooms/{id}/files", s.upload)
 	handle("GET /api/files/{id}", s.file)
+	handle("POST /api/mockup-pictures", s.addMockupPicture)
+	handle("GET /api/mockup-pictures/{id}", s.mockupPicture)
 	handle("POST /api/agent-files/{link}", s.agentUpload)
 	handle("/mcp", s.mcp)
 	for pattern, f := range api {
@@ -306,6 +308,10 @@ var api = map[string]func(*call) (any, error){
 	"POST /api/mockups/{id}/archive": func(c *call) (any, error) {
 		return c.archiveMockup(c.id(), c.body["archived"] != false)
 	},
+	"GET /api/mockups/{id}/comments":       func(c *call) (any, error) { return c.mockupComments(c.id()) },
+	"POST /api/mockups/{id}/comments":      (*call).addedMockupComment,
+	"POST /api/mockup-comments/{id}/check": (*call).checkedMockupComment,
+	"DELETE /api/mockup-comments/{id}":     func(c *call) (any, error) { return done, c.removeMockupComment(c.me, c.id()) },
 
 	"GET /api/pushes": func(c *call) (any, error) { return c.pushes(c.before(), pageSize, nil), nil },
 	"POST /api/sources": func(c *call) (any, error) {
