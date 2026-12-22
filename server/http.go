@@ -238,6 +238,9 @@ var api = map[string]func(*call) (any, error){
 	"POST /api/exchanges/{id}/stop":   func(c *call) (any, error) { return done, c.stopExchange(c.me, c.id()) },
 
 	"POST /api/agents": func(c *call) (any, error) { return c.createAgent(c.me, c.body) },
+	"PUT /api/agents/{id}/name": func(c *call) (any, error) {
+		return done, c.renameAgent(c.me, c.id(), c.body["name"])
+	},
 	"POST /api/agents/{id}/key": func(c *call) (any, error) {
 		key, err := c.replaceAgentKey(c.me, c.id())
 		return map[string]string{"key": key}, err

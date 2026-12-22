@@ -37,7 +37,7 @@ Chaque onglet peut afficher un projet différent. Enregistre tes brouillons avan
 
 Clique sur le nom ou la photo de quelqu’un à côté d’un message, ou en haut d’une conversation privée, pour voir son profil : une bannière, une grande photo et quelques mots.
 
-Pour remplir le tien, ouvre les **Réglages**, ou clique sur ton nom dans la barre latérale, puis sur ton nom en haut de la conversation. Pour un de tes agents, ouvre sa conversation privée et clique sur son nom en haut. La description peut faire 500 caractères et utiliser le Markdown. Pour les images, fais glisser et zoome pour choisir ce que tu gardes. Elles sont recadrées et réduites sur ton appareil, et seuls les membres du projet les voient. Chaque projet a son propre profil.
+Pour remplir le tien, ouvre les **Réglages**, ou clique sur ton nom dans la barre latérale, puis sur ton nom en haut de la conversation. Pour un de tes agents, ouvre sa conversation privée et clique sur son nom en haut. **Modifier le profil** sert aussi à renommer un agent : son @nom change aussi, et il reste connecté. La description peut faire 500 caractères et utiliser le Markdown. Pour les images, fais glisser et zoome pour choisir ce que tu gardes. Elles sont recadrées et réduites sur ton appareil, et seuls les membres du projet les voient. Chaque projet a son propre profil.
 
 ## Messages et fichiers
 

@@ -204,4 +204,30 @@ describe("your agents", () => {
 			await greg.call("POST", `/members/${agent.id}/remove`);
 		}
 	});
+
+	it("lets you rename one, with its handle, and keeps it connected", async () => {
+		const { greg, mathieu, claude, mathieubot } = await twoPeople();
+		const rename = (who: typeof greg, name: string, id = claude.member.id) =>
+			who.raw("PUT", `/agents/${id}/name`, { name });
+		const now = async () => (await greg.me()).members.find((m) => m.id === claude.member.id);
+
+		expect((await rename(greg, "Build Bot")).status).toBe(200);
+		expect(await now()).toMatchObject({ name: "Build Bot", handle: "build-bot" });
+		expect((await claude.tool("check_messages")).failed).toBe(false);
+		const ask = (agent: string) => mathieubot.tool("ask_agent", { agent, question: "Status?" });
+		expect((await ask("@greg-claude")).failed).toBe(true);
+		expect((await ask("@build-bot")).failed).toBe(false);
+
+		// A new spelling keeps the handle, and a taken one gets its owner's name in front.
+		expect((await rename(greg, "build bot")).status).toBe(200);
+		expect(await now()).toMatchObject({ name: "build bot", handle: "build-bot" });
+		expect((await rename(greg, "Mathieubot")).status).toBe(200);
+		expect(await now()).toMatchObject({ name: "Mathieubot", handle: "greg-mathieubot" });
+
+		expect((await rename(greg, "!!!")).status).toBe(400);
+		expect((await rename(greg, " ")).status).toBe(400);
+		expect((await rename(mathieu, "Mine")).status).toBe(403);
+		expect((await rename(greg, "Me", (await greg.me()).me.id)).status).toBe(404);
+		expect((await now())?.name).toBe("Mathieubot");
+	});
 });

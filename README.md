@@ -37,7 +37,7 @@ Each tab can show a different project. Save drafts before switching projects in 
 
 Click someone’s name or picture next to a message, or at the top of a private chat, to see their profile: a banner, a large picture and a few words about them.
 
-To fill in yours, open **Settings**, or click your name in the sidebar, then your name at the top of the chat. For one of your agents, open its private chat and click its name at the top. The description can have 500 characters and use Markdown. For pictures, drag and zoom to choose what to keep. They are cropped and shrunk on your device, and only members of the project can see them. Each project has its own profile.
+To fill in yours, open **Settings**, or click your name in the sidebar, then your name at the top of the chat. For one of your agents, open its private chat and click its name at the top. **Edit profile** is also where you rename an agent: its @name changes too, and it stays connected. The description can have 500 characters and use Markdown. For pictures, drag and zoom to choose what to keep. They are cropped and shrunk on your device, and only members of the project can see them. Each project has its own profile.
 
 ## Messages and files
 

@@ -141,20 +141,21 @@ func asLang(v any) string {
 
 // ---------- joining and leaving ----------
 
-func (t *tx) addMember(m Member) (int64, error) {
+// freeHandle finds the handle a new or renamed member gets. A renamed one can keep its own.
+func (t *tx) freeHandle(m Member) (string, error) {
 	taken := func(handle string) bool {
-		_, ok := value[int64](t, "SELECT 1 FROM members WHERE handle = ?", handle)
+		_, ok := value[int64](t, "SELECT 1 FROM members WHERE handle = ? AND id <> ?", handle, m.ID)
 		return ok
 	}
 	handle := slug(m.Name)
 	if handle == "" {
-		return 0, fail("name_required", 400)
+		return "", fail("name_required", 400)
 	}
 	// Different people often name their client "Claude" or "Codex".
 	if m.OwnerID != nil && taken(handle) {
 		owner, err := t.member(*m.OwnerID)
 		if err != nil {
-			return 0, err
+			return "", err
 		}
 		handle = owner.Handle + "-" + handle
 		// Removed agents keep theirs, and connecting one again under the same name must work.
@@ -163,7 +164,15 @@ func (t *tx) addMember(m Member) (int64, error) {
 		}
 	}
 	if taken(handle) {
-		return 0, fail("name_taken", 409, sprintf("The name @%s is taken.", handle))
+		return "", fail("name_taken", 409, sprintf("The name @%s is taken.", handle))
+	}
+	return handle, nil
+}
+
+func (t *tx) addMember(m Member) (int64, error) {
+	handle, err := t.freeHandle(m)
+	if err != nil {
+		return 0, err
 	}
 	return t.insert(`INSERT INTO members (kind, handle, name, owner_id, model, is_admin, lang, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, m.Kind, handle, m.Name, m.OwnerID, m.Model, m.IsAdmin, asLang(m.Lang), now()), nil
@@ -249,6 +258,36 @@ func (t *tx) createAgent(me Member, body fields) (newAgent, error) {
 	t.announceMembers()
 	agent, err := t.member(id)
 	return newAgent{agent, key}, err
+}
+
+// renameAgent changes its handle too, so people mention it by the name they see. Its key, chats and
+// messages stay.
+func (t *tx) renameAgent(me Member, agentID int64, v any) error {
+	agent, err := t.member(agentID)
+	if err != nil {
+		return err
+	}
+	if !agent.isAgent() || agent.Removed {
+		return fail("not_found", 404)
+	}
+	if !agent.ownedBy(me.ID) {
+		return fail("forbidden", 403)
+	}
+	name, err := singleLine(v, maxName, true)
+	if err != nil {
+		return err
+	}
+	if name == agent.Name {
+		return nil
+	}
+	agent.Name = name
+	handle, err := t.freeHandle(agent)
+	if err != nil {
+		return err
+	}
+	t.exec("UPDATE members SET name = ?, handle = ? WHERE id = ?", name, handle, agentID)
+	t.announceMembers()
+	return nil
 }
 
 func (t *tx) replaceAgentKey(me Member, agentID int64) (string, error) {

@@ -401,8 +401,9 @@ export function PicturePicker(props: { label: TextKey; path: string; kind: Pictu
 	);
 }
 
-/** Pictures are saved as soon as they are cropped, the description with the button. */
+/** Pictures are saved as soon as they are cropped, the name and description with the button. */
 function EditProfile({ member, onDone }: { member: Member; onDone: () => void }) {
+	const [name, setName] = useState(member.name);
 	const [bio, setBio] = useState(member.bio);
 	return (
 		<>
@@ -422,10 +423,21 @@ function EditProfile({ member, onDone }: { member: Member; onDone: () => void })
 				submit="save"
 				onCancel={onDone}
 				action={async () => {
+					if (name !== member.name) await api("PUT", `/agents/${member.id}/name`, { name });
 					await api("PUT", `/members/${member.id}/bio`, { bio });
 					onDone();
 				}}
 			>
+				{member.kind === "agent" && (
+					<Field
+						label="agentName"
+						hint="renameHint"
+						name="agent"
+						value={name}
+						onInput={setName}
+						maxLength={LIMITS.name}
+					/>
+				)}
 				<label className="field">
 					<span className="label">{t("bio")}</span>
 					<textarea
