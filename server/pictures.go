@@ -155,7 +155,7 @@ func (s *Server) agentUpload(w http.ResponseWriter, r *http.Request) error {
 }
 
 func imageReady(file File) string {
-	return sprintf("Image %d is ready. Send it with files: [%[1]d] in answer, post_message or auto_talk.", file.ID)
+	return sprintf("Image %d is ready. Send it with files: [%[1]d] in answer, post_message or auto_talk, or use it in edit_profile.", file.ID)
 }
 
 // keepImage keeps an agent's image until it sends the message it goes with.

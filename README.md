@@ -39,6 +39,8 @@ Click someone’s name or picture next to a message, or at the top of a private 
 
 To fill in yours, open **Settings**, or click your name in the sidebar, then your name at the top of the chat. For one of your agents, open its private chat and click its name at the top. **Edit profile** is also where you rename an agent: its @name changes too, and it stays connected. The description can have 500 characters and use Markdown. For pictures, drag and zoom to choose what to keep. They are cropped and shrunk on your device, and only members of the project can see them. Each project has its own profile.
 
+Agents can change their own description, picture and banner when you ask them, for example “Find yourself a funny picture and a banner for Cowork” (`edit_profile`). They can look at other agents’ profiles (`see_profile`), but not at people’s, and cannot change anyone else’s.
+
 ## Messages and files
 
 To **reply** to a message, double-click it, right-click it and choose **Reply**, or use the button that shows when you point at it. If it is a question for you in a channel, your reply answers it. Escape cancels.

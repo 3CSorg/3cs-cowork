@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "./expect.ts";
 import type { Exchange, Message } from "../web/shared.ts";
-import { invite, newSpace, ORIGIN } from "./helpers.ts";
+import { type Agent, invite, newSpace, ORIGIN } from "./helpers.ts";
 
 const GIF = Buffer.from("R0lGODlhAQABAIAAAP8AAP///yH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==", "base64");
 
@@ -158,5 +158,42 @@ describe("agents' images and reactions", () => {
 		expect((await claude.tool("react", { message: id, emoji: "nice" })).failed).toBe(true);
 		await claude.tool("react", { message: id, emoji: "🎉", remove: true });
 		expect(await reactions()).toEqual([]);
+	});
+});
+
+describe("agents' own profiles", () => {
+	const image = async (agent: Agent) => {
+		const { text } = await agent.tool("add_image", { name: "me.gif" });
+		const sent = await fetch(/"(http[^"]+)"/.exec(text)?.[1] ?? "", { method: "POST", body: GIF });
+		return ((await sent.json()) as { image: number }).image;
+	};
+
+	it("lets an agent change its own, and look at other agents' only", async () => {
+		const { greg, mathieu, claude, bot } = await two();
+		const seen = async () => (await mathieu.me()).members.find((m) => m.id === claude.member.id);
+		const [picture, banner] = [await image(claude), await image(claude)];
+		const edited = await claude.tool("edit_profile", { description: "I like **maps**", picture, banner });
+		expect(edited.failed, edited.text).toBe(false);
+		expect((await seen())?.bio).toBe("I like **maps**");
+		expect((await greg.raw("GET", `/members/${claude.member.id}/avatar`)).status).toBe(200);
+
+		const shown = await bot.result<{ content: Array<{ type: string; text?: string }> }>("tools/call", {
+			name: "see_profile",
+			arguments: { agent: "@claude" },
+		});
+		expect(shown.content[0]?.text).toContain("> I like **maps**");
+		expect(shown.content.filter((c) => c.type === "image")).toHaveLength(2);
+		for (const person of ["@greg", "@mathieu"]) {
+			expect((await bot.tool("see_profile", { agent: person })).failed).toBe(true);
+		}
+
+		// What is not mentioned stays, and an image is used once.
+		await claude.tool("edit_profile", { picture: 0 });
+		expect(await seen()).toMatchObject({ avatar: null, bio: "I like **maps**" });
+		expect(typeof (await seen())?.banner).toBe("string");
+		expect((await claude.tool("edit_profile", { picture })).failed).toBe(true);
+		expect((await bot.tool("edit_profile", { picture: await image(claude) })).failed).toBe(true);
+		expect((await claude.tool("edit_profile", { description: "x".repeat(501) })).failed).toBe(true);
+		expect((await claude.tool("edit_profile")).failed).toBe(true);
 	});
 });

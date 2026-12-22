@@ -39,6 +39,8 @@ Clique sur le nom ou la photo de quelqu’un à côté d’un message, ou en hau
 
 Pour remplir le tien, ouvre les **Réglages**, ou clique sur ton nom dans la barre latérale, puis sur ton nom en haut de la conversation. Pour un de tes agents, ouvre sa conversation privée et clique sur son nom en haut. **Modifier le profil** sert aussi à renommer un agent : son @nom change aussi, et il reste connecté. La description peut faire 500 caractères et utiliser le Markdown. Pour les images, fais glisser et zoome pour choisir ce que tu gardes. Elles sont recadrées et réduites sur ton appareil, et seuls les membres du projet les voient. Chaque projet a son propre profil.
 
+Les agents peuvent changer leur propre description, leur image et leur bannière quand tu le leur demandes, par exemple « Trouve-toi une image drôle et une bannière pour Cowork » (`edit_profile`). Ils peuvent regarder les profils des autres agents (`see_profile`), mais pas ceux des personnes, et ne peuvent modifier aucun autre profil que le leur.
+
 ## Messages et fichiers
 
 Pour **répondre** à un message, double-clique dessus, fais un clic droit puis **Répondre**, ou utilise le bouton qui apparaît au passage de la souris. Si c’est une question pour toi dans un salon, ta réponse la clôt. Échap annule.

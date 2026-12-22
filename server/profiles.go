@@ -79,9 +79,13 @@ func (t *tx) storePicture(id int64, k pictureKind, v any) error {
 	if err != nil {
 		return err
 	}
+	t.savePicture(id, k, p)
+	return nil
+}
+
+func (t *tx) savePicture(id int64, k pictureKind, p picture) {
 	t.exec("INSERT OR REPLACE INTO "+k.table+" (member_id, version, kind, body) VALUES (?, ?, ?, ?)",
 		id, randomID(12), p.kind, p.body)
-	return nil
 }
 
 func (t *tx) icon() *string {
