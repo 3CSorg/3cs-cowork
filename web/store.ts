@@ -3,7 +3,19 @@
 import { closeNotifications } from "./notify.ts";
 import { forgetDrafts, keepDrafts, takeDrafts } from "./drafts.ts";
 import { useSyncExternalStore } from "react";
-import type { Project, Bootstrap, HubEvent, Lang, Member, Message, Push, Room, Waiting } from "./shared.ts";
+import type {
+	Project,
+	Bootstrap,
+	HubEvent,
+	Lang,
+	Member,
+	Message,
+	MockupScreen,
+	Push,
+	Room,
+	Shape,
+	Waiting,
+} from "./shared.ts";
 import type { Upload } from "./files.tsx";
 import { canvasData } from "./compress.ts";
 import type { Crop } from "./crop.ts";
@@ -54,6 +66,8 @@ interface State {
 	/** Bumped when any mockup changes, and the latest version heard of for each. */
 	mockupsVersion: number;
 	mockupRevs: Map<number, number>;
+	/** Copied elements and screens, shared between mockups in this session. */
+	clipboard: { shapes: Shape[]; screens: MockupScreen[]; from: string } | null;
 	pushes: Push[] | null;
 	waiting: Waiting;
 	online: boolean;
@@ -78,6 +92,7 @@ export const state: State = {
 	docsVersion: 0,
 	mockupsVersion: 0,
 	mockupRevs: new Map(),
+	clipboard: null,
 	pushes: null,
 	waiting: { questions: [], answers: [] },
 	online: true,
@@ -120,6 +135,8 @@ export function isLocal(): boolean {
 
 // ---------- requests ----------
 
+const session = new AbortController();
+
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
 	const headers = new Headers();
 	const project =
@@ -127,7 +144,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 		new URLSearchParams(location.search).get("project") ??
 		sessionStorage.getItem("cowork-project");
 	if (project && /^[a-z2-9]{12}$/.test(project)) headers.set("x-project", project);
-	const init: RequestInit = { method, headers };
+	const init: RequestInit = { method, headers, signal: session.signal };
 	if (body instanceof Blob) {
 		headers.set("content-type", "application/octet-stream");
 		init.body = body;
@@ -142,6 +159,8 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 		throw new ApiError("server_error");
 	}
 	const data = (await response.json().catch(() => ({}))) as T & { error?: string };
+	// Early requests can finish after sign-out even though the other fetches were cancelled.
+	if (session.signal.aborted) throw new ApiError("unauthorized");
 	if (!response.ok) {
 		if (response.status === 401 && state.status === "ready") signedOut();
 		if (response.status === 403 && path === "/me" && state.status === "ready") location.replace("/");
@@ -280,20 +299,26 @@ export function waitingCount(): number {
 }
 
 export function signedOut(): void {
+	const wasReady = state.status === "ready";
+	if (wasReady) session.abort();
 	dropEarly(); // Those requests were for whoever was signed in.
 	sessionStorage.removeItem("cowork-project");
 	forgetDrafts(sessionStorage);
 	const closing = socket;
 	socket = null;
 	closing?.close();
+	clearTimeout(waitingTimer);
+	clearTimeout(readTimer);
+	unsavedReads.clear();
 	update({
-		status: "signedOut",
+		status: wasReady ? "loading" : "signedOut",
 		newKey: null,
 		toast: null,
 		docFolder: null,
 		boot: null,
 		threads: new Map(),
 		mockupRevs: new Map(),
+		clipboard: null,
 		pushes: null,
 		waiting: { questions: [], answers: [] },
 		drafts: new Map(),
@@ -302,6 +327,8 @@ export function signedOut(): void {
 		docDrafts: new Map(),
 		online: true,
 	});
+	// Start the next sign-in in a fresh document, without cached screens or the previous project's URL.
+	if (wasReady) location.replace("/");
 }
 
 export async function chooseLang(lang: Lang): Promise<void> {

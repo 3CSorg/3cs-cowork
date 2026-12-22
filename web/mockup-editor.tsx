@@ -29,7 +29,7 @@ import { type MockupDraft, useDraft } from "./mockup-draft.ts";
 import { DescribeToAI, ShapeView } from "./mockups.tsx";
 import { LIMITS } from "./shared.ts";
 import type { Design, DocRevision, MockupScreen, Shape, ShapeType } from "./shared.ts";
-import { api, attempt, nameOf, projectPath, showToast } from "./store.ts";
+import { api, attempt, nameOf, projectPath, showToast, state } from "./store.ts";
 import {
 	Choices,
 	CloseOnBack,
@@ -84,9 +84,6 @@ type Gesture = { fromX: number; fromY: number; moved: boolean } & (
 	| { kind: "marquee"; keep: ReadonlySet<string>; screen: string | null }
 	| { kind: "draw"; tool: Exclude<Tool, "select">; screen: string | null }
 );
-
-/** Copied elements and screens. It survives going to another mockup of the project. */
-let clipboard: { shapes: Shape[]; screens: MockupScreen[]; from: string } | null = null;
 
 export function MockupEditor({ id }: { id: number }) {
 	const draft = useDraft(id);
@@ -246,9 +243,10 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		const ordered = design.screens
 			.flatMap((screen) => screen.elements)
 			.filter((shape) => picked.has(shape.id));
-		clipboard = { shapes: ordered, screens, from: selected[0].screen.id };
+		state.clipboard = { shapes: ordered, screens, from: selected[0].screen.id };
 	};
 	const paste = () => {
+		const { clipboard } = state;
 		if (!clipboard) return;
 		if (clipboard.screens.length > 0) {
 			const all = around(draft.design.screens.map((screen) => boxOf({ screen })));
@@ -274,7 +272,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			y: shape.y + by,
 		}));
 		addShapes(target.id, copies);
-		clipboard = { ...clipboard, shapes: copies, from: target.id };
+		state.clipboard = { ...clipboard, shapes: copies, from: target.id };
 	};
 	/** A phone has no tool to draw with: what is added lands in the middle, ready to be moved. */
 	const insert = (kind: Exclude<Tool, "select">) => {
@@ -307,10 +305,10 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		if (kind === "text") setOpen("properties");
 	};
 	const duplicate = () => {
-		const kept = clipboard;
+		const kept = state.clipboard;
 		copy();
 		paste();
-		clipboard = kept;
+		state.clipboard = kept;
 	};
 
 	/** One element lines up with its screen, several with each other. */
@@ -570,7 +568,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 				copy();
 				return act(erase);
 			}
-			if (key === "v" && clipboard) return act(paste);
+			if (key === "v" && state.clipboard) return act(paste);
 			if (key === "0") return act(fit);
 			return;
 		}
