@@ -428,7 +428,31 @@ export interface Work {
 	updatedAt: number;
 }
 
+/** Something the project has to do. */
+export interface Task {
+	id: number;
+	title: string;
+	/** More about it, in Markdown. */
+	body: string;
+	/** In review, someone has to check what was done. */
+	state: "todo" | "doing" | "review" | "done";
+	/** The people and agents who do it. */
+	memberIds: Array<number>;
+	/** Days such as "2026-12-31", or empty. */
+	start: string;
+	due: string;
+	/** What it is about. */
+	docId: number | null;
+	mockupId: number | null;
+	createdBy: number;
+	createdAt: number;
+	updatedBy: number;
+	updatedAt: number;
+}
+
 export type HubEvent =
+	| { type: "task"; task: Task }
+	| { type: "taskDeleted"; id: number }
 	| { type: "message"; message: Message; missed: boolean }
 	| { type: "asks"; roomId: number; messageId: number; asks: Array<Ask> }
 	| { type: "members"; members: Array<Member> }
@@ -468,6 +492,8 @@ export type ErrorCode =
 	| "upload_limit"
 	| "doc_limit"
 	| "mockup_limit"
+	| "task_limit"
+	| "bad_dates"
 	| "mockup_history_limit"
 	| "comment_limit"
 	| "push_path_limit"

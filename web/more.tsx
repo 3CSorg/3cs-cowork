@@ -9,14 +9,14 @@ import { Projects } from "./projects.tsx";
 import { memberById, projectPath, useStore } from "./store.ts";
 import { Avatar, Icon, Top, useKeptScroll } from "./ui.tsx";
 
-/** What a phone's other three tabs leave out. */
+/** What a phone's tabs leave out. My picture opens it. */
 export function More() {
 	const { boot } = useStore();
 	const list = useKeptScroll("more");
 	const [open, setOpen] = useState<"profile" | "notify" | "settings" | "projects" | null>(null);
 	if (!boot) return null;
 	const close = () => setOpen(null);
-	const page = (to: string, icon: "mockup" | "push" | "person" | "status", text: string) => (
+	const page = (to: string, icon: "push" | "people" | "status", text: string) => (
 		<li>
 			<Link className="line" href={projectPath(to)}>
 				<Icon name={icon} />
@@ -31,12 +31,13 @@ export function More() {
 				<Icon name={icon} />
 				<span className="grow">{text}</span>
 				{to === "projects" && <span className="line-value">{boot.space.name}</span>}
+				<Icon name="next" />
 			</button>
 		</li>
 	);
 	return (
 		<div className="page">
-			<Top title={t("moreTab")} />
+			<Top back title={t("moreTab")} />
 			<div className="scroll" {...list}>
 				<ul className="lines">
 					<li>
@@ -51,19 +52,19 @@ export function More() {
 								<span className="line-name wrap">{boot.me.name}</span>
 								<span className="line-text">{t("myProfile")}</span>
 							</span>
+							<Icon name="next" />
 						</button>
 					</li>
 				</ul>
 				<ul className="lines group">
 					{page("/status", "status", t("status"))}
-					{page("/mockups", "mockup", t("mockups"))}
 					{page("/pushes", "push", t("pushes"))}
-					{page("/people", "person", t("members"))}
+					{page("/people", "people", t("members"))}
 				</ul>
 				<ul className="lines group">
 					{sheet("notify", "bell", t("notifyTitle"))}
 					{sheet("settings", "gear", t("settings"))}
-					{sheet("projects", "folder", t("projects"))}
+					{sheet("projects", "folder", t("toProject"))}
 				</ul>
 			</div>
 			{open === "profile" && <Profile id={boot.me.id} onClose={close} />}

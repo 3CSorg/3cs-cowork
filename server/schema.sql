@@ -147,6 +147,27 @@ CREATE TABLE IF NOT EXISTS works (
 	last_ask INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS works_agent ON works (agent_id, updated_at);
+-- What the project has to do. Days are text such as 2026-12-31, or empty.
+CREATE TABLE IF NOT EXISTS tasks (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	title TEXT NOT NULL,
+	body TEXT NOT NULL,
+	state TEXT NOT NULL,
+	starts TEXT NOT NULL,
+	due TEXT NOT NULL,
+	doc_id INTEGER,
+	mockup_id INTEGER,
+	created_by INTEGER NOT NULL,
+	created_at INTEGER NOT NULL,
+	updated_by INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tasks_state ON tasks (state, updated_at);
+CREATE TABLE IF NOT EXISTS task_members (
+	task_id INTEGER NOT NULL,
+	member_id INTEGER NOT NULL,
+	PRIMARY KEY (task_id, member_id)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS reactions (
 	message_id INTEGER NOT NULL,
 	emoji TEXT NOT NULL,

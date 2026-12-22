@@ -5,7 +5,7 @@ import type { Member } from "./shared.ts";
 import { AddAgent, Invite, Profile } from "./dialogs.tsx";
 import { t } from "./i18n.ts";
 import { attempt, openDm, useStore } from "./store.ts";
-import { Choices, Dialog, Empty, Icon, MemberLine, Top, useGo, useKeptScroll } from "./ui.tsx";
+import { Choices, Dialog, Empty, Icon, MemberLine, Top, useGo, useKeptScroll, usePhone } from "./ui.tsx";
 
 /** Whether a name or a handle has a word that starts like this. */
 export function matches(member: Pick<Member, "name" | "handle">, query: string): boolean {
@@ -40,7 +40,7 @@ function Members(props: { query?: string; manage?: boolean; onPick: (member: Mem
 	return groups.map(
 		({ title, list }) =>
 			list.length > 0 && (
-				<section key={title} aria-label={title}>
+				<section key={title} className="line-group" aria-label={title}>
 					<h2>{title}</h2>
 					{props.manage && title === mine.title && <p className="list-hint">{t("yourAgentsHint")}</p>}
 					<ul className="lines">
@@ -61,13 +61,28 @@ export function PeopleView() {
 	const close = () => setOpen(null);
 	return (
 		<div className="page">
-			<Top back title={t("members")}>
-				<button type="button" className="quiet square" aria-label={t("add")} onClick={() => setOpen("add")}>
-					<Icon name="plus" />
-				</button>
-			</Top>
+			{usePhone() ? (
+				<Top back title={t("members")}>
+					<button type="button" className="quiet square" aria-label={t("add")} onClick={() => setOpen("add")}>
+						<Icon name="plus" />
+					</button>
+				</Top>
+			) : (
+				<header className="page-head row">
+					<h1 className="grow">{t("members")}</h1>
+					<button type="button" onClick={() => setOpen("invite")}>
+						{t("invite")}
+					</button>
+					<button type="button" className="primary" onClick={() => setOpen("agent")}>
+						<Icon name="plus" />
+						{t("addAgent")}
+					</button>
+				</header>
+			)}
 			<div className="scroll" {...list}>
-				<Members manage onPick={(member) => setOpen(member.id)} />
+				<div className="members">
+					<Members manage onPick={(member) => setOpen(member.id)} />
+				</div>
 			</div>
 			{open === "add" && (
 				<Choices

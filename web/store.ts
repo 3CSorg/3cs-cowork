@@ -16,6 +16,7 @@ import type {
 	Room,
 	Shape,
 	Waiting,
+	Task,
 } from "./shared.ts";
 import type { Upload } from "./files.tsx";
 import { canvasData } from "./compress.ts";
@@ -72,6 +73,8 @@ interface State {
 	/** Copied elements and screens, shared between mockups in this session. */
 	clipboard: { shapes: Shape[]; screens: MockupScreen[]; from: string } | null;
 	pushes: Push[] | null;
+	/** What the project has to do, once a page asked for it. */
+	tasks: Task[] | null;
 	/** All my projects, for what I missed in the others. */
 	projects: Project[] | null;
 	waiting: Waiting;
@@ -100,6 +103,7 @@ export const state: State = {
 	mockupComments: new Map(),
 	clipboard: null,
 	pushes: null,
+	tasks: null,
 	projects: null,
 	waiting: { questions: [], answers: [] },
 	online: true,
@@ -378,6 +382,7 @@ export function signedOut(): void {
 		mockupComments: new Map(),
 		clipboard: null,
 		pushes: null,
+		tasks: null,
 		projects: null,
 		waiting: { questions: [], answers: [] },
 		drafts: new Map(),
@@ -476,7 +481,12 @@ async function catchUp(): Promise<void> {
 		await loadBoot();
 		await Promise.all([...state.threads.keys()].map(reloadThread));
 	});
-	update({ pushes: null, docsVersion: state.docsVersion + 1, mockupsVersion: state.mockupsVersion + 1 });
+	update({
+		pushes: null,
+		tasks: null,
+		docsVersion: state.docsVersion + 1,
+		mockupsVersion: state.mockupsVersion + 1,
+	});
 }
 
 function apply(event: HubEvent): void {
@@ -516,6 +526,12 @@ function apply(event: HubEvent): void {
 			break;
 		case "mockupComments":
 			state.mockupComments.set(event.id, (state.mockupComments.get(event.id) ?? 0) + 1);
+			break;
+		case "task":
+			if (state.tasks) putTask(event.task);
+			break;
+		case "taskDeleted":
+			if (state.tasks) state.tasks = state.tasks.filter((task) => task.id !== event.id);
 			break;
 		case "push":
 			state.docsVersion += 1; // It can put docs in doubt.
@@ -614,6 +630,24 @@ export async function openDm(member: Member): Promise<Room> {
 	addRoom(room);
 	update();
 	return room;
+}
+
+// ---------- tasks ----------
+
+/** Puts a task in the list, in place of what it was. */
+export function putTask(task: Task): void {
+	const others = (state.tasks ?? []).filter((one) => one.id !== task.id);
+	// Two changes can arrive in the other order.
+	const known = state.tasks?.find((one) => one.id === task.id);
+	state.tasks = [...others, known && known.updatedAt > task.updatedAt ? known : task];
+}
+
+/** Changes a task, or adds one without an ID, and shows it right away. */
+export async function saveTask(change: Partial<Task>, id?: number): Promise<Task> {
+	const task = await api<Task>(id ? "PATCH" : "POST", id ? `/tasks/${id}` : "/tasks", change);
+	putTask(task);
+	update();
+	return task;
 }
 
 // ---------- profiles ----------

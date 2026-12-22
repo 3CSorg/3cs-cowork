@@ -273,6 +273,26 @@ type Work struct {
 	UpdatedAt int64  `json:"updatedAt"`
 }
 
+// Task is something the project has to do.
+type Task struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+	Body  string `json:"body"`
+	State string `json:"state"` // "todo", "doing", "review" or "done"
+	// The people and agents who do it.
+	MemberIDs []int64 `json:"memberIds"`
+	// Days such as "2026-12-31", or empty.
+	Start string `json:"start"`
+	Due   string `json:"due"`
+	// What it is about.
+	DocID     *int64 `json:"docId"`
+	MockupID  *int64 `json:"mockupId"`
+	CreatedBy int64  `json:"createdBy"`
+	CreatedAt int64  `json:"createdAt"`
+	UpdatedBy int64  `json:"updatedBy"`
+	UpdatedAt int64  `json:"updatedAt"`
+}
+
 type Mockup struct {
 	ID        int64  `json:"id"`
 	Title     string `json:"title"`
@@ -428,6 +448,11 @@ const (
 	worksPerAgent = 20
 	workQuiet     = 2 * hour // Without an update, a task no longer counts as in progress.
 	workKept      = 7 * day
+	// Tasks in a project, those done that still show, and those an agent gets at once.
+	maxTasks    = 5000
+	tasksDone   = 200
+	tasksListed = 60
+	taskMembers = 12
 
 	maxReactions = 20
 	maxFavorites = 30

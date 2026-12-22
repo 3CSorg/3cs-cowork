@@ -51,6 +51,7 @@ import {
 	keptSpot,
 	toneOf,
 	usePhone,
+	sure,
 } from "./ui.tsx";
 
 export function RoomView({ id, target }: { id: number; target: number | null }) {
@@ -517,7 +518,7 @@ function MessageItem(props: {
 	// What my agents post in channels appears under my name, so I can delete it, but not reword it.
 	const canDelete = !message.deleted && (mine || (channel && author?.ownerId === me));
 	const remove = async () => {
-		if (!confirm(t("deleteConfirm"))) return;
+		if (!(await sure(t("deleteConfirm"), t("deleteShort")))) return;
 		addMessages(message.roomId, [await api<Message>("DELETE", `/messages/${message.id}`)]);
 	};
 	const reply = () => {
@@ -748,10 +749,21 @@ function EditMessage({ message, onClose }: { message: Message; onClose: () => vo
 	);
 }
 
-export function AskLine({ ask, message }: { ask: Ask; message: Message }) {
+/** Whether “yes” or “no” answers it: one short question, with nothing in it that asks what, who, when or which. */
+function takesYesOrNo(body: string): boolean {
+	const text = body.trim();
+	if (text.length > 220 || !text.endsWith("?") || text.split("?").length !== 2) return false;
+	const asked = text.split(/[.!\n]/).at(-1)!;
+	return !/(?<![\p{L}\d])(qui|quoi|que|qu['’]\S*|quand|où|comment|pourquoi|combien|quels?|quelles?|lesquels?|lesquelles?|laquelle|lequel|ou|what|who|whom|whose|when|where|why|how|which|or)(?![\p{L}\d])/iu.test(
+		asked.replace(/(est|c['’]est)[- ]ce qu(e |['’])/giu, ""),
+	);
+}
+
+/** `waiting` is the page of what waits for me: there is room for quick answers and for what to tell an AI. */
+export function AskLine({ ask, message, waiting }: { ask: Ask; message: Message; waiting?: boolean }) {
 	const [replying, setReplying] = useState(false);
 	const [body, setBody] = useState("");
-	const phone = usePhone();
+	const [busy, setBusy] = useState(false);
 	const go = useGo();
 	const channel = state.boot?.rooms.find((r) => r.id === message.roomId)?.kind === "channel";
 	const target = memberById(ask.agentId);
@@ -775,6 +787,22 @@ export function AskLine({ ask, message }: { ask: Ask; message: Message }) {
 		[message.authorId, memberById(message.authorId)?.ownerId, recipient].includes(me);
 	const mine = channel && recipient === me && ask.kind === "question";
 	const close = () => setReplying(false);
+	const quick = waiting && mine && open && takesYesOrNo(message.body);
+	const send = async (text: string) => {
+		const reply = await api<Message>("POST", `/asks/${ask.id}/reply`, { body: text });
+		addMessages(message.roomId, [reply]);
+		close();
+		// The card goes away, so this is what says it was sent.
+		if (waiting)
+			showToast(t("replySent"), {
+				label: t("see"),
+				act: () => void go(`/room?id=${message.roomId}&m=${reply.id}`),
+			});
+	};
+	const answer = async (text: string) => {
+		setBusy(true);
+		if (!(await attempt(() => send(text)))) setBusy(false);
+	};
 	return (
 		<>
 			<p className={`ask ${ask.status} ${ask.kind}`}>
@@ -786,26 +814,45 @@ export function AskLine({ ask, message }: { ask: Ask; message: Message }) {
 					// The button says it already when the question is for me.
 					!(mine && open) && <span>{text}</span>
 				)}
+				{quick && (
+					<>
+						<button type="button" className="primary" disabled={busy} onClick={() => void answer(t("yes"))}>
+							{t("yes")}
+						</button>
+						<button type="button" disabled={busy} onClick={() => void answer(t("no"))}>
+							{t("no")}
+						</button>
+					</>
+				)}
 				{mine && open && (
-					<button type="button" className="primary small" onClick={() => setReplying(true)}>
-						{t(phone ? "reply" : "replyPersonally")}
+					<button
+						type="button"
+						className={quick ? "" : waiting ? "primary" : "primary small"}
+						onClick={() => setReplying(true)}
+					>
+						{t("reply")}
 					</button>
 				)}
 				{mayCancel && (
 					<button
 						type="button"
 						className="link muted"
-						onClick={() => {
+						onClick={async () => {
 							// Under someone else's question, one touch would take it away from them.
-							if (phone && mine && !confirm(t("ignoreConfirm", { name: nameOf(message.authorId) }))) return;
+							if (
+								mine &&
+								!(await sure(t("ignoreConfirm", { name: nameOf(message.authorId) }), t("ignore"), false))
+							)
+								return;
 							void attempt(() => api("POST", `/asks/${ask.id}/cancel`));
 						}}
 					>
-						{t(phone && mine ? "ignore" : "withdraw")}
+						{t(mine ? "ignore" : "withdraw")}
 					</button>
 				)}
 			</p>
-			{mine &&
+			{waiting &&
+				mine &&
 				open &&
 				target?.kind === "human" &&
 				state.boot?.members.some((m) => m.ownerId === me && !m.removed) && (
@@ -813,34 +860,16 @@ export function AskLine({ ask, message }: { ask: Ask; message: Message }) {
 				)}
 			{replying && (
 				<Dialog
-					title={
-						phone
-							? t("replyToIn", { name: nameOf(message.authorId), room: roomLabel(message.roomId) })
-							: t("replyPersonally")
-					}
+					title={t("replyToIn", { name: nameOf(message.authorId), room: roomLabel(message.roomId) })}
 					onClose={close}
 				>
-					<p className={phone ? "quoted" : "muted"}>{quote(message)}</p>
+					<p className="quoted">{quote(message)}</p>
 					{open ? (
-						<Form
-							submit="send"
-							onCancel={close}
-							action={async () => {
-								const reply = await api<Message>("POST", `/asks/${ask.id}/reply`, { body });
-								addMessages(message.roomId, [reply]);
-								close();
-								// The card goes away, so this is what says it was sent.
-								if (phone && location.pathname === "/waiting")
-									showToast(t("replySent"), {
-										label: t("see"),
-										act: () => void go(`/room?id=${message.roomId}&m=${reply.id}`),
-									});
-							}}
-						>
+						<Form submit="send" onCancel={close} action={() => send(body)}>
 							<textarea
 								autoFocus
 								rows={4}
-								aria-label={t("replyPersonally")}
+								aria-label={t("reply")}
 								required
 								value={body}
 								maxLength={LIMITS.message}

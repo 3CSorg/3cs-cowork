@@ -66,6 +66,7 @@ import type { Design, DocRevision, MockupScreen, Shape, ShapeType } from "./shar
 import { api, attempt, nameOf, projectPath, showToast, state } from "./store.ts";
 import {
 	Choices,
+	ContextMenu,
 	CloseOnBack,
 	Dialog,
 	Empty,
@@ -142,6 +143,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 	const phone = usePhone();
 	const back = useBack();
 	/** What a phone shows under the canvas instead of its tools, or over it. */
+	const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
 	const [open, setOpen] = useState<"properties" | "layers" | "add" | "more" | "history" | null>(null);
 	const canvas = useRef<HTMLDivElement>(null);
 	const [tool, setTool] = useState<Tool>("select");
@@ -203,7 +205,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		if (!all || !canvas.current) return;
 		const { clientWidth: width, clientHeight: height } = canvas.current;
 		// Leaves room for the names above and the tools below. A phone has these outside the canvas.
-		const [aside, above, below] = phone ? [32, 32, 16] : [60, 45, 85];
+		const [aside, above, below] = phone ? [32, 32, 16] : [150, 45, 40];
 		const zoom = Math.max(
 			MIN_ZOOM,
 			Math.min(boxes ? 3 : 1, (width - aside) / all.w, (height - above - below) / all.h),
@@ -1556,21 +1558,6 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 				</button>
 				<button
 					type="button"
-					className="quiet"
-					onClick={() =>
-						void attempt(async () => {
-							await archive(!mockup.archived);
-							router.push(projectPath("/mockups"));
-						})
-					}
-				>
-					{t(mockup.archived ? "unarchive" : "archive")}
-				</button>
-				<button type="button" className="quiet" disabled={design.screens.length === 0} onClick={download}>
-					{t("downloadPng")}
-				</button>
-				<button
-					type="button"
 					className="row"
 					aria-pressed={tab === "prototype"}
 					title={t("showPrototypeHint")}
@@ -1578,6 +1565,19 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 				>
 					<Icon name="flow" />
 					{t("prototype")}
+				</button>
+				<button
+					type="button"
+					className="quiet square"
+					aria-label={t("moreActions")}
+					title={t("moreActions")}
+					aria-haspopup="menu"
+					onClick={(event) => {
+						const { left, bottom } = event.currentTarget.getBoundingClientRect();
+						setMenuAt({ x: left, y: bottom + 6 });
+					}}
+				>
+					<Icon name="dots" />
 				</button>
 				<button type="button" onClick={() => setAsking(true)}>
 					{t("changeWithAI")}
@@ -1596,6 +1596,26 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 					{t("preview")}
 				</button>
 			</header>
+			{menuAt && (
+				<ContextMenu
+					{...menuAt}
+					onClose={() => setMenuAt(null)}
+					items={[
+						...(design.screens.length > 0
+							? [{ icon: "download" as const, label: t("downloadPng"), action: download }]
+							: []),
+						{
+							icon: "box",
+							label: t(mockup.archived ? "unarchive" : "archive"),
+							action: () =>
+								void attempt(async () => {
+									await archive(!mockup.archived);
+									router.push(projectPath("/mockups"));
+								}),
+						},
+					]}
+				/>
+			)}
 			{old && (
 				<div className="note row old-version">
 					<p className="grow">{t("viewingVersion", { n: old.rev })}</p>

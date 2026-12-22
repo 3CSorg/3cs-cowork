@@ -21,6 +21,7 @@ writeFileSync(
 			{ name: en.forYou, url: "/waiting" },
 			{ name: en.search, url: "/search" },
 			{ name: en.docs, url: "/docs" },
+			{ name: en.tasks, url: "/tasks" },
 		],
 	}),
 );

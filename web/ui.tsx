@@ -3,6 +3,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { autoColor } from "./shared.ts";
 import type { Member, Room } from "./shared.ts";
@@ -11,43 +12,86 @@ import type { TextKey } from "./i18n.ts";
 import { ApiError, attempt, memberById, nameOf, pictureUrl, projectPath, state } from "./store.ts";
 import { cameBack, parentOf, trail } from "./trail.ts";
 
+/** On a grid of 24. */
 const ICONS = {
-	chat: "M2 3h12v8H7l-4 3v-3H2z",
-	chevron: "M3 6l5 5 5-5",
-	plus: "M8 3v10M3 8h10",
-	star: "m8 2.300 1.750 3.600 3.950.550-2.850 2.800.670 3.950L8 11.300 4.480 13.200l.670-3.950L2.300 6.450l3.950-.550z",
+	chat: "M12 3.6a8.4 8.4 0 1 0 0 16.8h7.2a1.2 1.2 0 0 0 1.2-1.2V12A8.4 8.4 0 0 0 12 3.6Z",
+	mockup:
+		"M6 3.6h6a2.4 2.4 0 0 1 2.4 2.4v6a2.4 2.4 0 0 1-2.4 2.4h-6a2.4 2.4 0 0 1-2.4-2.4v-6a2.4 2.4 0 0 1 2.4-2.4zM17.6 9.4a5.6 5.6 0 1 1-8.2 8.2",
+	doc: "M6.8 3.6h6.7l4.9 4.9v10.1a1.8 1.8 0 0 1-1.8 1.8H6.8A1.8 1.8 0 0 1 5 18.6V5.4A1.8 1.8 0 0 1 6.8 3.6ZM8.6 12.5h6.2M8.6 16h4",
+	task: "M12 3.6a8.4 8.4 0 1 0 0 16.8 8.4 8.4 0 0 0 0-16.8zM8.4 12.3l2.5 2.5 4.8-5.3",
+	search: "M11 4.4a6.6 6.6 0 1 0 0 13.2 6.6 6.6 0 0 0 0-13.2zM16 16l4.2 4.2",
+	plus: "M12 5v14M5 12h14",
+	next: "M9.5 5.5l6.5 6.5-6.5 6.5",
+	back: "M14.5 5.5 8 12l6.5 6.5",
+	chevron: "M6 9.5l6 6 6-6",
+	send: "M12 19V5.5M6 11l6-6 6 6",
+	dots: "M5.5 12h.01M12 12h.01M18.5 12h.01",
+	bell: "M6.5 10a5.5 5.5 0 0 1 11 0c0 5 2 6 2 6h-15s2-1 2-6M10 19.5a2.2 2.2 0 0 0 4 0",
+	gear: "M4 8h9M17 8h3M4 16h3M11 16h9M15 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
+	people:
+		"M9 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM3 19.5c.4-3.3 2.7-5 6-5s5.6 1.7 6 5M15.5 5.3a3.5 3.5 0 0 1 0 6.4M17.5 14.9c2 .7 3.2 2.2 3.5 4.6",
+	push: "M7 3.6a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM7 16a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM17 6.3a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM7 8v8M17 10.7c0 3.8-6 2.5-9 5.5",
+	status: "M3 12h4l2.5-6.5 5 13L17 12h4",
+	check: "M5 12.5l4.5 4.5L19 7",
+	close: "M6 6l12 12M18 6 6 18",
+	attach:
+		"M19 11.5l-7.3 7.3a4.5 4.5 0 0 1-6.4-6.4l7.7-7.6a3 3 0 0 1 4.2 4.2l-7.5 7.5a1.5 1.5 0 0 1-2.1-2.1l6.7-6.7",
+	image:
+		"M6.1 4.6h11.8a2.5 2.5 0 0 1 2.5 2.5v9.8a2.5 2.5 0 0 1-2.5 2.5h-11.8a2.5 2.5 0 0 1-2.5-2.5v-9.8a2.5 2.5 0 0 1 2.5-2.5zM9 8.2a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM4 17l4.8-4.3 3.2 2.8 3.7-3.7 4.5 4.2",
 	smile:
-		"M8 2.5a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zM5.500 9.500c1.200 1.800 3.800 1.800 5 0M6 6.500v.01M10 6.500v.01",
-	doc: "M4 2.5h5L12.5 6v7.5h-8.500zM9 2.500V6h3.500M6 9h4M6 11h4",
-	status: "M1.500 8h3l2-4.500 3 9 2-4.500h3",
-	push: "M8 13V4M4.500 7.500 8 4l3.500 3.500",
-	gear: "M3 5h6M12 5h1M3 11h1M7 11h6M10.500 3.500v3M5.500 9.500v3",
+		"M12 3.6a8.4 8.4 0 1 0 0 16.8 8.4 8.4 0 0 0 0-16.8zM8.5 14c.8 1.3 2 2 3.5 2s2.7-.7 3.5-2M9.2 9.7h.01M14.8 9.7h.01",
+	reply: "M9.5 6 4 11.5 9.5 17M4.5 11.5H14a6 6 0 0 1 6 6V19",
+	copy: "M11 8.5h6.5a2.5 2.5 0 0 1 2.5 2.5v6.5a2.5 2.5 0 0 1-2.5 2.5h-6.5a2.5 2.5 0 0 1-2.5-2.5v-6.5a2.5 2.5 0 0 1 2.5-2.5zM5.5 15.5A1.5 1.5 0 0 1 4 14V6a2 2 0 0 1 2-2h8a1.5 1.5 0 0 1 1.5 1.5",
+	trash: "M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 11.3A1.8 1.8 0 0 0 9.1 20h5.8a1.8 1.8 0 0 0 1.8-1.7L17.5 7",
+	edit: "M4.5 19.5l.9-4L16 4.9a2.1 2.1 0 0 1 3 3L8.5 18.6l-4 .9Z",
+	eye: "M2.8 12S6 6 12 6s9.2 6 9.2 6S18 18 12 18s-9.2-6-9.2-6ZM12 9.3a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4z",
+	play: "M8 5.5v13l10.5-6.5L8 5.5Z",
+	lock: "M7.5 10.5h9a2.5 2.5 0 0 1 2.5 2.5v4.5a2.5 2.5 0 0 1-2.5 2.5h-9a2.5 2.5 0 0 1-2.5-2.5v-4.5a2.5 2.5 0 0 1 2.5-2.5zM8 10.5V8a4 4 0 0 1 8 0v2.5",
+	moon: "M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z",
+	clock: "M12 3.6a8.4 8.4 0 1 0 0 16.8 8.4 8.4 0 0 0 0-16.8zM12 7.5V12l3 2",
+	calendar:
+		"M6.5 5.5h11a2.5 2.5 0 0 1 2.5 2.5v9.5a2.5 2.5 0 0 1-2.5 2.5h-11a2.5 2.5 0 0 1-2.5-2.5v-9.5a2.5 2.5 0 0 1 2.5-2.5zM4 10h16M8.5 3.5v4M15.5 3.5v4",
+	link: "M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1",
+	key: "M8 11.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM11 12.5l8-8M16 7.5l2.5 2.5",
+	folder:
+		"M3.6 7a1.8 1.8 0 0 1 1.8-1.8h4l2.2 2.3h7a1.8 1.8 0 0 1 1.8 1.8v7.9a1.8 1.8 0 0 1-1.8 1.8H5.4a1.8 1.8 0 0 1-1.8-1.8V7Z",
+	hash: "M5 9h15M4 15h15M10 4 8 20M16 4l-2 16",
+	undo: "M8 5 4 9l4 4M4.5 9H14a5.5 5.5 0 0 1 0 11h-3",
+	redo: "M16 5l4 4-4 4M19.5 9H10a5.5 5.5 0 0 0 0 11h3",
+	history: "M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 8v4.2l2.8 1.8",
+	layers: "M12 4l8.5 4.5L12 13 3.5 8.5 12 4ZM4 12.5l8 4.3 8-4.3M4 16.3l8 4.3 8-4.3",
+	download: "M12 4v11M7 11l5 5 5-5M5 20h14",
+	list: "M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01",
+	board:
+		"M5.5 5h1.5a1.5 1.5 0 0 1 1.5 1.5v11a1.5 1.5 0 0 1-1.5 1.5h-1.5a1.5 1.5 0 0 1-1.5-1.5v-11a1.5 1.5 0 0 1 1.5-1.5zM11.5 5h1.5a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-1.5a1.5 1.5 0 0 1-1.5-1.5v-6a1.5 1.5 0 0 1 1.5-1.5zM17.5 5h1a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5v-9a1.5 1.5 0 0 1 1.5-1.5z",
+	timeline: "M4 7h8M8 12h9M13 17h7",
+	alert: "M12 4.5 3.5 19h17L12 4.5ZM12 10v4M12 16.7h.01",
+	flag: "M6 20.5V4M6 5h11l-2 4 2 4H6",
+	swap: "M4 8.5h14M14.5 5 18 8.5 14.5 12M20 15.5H6M9.5 12 6 15.5 9.5 19",
+	pencil: "M4 19c3-1 3-6 6-6s1 5 4 5 3-9 6-12",
+	pointer: "M5.5 4l13.5 6-6 2-2.2 6.2L5.5 4Z",
+	screen:
+		"M9.5 3.5h5a2.5 2.5 0 0 1 2.5 2.5v12a2.5 2.5 0 0 1-2.5 2.5h-5a2.5 2.5 0 0 1-2.5-2.5v-12a2.5 2.5 0 0 1 2.5-2.5zM11 17.5h2",
+	text: "M5 7V5h14v2M12 5v14M9.5 19h5",
+	filter: "M4 7h16M7 12h10M10 17h4",
+	out: "M14 4.5H6.5A1.5 1.5 0 0 0 5 6v12a1.5 1.5 0 0 0 1.5 1.5H14M10 12h10M16.5 8.5 20 12l-3.5 3.5",
+	code: "M8 7l-5 5 5 5M16 7l5 5-5 5",
+	person: "M12 11.6a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6zM4.8 20c.5-3.6 3.2-5.6 7.2-5.6s6.7 2 7.2 5.6",
+	inbox:
+		"M4 13.5 6.4 6a2 2 0 0 1 1.9-1.4h7.4A2 2 0 0 1 17.6 6L20 13.5V17.6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 13.5h4.6l1.4 2.3h4l1.4-2.3H20",
+} as const;
+
+/** On a grid of 16: shapes, and what the canvas editor needs. */
+const SMALL_ICONS = {
+	star: "m8 2.300 1.750 3.600 3.950.550-2.850 2.800.670 3.950L8 11.300 4.480 13.200l.670-3.950L2.300 6.450l3.950-.550z",
 	sidebar: "M2.500 3h11v10h-11zM6.500 3v10",
 	menu: "M2.500 4.500h11M2.500 8h11M2.500 11.500h11",
-	close: "m4 4 8 8M12 4l-8 8",
-	back: "M9.500 3.500 5 8l4.500 4.500",
-	next: "M6.500 3.500 11 8l-4.500 4.500",
-	send: "M8 13V3.500M4 7.500l4-4 4 4",
-	inbox: "M2.500 9.500 4.500 3h7l2 6.500V13h-11zM2.500 9.500H6l1 1.500h2l1-1.500h3.500",
-	attach:
-		"M12.500 7.500 7.700 12.300a2.900 2.900 0 0 1-4.100-4.100L9 2.800a1.950 1.950 0 0 1 2.750 2.750L6.500 10.800a1 1 0 0 1-1.400-1.400L9.700 4.800",
-	reply: "M6.5 3.5 3 7l3.5 3.5M3 7h6a4 4 0 0 1 4 4v1.5",
-	edit: "M3 13l.7-3L10.500 3.200l2.300 2.300L6 12.300z",
-	trash: "M3 4.500h10M6.500 4.500V3h3v1.500M4.500 4.500l.5 8.500h6l.5-8.500",
-	mockup: "M2.500 3h11v10h-11zM2.500 6h11M6 6v7",
-	pointer: "M3.500 2.500l9 4-4 1.500-1.500 4z",
-	screen: "M4.500 2h7v12h-7zM7 12h2",
 	box: "M3 3h10v10H3z",
 	ellipse: "M8 3a5 5 0 1 0 0 10A5 5 0 0 0 8 3",
-	text: "M3.500 5V3.500h9V5M8 3.500v9M6.500 12.500h3",
 	button: "M4.500 5h7a3 3 0 0 1 0 6h-7a3 3 0 0 1 0-6M6 8h4",
 	input: "M2 5h12v6H2zM4.500 7v2",
-	image: "M2.500 3.500h11v9h-11zM3 11.500l3.500-3.500 2.500 2.500 1.500-1.500 2.500 2.500M10.500 6h.01",
-	undo: "M5.500 3 3 5.500 5.500 8M3 5.500h6a3.500 3.500 0 0 1 0 7H6",
-	redo: "M10.500 3 13 5.500 10.500 8M13 5.500H7a3.500 3.500 0 0 0 0 7h3",
 	minus: "M3 8h10",
 	fit: "M2.500 6V2.500H6M10 2.500h3.500V6M13.500 10v3.500H10M6 13.500H2.500V10",
-	play: "M5 3l8 5-8 5z",
 	left: "M2.500 2.500v11M5 5h8v2H5zM5 9h5v2H5z",
 	center: "M8 2.500V5M8 7v2M8 11v2.500M3.500 5h9v2h-9zM5.500 9h5v2h-5z",
 	right: "M13.500 2.500v11M3 5h8v2H3zM6 9h5v2H6z",
@@ -56,11 +100,6 @@ const ICONS = {
 	bottom: "M2.500 13.500h11M5 3h2v8H5zM9 6h2v5H9z",
 	blocked: "M8 2.500a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zM4.200 4.200l7.600 7.600",
 	flow: "M2.500 5h4v6h-4zM9.500 5h4v6h-4zM6.500 8h3",
-	moon: "M13 9.500A5.500 5.500 0 1 1 6.500 3a4.500 4.500 0 0 0 6.500 6.500z",
-	link: "M6.500 9.500l3-3M7.500 4.500 9 3a2.850 2.850 0 0 1 4 4l-1.500 1.500M8.500 11.500 7 13a2.850 2.850 0 0 1-4-4l1.500-1.500",
-	lock: "M4 7.500h8v6H4zM5.500 7.500v-2a2.500 2.500 0 0 1 5 0v2",
-	eye: "M1.500 8S4 3.500 8 3.500 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8zM8 6.200a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600",
-	pencil: "M2.500 11c2-5 4-7 5.500-6s-3 6-1 6.500 3-3.500 4.500-3 0 3 2 3",
 	component:
 		"M8 2l2.500 2.500L8 7 5.500 4.500zM8 9l2.500 2.500L8 14l-2.500-2.500zM4.500 5.500 7 8l-2.500 2.500L2 8zM11.500 5.500 14 8l-2.500 2.500L9 8z",
 	blocks:
@@ -69,24 +108,17 @@ const ICONS = {
 	rows: "M4 2.500h8v4H4zM4 9.500h8v4H4z",
 	spreadX: "M2.500 2.500v11M13.500 2.500v11M6 5h4v6H6z",
 	spreadY: "M2.500 2.500h11M2.500 13.500h11M5 6h6v4H5z",
-	dots: "M3 7.500a.5.500 0 1 0 0 1 .5.500 0 0 0 0-1M8 7.500a.5.500 0 1 0 0 1 .5.500 0 0 0 0-1M13 7.500a.5.500 0 1 0 0 1 .5.500 0 0 0 0-1",
-	filter: "M2.500 4.500h11M4.500 8h7M6.500 11.500h3",
-	bell: "M4 11V7a4 4 0 0 1 8 0v4l1 1.500H3zM6.800 14.200h2.400",
-	person: "M8 8a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M3 13.500a5 5 0 0 1 10 0",
-	folder: "M2.500 4h4L8 5.500h5.500V13h-11z",
-	check: "M3.500 8.500l3 3 6-7",
-	key: "M5.500 13a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M7.300 8.700 13 3M10.500 5.500l2 2",
-	copy: "M5.500 5.500h8v8h-8zM10.500 5.500v-3h-8v8h3",
-	layers: "M8 2.500 13.500 5.500 8 8.500 2.500 5.500zM2.500 8.500 8 11.500l5.500-3M2.500 11 8 14l5.500-3",
 	down: "M8 3v10M4 9l4 4 4-4",
 	up: "M8 13V3M4 7l4-4 4 4",
-	search: "M7 11.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9M10.500 10.500l3 3",
 } as const;
 
-export function Icon({ name }: { name: keyof typeof ICONS }) {
+export type IconName = keyof typeof ICONS | keyof typeof SMALL_ICONS;
+
+export function Icon({ name }: { name: IconName }) {
+	const large = name in ICONS;
 	return (
-		<svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-			<path d={ICONS[name]} />
+		<svg className="icon" viewBox={large ? "0 0 24 24" : "0 0 16 16"} aria-hidden="true">
+			<path d={large ? ICONS[name as keyof typeof ICONS] : SMALL_ICONS[name as keyof typeof SMALL_ICONS]} />
 		</svg>
 	);
 }
@@ -163,11 +195,12 @@ export function forget(...names: string[]): void {
 }
 
 /** Keeps a list where it was, for coming back to it on a phone. `ready` says that its lines are there. */
-export function useKeptScroll(name: string, ready = true) {
+export function useKeptScroll(name: string, ready = true, always = false) {
 	const list = useRef<HTMLDivElement>(null);
 	const key = "scroll " + name;
 	useLayoutEffect(() => {
-		if (ready && list.current && isPhone()) list.current.scrollTop = (kept.get(key) as number) ?? 0;
+		if (ready && list.current && (always || isPhone()))
+			list.current.scrollTop = (kept.get(key) as number) ?? 0;
 	}, [key, ready]);
 	return { ref: list, onScroll: () => void kept.set(key, list.current?.scrollTop ?? 0) };
 }
@@ -215,6 +248,15 @@ export function Top(props: {
 			</div>
 			{props.children}
 		</header>
+	);
+}
+
+/** On a wide screen, the arrow to the page this one belongs to. */
+export function BackTo({ to, title }: { to: string; title: string }) {
+	return (
+		<Link className="quiet square button" href={projectPath(to)} aria-label={title} title={title}>
+			<Icon name="back" />
+		</Link>
 	);
 }
 
@@ -387,12 +429,65 @@ export function Dialog(props: {
 	);
 }
 
-/** The “+” of a phone's list, over its end. */
-export function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+interface Doubt {
+	question: string;
+	/** What the button that goes on says. */
+	yes: string;
+	/** It cannot be undone. */
+	danger: boolean;
+	settle: (yes: boolean) => void;
+}
+let doubt: Doubt | null = null;
+const doubtWatchers = new Set<() => void>();
+function setDoubt(next: Doubt | null): void {
+	doubt = next;
+	for (const changed of doubtWatchers) changed();
+}
+
+/** Asks before something that would be lost. `question` starts with a sentence that ends with a question mark. */
+export function sure(question: string, yes: string, danger = true): Promise<boolean> {
+	doubt?.settle(false);
+	return new Promise((settle) => setDoubt({ question, yes, danger, settle }));
+}
+
+/** Where `sure` shows its question. It is in the page once. */
+export function Doubts() {
+	const asked = useSyncExternalStore(
+		(changed) => {
+			doubtWatchers.add(changed);
+			return () => doubtWatchers.delete(changed);
+		},
+		() => doubt,
+		() => null,
+	);
+	if (!asked) return null;
+	const end = asked.question.indexOf("?") + 1;
+	const settle = (yes: boolean) => {
+		setDoubt(null);
+		asked.settle(yes);
+	};
 	return (
-		<button type="button" className="primary square add" aria-label={label} onClick={onClick}>
-			<Icon name="plus" />
-		</button>
+		<Dialog
+			key={asked.question}
+			title={asked.question.slice(0, end)}
+			className="doubt"
+			onClose={() => settle(false)}
+		>
+			<p className="muted">{asked.question.slice(end).trim()}</p>
+			<div className="actions">
+				<button type="button" className="quiet" onClick={() => settle(false)}>
+					{t("cancel")}
+				</button>
+				<button
+					type="button"
+					className={asked.danger ? "destroy" : "primary"}
+					autoFocus
+					onClick={() => settle(true)}
+				>
+					{asked.yes}
+				</button>
+			</div>
+		</Dialog>
 	);
 }
 
@@ -472,7 +567,7 @@ export function MemberLine({ member, onPick }: { member: Member; onPick: () => v
 }
 
 export interface MenuItem {
-	icon: keyof typeof ICONS;
+	icon: IconName;
 	label: string;
 	/** What it does, when its name does not say it all. */
 	hint?: string;
@@ -658,12 +753,7 @@ export function Form(props: {
 	);
 }
 
-export function Empty(props: {
-	title: string;
-	hint?: string;
-	icon?: keyof typeof ICONS;
-	children?: ReactNode;
-}) {
+export function Empty(props: { title: string; hint?: string; icon?: IconName; children?: ReactNode }) {
 	const { title, hint, icon, children } = props;
 	return (
 		<div className="empty">

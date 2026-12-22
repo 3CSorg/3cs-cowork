@@ -7,11 +7,12 @@ import { state, update, useStore } from "./store.ts";
 
 /** The bars beside a page: which side they are on, and their usual, smallest and largest width in pixels. */
 const BARS = {
-	nav: { side: "left", usual: 244, min: 180, max: 420 },
+	nav: { side: "left", usual: 236, min: 190, max: 420 },
+	chats: { side: "left", usual: 304, min: 240, max: 460 },
 	docs: { side: "left", usual: 320, min: 240, max: 560 },
 	aside: { side: "right", usual: 292, min: 220, max: 520 },
 	history: { side: "right", usual: 250, min: 200, max: 480 },
-	panel: { side: "right", usual: 270, min: 230, max: 480 },
+	panel: { side: "right", usual: 292, min: 230, max: 480 },
 } as const;
 
 export type BarName = keyof typeof BARS;
@@ -27,7 +28,14 @@ const STEP = 16;
 /** A folded navigation still shows its icons. The other bars leave the screen. */
 const foldedWidth = (name: BarName) => (name === "nav" ? 56 : 0);
 
-const barOf = (name: BarName): Bar => state.bars[name] ?? { width: BARS[name].usual, folded: false };
+/** Between a phone and a wide screen, the navigation keeps to its icons: the pages need the room. */
+const NARROW = "(max-width: 1000px)";
+const narrow = () => typeof window !== "undefined" && matchMedia(NARROW).matches;
+
+const barOf = (name: BarName): Bar => {
+	const bar = state.bars[name] ?? { width: BARS[name].usual, folded: false };
+	return name === "nav" && narrow() ? { ...bar, folded: true } : bar;
+};
 
 /** The style sheet does the rest, from these widths and names. */
 function show(): void {
@@ -38,7 +46,7 @@ function show(): void {
 
 function setBar(name: BarName, change: Partial<Bar>): void {
 	const { min, max } = BARS[name];
-	const next = { ...barOf(name), ...change };
+	const next = { ...(state.bars[name] ?? barOf(name)), ...change };
 	next.width = Math.round(Math.min(max, Math.max(min, next.width)));
 	update({ bars: { ...state.bars, [name]: next } });
 	show();
@@ -65,12 +73,17 @@ export function loadBars(): void {
 		if (Number.isFinite(bar?.width)) setBar(name, { width: bar!.width!, folded: bar!.folded === true });
 	}
 	show();
+	matchMedia(NARROW).onchange = () => {
+		update();
+		show();
+	};
 }
 
 /** Folds the navigation. It sits at the bottom, away from the project menu. */
 export function FoldNav() {
 	useStore();
 	const { folded } = barOf("nav");
+	if (narrow()) return null;
 	const label = t(folded ? "unfoldBar" : "foldBar");
 	return (
 		<button

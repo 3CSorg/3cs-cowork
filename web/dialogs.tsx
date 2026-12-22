@@ -44,6 +44,7 @@ import {
 	toneOf,
 	useGo,
 	usePhone,
+	sure,
 } from "./ui.tsx";
 
 interface Props {
@@ -585,7 +586,7 @@ export function Profile({ id, onClose, edit = false }: Props & { id: number; edi
 	const banner = pictureUrl(member, "banner");
 	const remove = async () => {
 		const question = member.kind === "agent" ? "removeConfirm" : "removePersonConfirm";
-		if (!confirm(t(question, { name: member.name }))) {
+		if (!(await sure(t(question, { name: member.name }), t("remove")))) {
 			return;
 		}
 		await api("POST", `/members/${id}/remove`);
@@ -596,8 +597,8 @@ export function Profile({ id, onClose, edit = false }: Props & { id: number; edi
 		await go(`/room?id=${room.id}`);
 		onClose();
 	};
-	const replaceKey = () => {
-		if (!confirm(t("replaceKeyConfirm", { name: member.name }))) return;
+	const replaceKey = async () => {
+		if (!(await sure(t("replaceKeyConfirm", { name: member.name }), t("replaceKey")))) return;
 		void attempt(async () => setKey((await api<{ key: string }>("POST", `/agents/${id}/key`)).key));
 	};
 	const agent = member.kind === "agent" && (
@@ -764,8 +765,8 @@ export function Settings({ onClose }: Props) {
 					<p>{t("newKeyHint")}</p>
 					<button
 						type="button"
-						onClick={() => {
-							if (!confirm(t("newKeyConfirm"))) return;
+						onClick={async () => {
+							if (!(await sure(t("newKeyConfirm"), t("newKeyShort")))) return;
 							void attempt(async () => setKey((await api<{ key: string }>("POST", "/key")).key));
 						}}
 					>

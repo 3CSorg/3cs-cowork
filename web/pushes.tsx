@@ -6,7 +6,19 @@ import type { Commit, Push, PushSource } from "./shared.ts";
 import { ago, errorText, fullDate, t } from "./i18n.ts";
 import { api, attempt, isLocal, nameOf, projectPath, showToast, update, useStore } from "./store.ts";
 import { PickAgent } from "./dialogs.tsx";
-import { CopyBlock, Dialog, Empty, Field, Form, Icon, Top, useKeptScroll, usePhone } from "./ui.tsx";
+import {
+	BackTo,
+	CopyBlock,
+	Dialog,
+	Empty,
+	Field,
+	Form,
+	Icon,
+	Top,
+	useKeptScroll,
+	usePhone,
+	sure,
+} from "./ui.tsx";
 
 const PAGE = LIMITS.pushPage;
 /** Commits shown at first. The others are one click away. */
@@ -40,8 +52,8 @@ export function PushesView() {
 		else showToast(errorText("github_failed"));
 	}, []);
 
-	const disconnect = (source: PushSource) => {
-		if (!confirm(t("disconnectConfirm", { repo: source.repo }))) {
+	const disconnect = async (source: PushSource) => {
+		if (!(await sure(t("disconnectConfirm", { repo: source.repo }), t("disconnect")))) {
 			return;
 		}
 		void attempt(() => api("POST", `/sources/${source.id}/remove`));
@@ -66,6 +78,7 @@ export function PushesView() {
 				</Top>
 			) : (
 				<header className="page-head row">
+					<BackTo to="/status" title={t("status")} />
 					<h1 className="grow">{t("pushes")}</h1>
 					<button type="button" className="primary" onClick={() => setConnecting(true)}>
 						{t("connectRepo")}
@@ -80,7 +93,7 @@ export function PushesView() {
 								<span key={source.id} className="repo">
 									{source.repo} <span className="muted">{nameOf(source.ownerId)}</span>{" "}
 									{(source.ownerId === me?.id || me?.isAdmin) && (
-										<button type="button" className="link muted" onClick={() => disconnect(source)}>
+										<button type="button" className="link muted" onClick={() => void disconnect(source)}>
 											{t("disconnect")}
 										</button>
 									)}

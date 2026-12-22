@@ -291,6 +291,11 @@ var api = map[string]func(*call) (any, error){
 		return map[string]string{"code": c.createInvite(c.me)}, nil
 	},
 
+	"GET /api/tasks":         func(c *call) (any, error) { return c.tasks(), nil },
+	"POST /api/tasks":        (*call).savedTask,
+	"PATCH /api/tasks/{id}":  (*call).changedTask,
+	"DELETE /api/tasks/{id}": func(c *call) (any, error) { return done, c.deleteTask(c.id()) },
+
 	"GET /api/docs": func(c *call) (any, error) {
 		q := c.r.URL.Query()
 		var folder *string

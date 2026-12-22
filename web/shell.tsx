@@ -12,7 +12,7 @@ import { Pwa } from "./pwa.tsx";
 import { Sidebar } from "./sidebar.tsx";
 import { init, projectPath, state, update, waitingCount, useStore } from "./store.ts";
 import { parentOf, trail } from "./trail.ts";
-import { Icon, isPhone, usePhone } from "./ui.tsx";
+import { Doubts, Empty, Icon, isPhone, usePhone } from "./ui.tsx";
 
 /** Everything around the page: signing in, the navigation and notices. */
 export function Shell({ children }: { children: ReactNode }) {
@@ -21,6 +21,8 @@ export function Shell({ children }: { children: ReactNode }) {
 	const path = usePathname();
 	const id = useId();
 	const placed = useListBelow();
+	/** An open canvas takes the whole screen. Its arrow leads back to the others. */
+	const alone = path === "/mockups" && id !== null;
 	useNotifications();
 	useEffect(() => {
 		loadBars();
@@ -54,18 +56,24 @@ export function Shell({ children }: { children: ReactNode }) {
 		<>
 			<Pwa />
 			{(status === "loading" || (status === "ready" && !newKey && !placed)) && (
-				<p className="loading">{t("loading")}</p>
+				<p className="loading">{online || status !== "loading" ? t("loading") : ""}</p>
+			)}
+			{status === "loading" && !online && (
+				<div className="unreachable">
+					<Empty icon="status" title={t("noConnection")} hint={t("noConnectionHint")} />
+				</div>
 			)}
 			{status === "signedOut" && <Entry />}
 			{status === "ready" && newKey && <SaveKey value={newKey} />}
 			{status === "ready" && !newKey && placed && (
-				<div className="shell">
-					{!phone && <Sidebar />}
+				<div className={`shell ${alone && !phone ? "alone" : ""}`}>
+					{!phone && !alone && <Sidebar />}
 					<main>{children}</main>
-					{phone && !id && TABS.some((tab) => tab.to === path) && <Tabs path={path} />}
+					{phone && (!id || path === "/tasks") && TABS.some((tab) => tab.to === path) && <Tabs path={path} />}
 				</div>
 			)}
-			{!online && <Notice role="status" text={t("offline")} />}
+			<Doubts />
+			{!online && status !== "loading" && <Notice role="status" text={t("offline")} />}
 			{toast && <Notice role="alert" text={toast.text} action={toast.action} />}
 		</>
 	);
@@ -127,12 +135,13 @@ function useListBelow(): boolean {
 
 const TABS = [
 	{ to: "/", icon: "chat", text: "chatsTab" },
+	{ to: "/mockups", icon: "mockup", text: "mockups" },
 	{ to: "/waiting", icon: "inbox", text: "inboxTab" },
 	{ to: "/docs", icon: "doc", text: "docs" },
-	{ to: "/more", icon: "menu", text: "moreTab" },
+	{ to: "/tasks", icon: "task", text: "tasks" },
 ] as const;
 
-/** A phone's four lists. Going back from the others leads to the conversations. */
+/** A phone's lists, with what waits for me in the middle. Going back from the others leads to the chats. */
 function Tabs({ path }: { path: string }) {
 	const { boot } = useStore();
 	const count = waitingCount();
@@ -142,7 +151,7 @@ function Tabs({ path }: { path: string }) {
 			{TABS.map(({ to, icon, text }) => (
 				<Link
 					key={to}
-					className="tab"
+					className={`tab ${to === "/waiting" ? "main" : ""}`}
 					href={projectPath(to)}
 					replace={path !== "/"}
 					aria-current={path === to ? "page" : undefined}

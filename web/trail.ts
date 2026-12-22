@@ -29,15 +29,16 @@ export function follow(entries: Entries, leave: () => string): void {
 		replaceState.call(entries, { ...data, cowork: trail(entries) }, unused, url);
 }
 
-/** The list a page belongs to, when nothing else is under it. The four tabs belong to none. */
+/** The list a page belongs to, when nothing else is under it. The five tabs belong to none. */
 export function parentOf(address: string): string | null {
 	const { pathname, searchParams } = new URL(address, "http://app");
 	switch (pathname) {
 		case "/room":
 		case "/search":
+		case "/more":
 			return "/";
 		case "/mockups":
-			return searchParams.has("id") ? "/mockups" : "/more";
+			return searchParams.has("id") ? "/mockups" : null;
 		case "/docs":
 			return searchParams.has("id") ? "/docs" : null;
 		case "/pushes":

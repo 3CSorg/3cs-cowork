@@ -1,6 +1,15 @@
 "use client";
 
-import { type CSSProperties, createContext, memo, use, useEffect, useState } from "react";
+import {
+	type CSSProperties,
+	createContext,
+	memo,
+	use,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import Link from "next/link";
 import {
 	MAX_DEPTH,
@@ -14,24 +23,13 @@ import {
 	writes,
 } from "./design.ts";
 import { PickAgent } from "./dialogs.tsx";
+import { AddToTop, FirstTop } from "./first-top.tsx";
 import { ago, t } from "./i18n.ts";
 import { MOCKUP_ICONS } from "./icons.ts";
 import { LIMITS } from "./shared.ts";
 import type { Design, Mockup, MockupScreen, Shape } from "./shared.ts";
 import { api, attempt, nameOf, projectPath, useStore } from "./store.ts";
-import {
-	AddButton,
-	Choices,
-	Dialog,
-	Empty,
-	Field,
-	Form,
-	Top,
-	useGo,
-	useKept,
-	useKeptScroll,
-	usePhone,
-} from "./ui.tsx";
+import { Choices, Dialog, Empty, Field, Form, Icon, useGo, useKept, useKeptScroll, usePhone } from "./ui.tsx";
 
 // ---------- drawing ----------
 
@@ -252,7 +250,7 @@ export function MockupsView() {
 		<>
 			{mockup.screens === 1 ? t("oneScreen") : t("screenCount", { n: mockup.screens })}
 			{" · "}
-			{t("editedBy", { name: nameOf(mockup.updatedBy), time: ago(mockup.updatedAt) })}
+			{nameOf(mockup.updatedBy)}, {ago(mockup.updatedAt)}
 		</>
 	);
 	const none =
@@ -260,119 +258,96 @@ export function MockupsView() {
 		(archived ? (
 			<Empty title={t("noResults")} />
 		) : (
-			<Empty icon="mockup" title={t("noMockups")} hint={t("noMockupsHint")}>
-				{phone && (
-					<button type="button" onClick={() => setArchived(true)}>
-						{t("seeArchived")}
-					</button>
-				)}
-			</Empty>
+			<Empty icon="mockup" title={t("noMockups")} hint={t("noMockupsHint")}></Empty>
 		));
 
-	if (phone)
-		return (
-			<div className="page">
-				<Top back title={t("mockups")} />
-				<div className="scroll with-add" {...list}>
-					{archived && (
-						<p className="filtered">
-							<span className="grow">{t("showArchived")}</span>
-							<button type="button" className="link" onClick={() => setArchived(false)}>
-								{t("showAll")}
-							</button>
-						</p>
-					)}
-					{none}
-					<ul className="lines ruled">
-						{mockups?.map((mockup) => (
-							<li key={mockup.id}>
-								<Link className="line" href={projectPath(`/mockups?id=${mockup.id}`)}>
-									<span className="mini">
-										{mockup.design.screens[0] && (
-											<Thumbnail
-												design={mockup.design}
-												screen={mockup.design.screens[0]}
-												width={64}
-												height={64}
-											/>
-										)}
-									</span>
-									<span className="grow">
-										<span className="line-name wrap">{mockup.title}</span>
-										<span className="line-text wrap">{about(mockup)}</span>
-									</span>
-								</Link>
-							</li>
-						))}
-					</ul>
-					{!archived && !none && (
-						<button type="button" className="line muted" onClick={() => setArchived(true)}>
-							{t("seeArchived")}
-						</button>
-					)}
-				</div>
-				<AddButton label={t("add")} onClick={() => setDialog("add")} />
-				{dialog === "add" && (
-					<Choices
-						title={t("add")}
-						onClose={() => setDialog(null)}
-						items={[
-							{ icon: "mockup", label: t("newMockup"), action: () => setDialog("new") },
-							{ icon: "edit", label: t("drawWithAI"), action: () => setDialog("ai") },
-						]}
-					/>
-				)}
-				{add}
-			</div>
-		);
 	return (
 		<div className="page">
-			<header className="page-head row">
-				<h1 className="grow">{t("mockups")}</h1>
-				<button type="button" onClick={() => setDialog("ai")}>
-					{t("drawWithAI")}
-				</button>
-				<button type="button" className="primary" onClick={() => setDialog("new")}>
-					{t("newMockup")}
-				</button>
-			</header>
-			<div className="scroll">
-				<div className="column wide">
-					<div className="doc-tools">
-						<label className="check">
-							<input
-								type="checkbox"
-								checked={archived}
-								onChange={(event) => setArchived(event.currentTarget.checked)}
-							/>
-							{t("showArchived")}
-						</label>
-					</div>
+			{phone ? (
+				<FirstTop title={t("mockups")}>
+					<AddToTop label={t("add")} onClick={() => setDialog("add")} />
+				</FirstTop>
+			) : (
+				<header className="page-head row">
+					<h1 className="grow">{t("mockups")}</h1>
+					<button type="button" onClick={() => setDialog("ai")}>
+						{t("askAgent")}
+					</button>
+					<button type="button" className="primary" onClick={() => setDialog("new")}>
+						<Icon name="plus" />
+						{t("newMockup")}
+					</button>
+				</header>
+			)}
+			<div className="scroll" {...list}>
+				<div className="gallery-page">
+					{archived && <p className="muted shown-archived">{t("showArchived")}</p>}
 					{none}
-					<ul className="mockup-list">
-						{mockups?.map((mockup) => (
+					<ul className={`gallery ${(mockups?.length ?? 0) > 2 ? "led" : ""}`}>
+						{mockups?.map((mockup, index) => (
 							<li key={mockup.id}>
 								<Link href={projectPath(`/mockups?id=${mockup.id}`)}>
-									<span className="cover">
-										{mockup.design.screens[0] && (
-											<Thumbnail
-												design={mockup.design}
-												screen={mockup.design.screens[0]}
-												width={196}
-												height={150}
-											/>
-										)}
-									</span>
-									<span className="strong">{mockup.title}</span>
+									<Cover mockup={mockup} large={index === 0} />
+									<span className="cover-title">{mockup.title}</span>
 									<span className="muted">{about(mockup)}</span>
 								</Link>
 							</li>
 						))}
 					</ul>
+					{mockups && (
+						<button type="button" className="link archives" onClick={() => setArchived(!archived)}>
+							{t(archived ? "backToList" : "seeArchived")}
+						</button>
+					)}
 				</div>
 			</div>
+			{dialog === "add" && (
+				<Choices
+					title={t("add")}
+					onClose={() => setDialog(null)}
+					items={[
+						{ icon: "mockup", label: t("newMockup"), action: () => setDialog("new") },
+						{ icon: "edit", label: t("askAgent"), action: () => setDialog("ai") },
+					]}
+				/>
+			)}
 			{add}
 		</div>
+	);
+}
+
+/** The first screens of a canvas, as large as its place in the list allows. */
+function Cover({ mockup, large }: { mockup: Mockup; large: boolean }) {
+	const place = useRef<HTMLSpanElement>(null);
+	const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+	useLayoutEffect(() => {
+		const box = place.current;
+		if (!box) return;
+		const observer = new ResizeObserver(([entry]) => {
+			const { width, height } = entry!.contentRect;
+			setSize({ width: Math.round(width), height: Math.round(height) });
+		});
+		observer.observe(box);
+		return () => observer.disconnect();
+	}, []);
+	const screens = mockup.design.screens;
+	// Tall screens go side by side, as one alone would leave the cover empty.
+	const first = screens[0];
+	const tall = first && first.h > first.w;
+	const shown = tall ? screens.slice(0, size && size.width > 420 ? 3 : 2) : screens.slice(0, 1);
+	return (
+		<span className="cover" ref={place} data-large={large || undefined}>
+			{size &&
+				shown.map((screen) => (
+					<Thumbnail
+						key={screen.id}
+						design={mockup.design}
+						screen={screen}
+						width={(size.width - 12 * (shown.length - 1)) / shown.length}
+						height={size.height}
+					/>
+				))}
+		</span>
 	);
 }
 

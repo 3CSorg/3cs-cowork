@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { LIMITS } from "./shared.ts";
 import type { Doc, DocRevision, DocSummary } from "./shared.ts";
 import { BarEdge } from "./bars.tsx";
+import { AddToTop, FirstTop } from "./first-top.tsx";
 import { ago, fullDate, t, errorText } from "./i18n.ts";
 import { Changes } from "./changes.tsx";
 import { AskCheck } from "./dialogs.tsx";
@@ -23,7 +24,6 @@ import {
 	useStore,
 } from "./store.ts";
 import {
-	AddButton,
 	Choices,
 	Dialog,
 	Empty,
@@ -36,6 +36,7 @@ import {
 	useKept,
 	useKeptScroll,
 	usePhone,
+	sure,
 } from "./ui.tsx";
 
 function useFolders() {
@@ -230,7 +231,7 @@ function AddDocs({
 /** The list. On a wide screen it stays beside the open doc. */
 export function DocsView({ openId }: { openId: number | null }) {
 	const go = useGo();
-	const [dialog, setDialog] = useState<"new" | "import" | "add" | "filter" | null>(null);
+	const [dialog, setDialog] = useState<"new" | "import" | "add" | null>(null);
 	const phone = usePhone();
 	const list = useKeptScroll("docs", openId === null);
 	const folders = useFolders();
@@ -278,205 +279,117 @@ export function DocsView({ openId }: { openId: number | null }) {
 			}}
 		/>
 	);
-	if (phone)
-		return (
-			<div className="page docs-index">
-				<Top title={t("docs")} />
-				<div className="scroll with-add" {...list}>
-					<div className="finder">
-						<label className="search">
-							<Icon name="search" />
-							<input
-								type="search"
-								value={query}
-								placeholder={t("searchDocs")}
-								aria-label={t("searchDocs")}
-								onChange={(event) => setQuery(event.currentTarget.value)}
-							/>
-						</label>
-						<button
-							type="button"
-							className="square"
-							aria-label={t("filter")}
-							aria-pressed={archived || folder !== null}
-							onClick={() => setDialog("filter")}
-						>
-							<Icon name="filter" />
-						</button>
-					</div>
-					{(archived || folder !== null) && (
-						<p className="filtered">
-							<span className="grow">
-								{[folder === null ? "" : folder || t("unassigned"), archived ? t("showArchived") : ""]
-									.filter(Boolean)
-									.join(" · ")}
-							</span>
-							<button
-								type="button"
-								className="link"
-								onClick={() => {
-									setArchived(false);
-									update({ docFolder: null });
-								}}
-							>
-								{t("showAll")}
-							</button>
-						</p>
-					)}
-					{docs?.length === 0 &&
-						(query || archived || folder !== null ? (
-							<Empty title={t("noResults")} />
-						) : (
-							<Empty icon="doc" title={t("noDocs")} hint={t("noDocsHint")} />
-						))}
-					<ul className="lines ruled">
-						{docs?.map((doc) => (
-							<li key={doc.id}>
-								<Link className="line" href={projectPath(`/docs?id=${doc.id}`)}>
-									<Icon name="doc" />
-									<span className="grow">
-										<span className="line-name wrap">{doc.title}</span>
-										<span className="line-text wrap">
-											{doc.folder && `${doc.folder} · `}
-											{t("editedBy", { name: nameOf(doc.updatedBy), time: ago(doc.updatedAt) })}
-										</span>
-										{docDrafts.has(doc.id) && <span className="line-text draft">{t("draft")}</span>}
-										{doc.outdated.length > 0 && <span className="line-text doubt">{t("outdated")}</span>}
-									</span>
-								</Link>
-							</li>
-						))}
-					</ul>
-				</div>
-				<AddButton label={t("add")} onClick={() => setDialog("add")} />
-				{dialog === "add" && (
-					<Choices
-						title={t("add")}
-						onClose={() => setDialog(null)}
-						items={[
-							{ icon: "doc", label: t("newDoc"), action: () => setDialog("new") },
-							{ icon: "up", label: t("importMarkdown"), action: () => setDialog("import") },
-						]}
-					/>
-				)}
-				{dialog === "filter" && (
-					<Dialog title={t("filter")} className="choices" onClose={() => setDialog(null)}>
-						<ul>
-							{[null, ...new Set([...folders, ...(folder ? [folder] : [])]), ""].map((name) => (
-								<li key={name ?? "*"}>
-									<button
-										type="button"
-										className="line"
-										aria-pressed={name === folder}
-										onClick={() => {
-											update({ docFolder: name });
-											setDialog(null);
-										}}
-									>
-										<span className="grow">{name === null ? t("allFolders") : name || t("unassigned")}</span>
-										{name === folder && <Icon name="check" />}
-									</button>
-								</li>
-							))}
-							<li className="apart">
-								<label className="line">
-									<span className="grow">{t("archivedDocs")}</span>
-									<input
-										type="checkbox"
-										className="switch"
-										checked={archived}
-										onChange={(event) => setArchived(event.currentTarget.checked)}
-									/>
-								</label>
-							</li>
-						</ul>
-					</Dialog>
-				)}
-				{add}
-			</div>
-		);
+	const chosen = [...new Set([...folders, ...(folder ? [folder] : [])])];
+	const chips = chosen.length > 0 && (
+		<div className="filters" role="group" aria-label={t("docFolder")}>
+			{[null, ...chosen, ""].map((name) => (
+				<button
+					key={name ?? "*"}
+					type="button"
+					aria-pressed={name === folder}
+					onClick={() => update({ docFolder: name })}
+				>
+					{name === null ? t("allDocsShort") : name || t("unassigned")}
+				</button>
+			))}
+		</div>
+	);
 	return (
 		<div className="page docs-index">
-			<header className="page-head row">
-				<h1 className="grow">{t("docs")}</h1>
-				<button type="button" onClick={() => setDialog("import")}>
-					{t("importMarkdown")}
-				</button>
-				<button type="button" className="primary" onClick={() => setDialog("new")}>
-					{t("newDoc")}
-				</button>
-			</header>
-			<div className="scroll">
-				<div className="column">
-					<div className="doc-tools">
-						<select
-							className="folder-filter"
-							aria-label={t("docFolder")}
-							value={folder ?? "*"}
-							onChange={(e) => update({ docFolder: e.target.value === "*" ? null : e.target.value.slice(1) })}
-						>
-							<option value="*">{t("allFolders")}</option>
-							<option value=":">{t("unassigned")}</option>
-							{[...new Set([...folders, ...(folder ? [folder] : [])])].map((p) => (
-								<option key={p} value={":" + p}>
-									{p}
-								</option>
-							))}
-						</select>
-						<label className="search">
-							<Icon name="search" />
-							<input
-								type="search"
-								value={query}
-								placeholder={t("searchDocs")}
-								aria-label={t("searchDocs")}
-								onChange={(event) => setQuery(event.currentTarget.value)}
-							/>
-						</label>
-						<label className="check">
-							<input
-								type="checkbox"
-								checked={archived}
-								onChange={(event) => setArchived(event.currentTarget.checked)}
-							/>
-							{t("showArchived")}
-						</label>
-					</div>
+			{phone ? (
+				<FirstTop title={t("docs")}>
+					<AddToTop label={t("add")} onClick={() => setDialog("add")} />
+				</FirstTop>
+			) : (
+				<header className="page-head row">
+					<h1 className="grow">{t("docs")}</h1>
+					<button
+						type="button"
+						className="quiet square"
+						aria-label={t("importMarkdown")}
+						title={t("importMarkdown")}
+						onClick={() => setDialog("import")}
+					>
+						<Icon name="up" />
+					</button>
+					<button
+						type="button"
+						className="primary"
+						aria-label={t("newDoc")}
+						title={t("newDoc")}
+						onClick={() => setDialog("new")}
+					>
+						<Icon name="plus" />
+						{t("newShort")}
+					</button>
+				</header>
+			)}
+			<div className="scroll" {...list}>
+				<div className="docs-list">
+					<label className="search">
+						<Icon name="search" />
+						<input
+							type="search"
+							value={query}
+							placeholder={t("searchDocs")}
+							aria-label={t("searchDocs")}
+							onChange={(event) => setQuery(event.currentTarget.value)}
+						/>
+					</label>
+					{chips}
+					{archived && <p className="muted shown-archived">{t("archivedDocs")}</p>}
 					{docs?.length === 0 &&
 						(query || archived || folder !== null ? (
 							<Empty title={t("noResults")} />
 						) : (
 							<Empty icon="doc" title={t("noDocs")} hint={t("noDocsHint")} />
 						))}
-					<ul className="doc-list">
+					<ul className="lines">
 						{docs?.map((doc) => (
 							<li key={doc.id}>
 								<Link
+									className="line doc-line"
 									href={projectPath(`/docs?id=${doc.id}`)}
 									aria-current={doc.id === openId ? "page" : undefined}
 								>
-									<span className="row">
-										<Icon name="doc" />
-										<span className="strong grow">{doc.title}</span>
-										{doc.outdated.length > 0 && (
-											<span
-												className="tag doubt"
-												title={doc.outdated.map((change) => change.label).join(", ")}
-											>
-												{t("outdated")}
-											</span>
-										)}
-										{doc.folder && <span className="folder-tag">{doc.folder}</span>}
-									</span>
-									<span className="muted">
-										{t("editedBy", { name: nameOf(doc.updatedBy), time: ago(doc.updatedAt) })}
+									<span className="grow">
+										<span className="line-name wrap">
+											{doc.title} {doc.folder && <span className="chip">{doc.folder}</span>}
+										</span>
+										<span className="line-text wrap">
+											{nameOf(doc.updatedBy)}, {ago(doc.updatedAt)}{" "}
+											{docDrafts.has(doc.id) && <span className="chip accent">{t("draft")}</span>}
+											{doc.outdated.length > 0 && (
+												<span
+													className="chip warn"
+													title={doc.outdated.map((change) => change.label).join(", ")}
+												>
+													{t("outdated")}
+												</span>
+											)}
+										</span>
 									</span>
 								</Link>
 							</li>
 						))}
 					</ul>
+					{docs && (
+						<button type="button" className="link archives" onClick={() => setArchived(!archived)}>
+							{t(archived ? "backToList" : "seeArchivedDocs")}
+						</button>
+					)}
 				</div>
 			</div>
+			{dialog === "add" && (
+				<Choices
+					title={t("add")}
+					onClose={() => setDialog(null)}
+					items={[
+						{ icon: "doc", label: t("newDoc"), action: () => setDialog("new") },
+						{ icon: "up", label: t("importMarkdown"), action: () => setDialog("import") },
+					]}
+				/>
+			)}
 			{add}
 		</div>
 	);
@@ -503,6 +416,8 @@ const pathsIn = (covers: string) =>
 		.split("\n")
 		.map((path) => path.trim())
 		.filter(Boolean);
+
+const mayDiscard = () => sure(t("discardEdit"), t("discard"));
 
 export function DocView({ id }: { id: number }) {
 	const { docsVersion, docDrafts } = useStore();
@@ -617,7 +532,7 @@ export function DocView({ id }: { id: number }) {
 								>
 									{t("copyMine")}
 								</button>
-								<button type="button" onClick={() => confirm(t("discardEdit")) && setDraft(draftOf(doc))}>
+								<button type="button" onClick={async () => (await mayDiscard()) && setDraft(draftOf(doc))}>
 									{t("loadTheirs")}
 								</button>
 							</div>
@@ -649,7 +564,7 @@ export function DocView({ id }: { id: number }) {
 					/>
 				</div>
 				<div className="bottom-bar">
-					<button type="button" onClick={() => (!changed || confirm(t("discardEdit"))) && setDraft(null)}>
+					<button type="button" onClick={async () => (!changed || (await mayDiscard())) && setDraft(null)}>
 						{t("cancel")}
 					</button>
 					<button
@@ -839,7 +754,7 @@ export function DocView({ id }: { id: number }) {
 						<button
 							type="button"
 							className="quiet"
-							onClick={() => (!changed || confirm(t("discardEdit"))) && setDraft(null)}
+							onClick={async () => (!changed || (await mayDiscard())) && setDraft(null)}
 						>
 							{t("cancel")}
 						</button>

@@ -32,13 +32,14 @@ it("goes to the list a page belongs to after a direct link", () => {
 		"/search": "/",
 		"/docs?id=2": "/docs",
 		"/mockups?id=2": "/mockups",
-		"/mockups": "/more",
+		"/mockups": null,
 		"/pushes": "/more",
 		"/status": "/more",
 		"/people": "/more",
 		"/docs": null,
+		"/tasks": null,
 		"/waiting": null,
-		"/more": null,
+		"/more": "/",
 		"/": null,
 	});
 	for (const [page, parent] of parents) assert.equal(parentOf(page), parent, page);

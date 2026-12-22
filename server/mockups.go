@@ -366,7 +366,7 @@ func (b *toolbox) mockups() {
 	type listInput struct {
 		Search string `json:"search,omitempty" jsonschema:"Words from the title"`
 	}
-	add(b, "list_mockups", "Find mockups", "Lists this project's interface mockups, newest first.",
+	add(b, "list_mockups", "Find mockups", "Lists this project's interface mockups, which the app calls canvases (canevas in French), newest first.",
 		reads, nil, func(c *session, in listInput) (string, error) {
 			lines := []string{}
 			for _, m := range c.mockups(false) {

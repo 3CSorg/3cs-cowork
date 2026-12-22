@@ -165,6 +165,7 @@ func tools(h *Hub, key, base string, uploads *uploadLinkList) *mcp.Server {
 	b.talking()
 	b.automatic()
 	b.status()
+	b.planning()
 	b.pictures()
 	b.profile()
 	b.reading()

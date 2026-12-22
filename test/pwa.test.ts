@@ -23,7 +23,7 @@ test("the hub serves the installable export", async (t) => {
 	);
 	assert.deepEqual(
 		manifest.shortcuts.map((s: { url: string }) => s.url),
-		["/waiting", "/search", "/docs"],
+		["/waiting", "/search", "/docs", "/tasks"],
 	);
 	for (const [path, size] of [
 		["/icon-192.png", 192],
