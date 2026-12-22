@@ -8,24 +8,6 @@ import (
 	"time"
 )
 
-type downloadWriter struct {
-	*httptest.ResponseRecorder
-	deadline time.Time
-	onWrite  func()
-}
-
-func (w *downloadWriter) SetWriteDeadline(deadline time.Time) error {
-	w.deadline = deadline
-	return nil
-}
-
-func (w *downloadWriter) Write(body []byte) (int, error) {
-	if w.onWrite != nil {
-		w.onWrite()
-	}
-	return w.ResponseRecorder.Write(body)
-}
-
 func TestDownloadLimits(t *testing.T) {
 	s := &Server{hubs: &Hubs{dir: t.TempDir(), open: map[string]*Hub{}}, setupCode: "right"}
 	defer s.hubs.close()
@@ -43,22 +25,30 @@ func TestDownloadLimits(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatal(w.Body)
 	}
-	var download func(int)
-	download = func(active int) {
+	get := func() *http.Request {
 		r := httptest.NewRequest("GET", "/api/files/1", nil)
 		r.AddCookie(cookie)
-		w := &downloadWriter{ResponseRecorder: httptest.NewRecorder()}
-		if active < 8 {
-			w.onWrite = func() { download(active + 1) }
-		}
-		handler.ServeHTTP(w, r)
-		if active == 8 {
-			if w.Code != 503 {
-				t.Errorf("busy: %d", w.Code)
-			}
-		} else if w.Code != 200 || w.Body.String() != "hello" || !w.deadline.After(time.Now()) {
-			t.Errorf("download: %d, deadline %v", w.Code, w.deadline)
-		}
+		return r
 	}
-	download(0)
+	wait := downloadWait
+	defer func() { downloadWait = wait }()
+
+	// With every slot taken, a download waits. It goes on as soon as one is free, and gives up after a while.
+	for range cap(downloadSlots) {
+		downloadSlots <- struct{}{}
+	}
+	downloadWait = 50 * time.Millisecond
+	w = httptest.NewRecorder()
+	if handler.ServeHTTP(w, get()); w.Code != 503 {
+		t.Errorf("no slot: %d", w.Code)
+	}
+	downloadWait = 10 * time.Second
+	time.AfterFunc(50*time.Millisecond, func() { <-downloadSlots })
+	w = httptest.NewRecorder()
+	if handler.ServeHTTP(w, get()); w.Code != 200 || w.Body.String() != "hello" {
+		t.Errorf("after waiting: %d %s", w.Code, w.Body)
+	}
+	for len(downloadSlots) > 0 {
+		<-downloadSlots
+	}
 }

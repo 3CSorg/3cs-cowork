@@ -109,7 +109,14 @@ func (t *tx) filesOf(messageID int64) []File {
 	}, "SELECT id, name, kind, size FROM files WHERE message_id = ? ORDER BY position", messageID)
 }
 
-var downloadSlots = make(chan struct{}, 8)
+// Each download holds its file in memory, up to 10 MB. A chat full of pictures asks for many at once, so they
+// wait for their turn.
+var (
+	downloadSlots = make(chan struct{}, 24)
+	downloadWait  = 20 * time.Second
+)
+
+const downloadTime = 5 * time.Minute
 
 // file serves a file to the people who can read its message.
 func (s *Server) file(w http.ResponseWriter, r *http.Request) error {
@@ -121,7 +128,9 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request) error {
 	select {
 	case downloadSlots <- struct{}{}:
 		defer func() { <-downloadSlots }()
-	default:
+	case <-r.Context().Done():
+		return nil
+	case <-time.After(downloadWait):
 		return fail("busy", 503)
 	}
 	type stored struct {
@@ -158,7 +167,7 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// A file never changes, so browsers can keep it. Shared caches must not.
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2 * time.Minute))
+	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(downloadTime))
 	w.Write(file.body)
 	return nil
 }

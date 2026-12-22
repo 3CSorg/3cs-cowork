@@ -644,11 +644,14 @@ func (s *Server) githubHook(w http.ResponseWriter, r *http.Request) error {
 	if r.ContentLength > maxBody {
 		return fail("too_long", 413)
 	}
-	select {
-	case hookSlots <- struct{}{}:
-		defer func() { <-hookSlots }()
-	default:
-		return fail("busy", 503)
+	// Most deliveries are small. Only big ones take turns, because GitHub does not send a refused one again.
+	if r.ContentLength < 0 || r.ContentLength > 1<<20 {
+		select {
+		case hookSlots <- struct{}{}:
+			defer func() { <-hookSlots }()
+		default:
+			return fail("busy", 503)
+		}
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if errors.Is(err, os.ErrDeadlineExceeded) {
