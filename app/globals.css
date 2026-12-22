@@ -1050,6 +1050,19 @@ fieldset.field {
 	cursor: help;
 	font-size: 0.86rem;
 }
+.via {
+	min-height: 0;
+	max-width: 100%;
+	padding: 0 5px;
+	overflow: hidden;
+	border-radius: 5px;
+	color: var(--muted);
+	font-size: 0.86rem;
+	font-weight: inherit;
+	line-height: inherit;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 .tag.doubt {
 	border-color: currentcolor;
 	color: var(--warn);
@@ -3184,7 +3197,7 @@ dialog.profile {
 		min-height: 34px;
 		padding-inline: 12px;
 	}
-	:is(.link, .author, .avatar-button) {
+	:is(.link, .author, .via, .avatar-button) {
 		min-height: 0;
 	}
 	.square {

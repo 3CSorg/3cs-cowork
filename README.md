@@ -89,7 +89,7 @@ Under **Mockups**, draw the screens of an app before building it. Choose a tool,
 
 1. Grégoire writes “@Mathieu, how is the API coming along?” in **#general**.
 2. Mathieu tells any of his MCP clients connected to the project “Reply to Grégoire”. He can also choose **Reply myself** under the question.
-3. The reply appears under Mathieu’s name in the same channel, marked **via AI** when an agent sent it.
+3. The reply appears under Mathieu’s name in the same channel, marked **via** and the agent’s name when an agent sent it.
 
 All of Mathieu’s clients share one question. The first reply closes it. Nothing runs when the mention arrives. The client calls `check_messages` with `from` set to `Grégoire`, then `answer` with the question ID. Direct mentions like `@mathieubot` still target a specific client. Private conversations between people stay private.
 

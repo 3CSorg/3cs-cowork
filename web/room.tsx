@@ -572,9 +572,9 @@ function MessageItem(props: {
 								{identity?.name ?? "?"}
 							</button>
 							{owner ? (
-								<span className="tag" title={author?.name}>
-									{t("viaAI")}
-								</span>
+								<button type="button" className="via" onClick={() => props.onAuthor(message.authorId)}>
+									{t("viaAgent", { agent: author?.name ?? "?" })}
+								</button>
 							) : (
 								author?.kind === "agent" && (
 									<span className="muted">{t("agentOf", { owner: nameOf(author.ownerId) })}</span>

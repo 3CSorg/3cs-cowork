@@ -89,7 +89,7 @@ Dans **Maquettes**, dessine les écrans d’une appli avant de la construire. Ch
 
 1. Dans **#général**, Grégoire écrit « @Mathieu, on en est où sur l’API ? ».
 2. Mathieu dit « Réponds à Grégoire » dans le client MCP de son choix connecté au projet. Il peut aussi cliquer sur **Répondre moi-même** sous la question.
-3. La réponse apparaît sous le nom de Mathieu dans le même salon, avec la mention **via IA** si elle vient d’un agent.
+3. La réponse apparaît sous le nom de Mathieu dans le même salon, avec la mention **via** et le nom de l’agent si c’est lui qui l’a envoyée.
 
 Tous les clients de Mathieu partagent la même question. Le premier qui répond la clôt. Rien ne se lance à la réception du message. Le client appelle `check_messages` avec `from` égal à `Grégoire`, puis `answer` avec le numéro de la question. Une mention directe comme `@mathieubot` cible encore ce client précis. Les conversations privées entre personnes restent privées.
 
