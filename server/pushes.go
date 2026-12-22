@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"regexp"
 	"slices"
@@ -9,8 +10,23 @@ import (
 )
 
 const keptCommits = 20
+const maxPushCommits = 2048
+
+var tooManyCommits = fail("push_commit_limit", 413, "A push delivery can contain at most 2,048 commits.")
 
 var sha = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+
+// Decode only as many entries as we can keep. The enclosing Unmarshal already checked JSON syntax.
+func pushArray(raw json.RawMessage) (*json.Decoder, error) {
+	if len(raw) == 0 || string(raw) == "null" {
+		raw = []byte("[]")
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	if token, err := d.Token(); err != nil || token != json.Delim('[') {
+		return nil, fail("bad_request", 400)
+	}
+	return d, nil
+}
 
 // parseGitHub reads a GitHub `push` webhook. It returns nil for tags, deletions and pushes without commits.
 func parseGitHub(body []byte) (*Push, string, error) {
@@ -20,13 +36,7 @@ func parseGitHub(body []byte) (*Push, string, error) {
 		Deleted bool
 		Compare string
 		Pusher  struct{ Name string }
-		Commits []struct {
-			ID      string
-			Message string
-			Author  struct{ Name string }
-
-			Added, Modified, Removed []string
-		}
+		Commits json.RawMessage
 	}
 	if err := json.Unmarshal(body, &hook); err != nil {
 		return nil, "", fail("bad_request", 400, "The body is not a GitHub push.")
@@ -39,10 +49,41 @@ func parseGitHub(body []byte) (*Push, string, error) {
 		return nil, "", fail("bad_request", 400)
 	}
 	push := &Push{Branch: clip(branch, 200), Pusher: firstLine(hook.Pusher.Name)}
-	for _, c := range hook.Commits {
-		if sha.MatchString(c.ID) {
-			push.Commits = append(push.Commits, Commit{c.ID, firstLine(c.Author.Name), firstLine(c.Message)})
-			push.files = slices.Concat(push.files, c.Added, c.Modified, c.Removed)
+	commits, err := pushArray(hook.Commits)
+	if err != nil {
+		return nil, "", err
+	}
+	for i := 0; commits.More(); i++ {
+		if i >= maxPushCommits {
+			return nil, "", tooManyCommits
+		}
+		var c struct {
+			ID, Message              string
+			Author                   struct{ Name string }
+			Added, Modified, Removed json.RawMessage
+		}
+		if err := commits.Decode(&c); err != nil {
+			return nil, "", fail("bad_request", 400)
+		}
+		if !sha.MatchString(c.ID) {
+			continue
+		}
+		push.Commits = append(push.Commits, Commit{c.ID, firstLine(c.Author.Name), firstLine(c.Message)})
+		for _, paths := range []json.RawMessage{c.Added, c.Modified, c.Removed} {
+			if len(paths) == 0 || len(push.files) == keptFiles {
+				continue
+			}
+			files, err := pushArray(paths)
+			if err != nil {
+				return nil, "", err
+			}
+			for len(push.files) < keptFiles && files.More() {
+				var path string
+				if err := files.Decode(&path); err != nil {
+					return nil, "", fail("bad_request", 400)
+				}
+				push.files = append(push.files, path)
+			}
 		}
 	}
 	if len(push.Commits) == 0 {
@@ -52,6 +93,9 @@ func parseGitHub(body []byte) (*Push, string, error) {
 	slices.Reverse(push.Commits)
 	push.Commits = push.Commits[:min(len(push.Commits), keptCommits)]
 	if strings.HasPrefix(hook.Compare, "https://") {
+		if len(hook.Compare) > 4096 {
+			return nil, "", fail("push_url_limit", 413, "A push comparison link cannot exceed 4,096 bytes.")
+		}
 		push.URL = &hook.Compare
 	}
 	return push, hook.After, nil
@@ -61,18 +105,26 @@ func parseGitHub(body []byte) (*Push, string, error) {
 // four lines, then one commit per line, newest first, with fields split by \x1f. Lines that start with
 // \x1f are the files it touched.
 func parseHook(body []byte) (*Push, string, error) {
-	lines := strings.Split(string(body), "\n")
+	lines := strings.SplitN(string(body), "\n", 5)
 	if len(lines) < 4 || lines[0] == "" || newLine.MatchString(lines[0]) || !sha.MatchString(lines[1]) {
 		return nil, "", fail("bad_request", 400, "The push hook sent something unreadable.")
 	}
 	push := &Push{Branch: clip(lines[0], 200), Pusher: firstLine(lines[2])}
-	for _, line := range lines[4:] {
+	if len(lines) == 4 {
+		return nil, "", nil
+	}
+	for line := range strings.SplitSeq(lines[4], "\n") {
 		if file, ok := strings.CutPrefix(line, "\x1f"); ok && file != "" {
-			push.files = append(push.files, file)
+			if len(push.files) < keptFiles {
+				push.files = append(push.files, file)
+			}
 			continue
 		}
 		part := strings.SplitN(line, "\x1f", 3)
 		if len(part) == 3 && sha.MatchString(part[0]) {
+			if len(push.Commits) >= maxPushCommits {
+				return nil, "", tooManyCommits
+			}
 			push.Commits = append(push.Commits, Commit{part[0], firstLine(part[1]), firstLine(part[2])})
 		}
 	}
@@ -119,21 +171,40 @@ func parseActivity(body []byte, repo string) (*GitHubActivity, error) {
 }
 
 // receive takes a signed delivery from GitHub, the local push hook or the GitHub CLI script.
-func (t *tx) receive(sourceID int64, body []byte, header func(string) string) error {
-	source, ok := first(t, func(scan scanner) (s struct{ repo, secret string }) {
-		scan(&s.repo, &s.secret)
-		return s
-	}, "SELECT repo, secret FROM sources WHERE id = ? AND removed_at IS NULL", sourceID)
-	if !ok || !validSignature(source.secret, body, header("X-Hub-Signature-256")) {
+func (h *Hub) receive(sourceID int64, body []byte, header func(string) string) error {
+	type sourceInfo struct{ repo, secret string }
+	read := func(t *tx) (sourceInfo, error) {
+		source, ok := first(t, func(scan scanner) (s sourceInfo) {
+			scan(&s.repo, &s.secret)
+			return s
+		}, "SELECT repo, secret FROM sources WHERE id = ? AND removed_at IS NULL", sourceID)
+		if !ok {
+			return source, fail("bad_signature", 401)
+		}
+		return source, nil
+	}
+	source, err := ask(h, read)
+	if err != nil {
+		return err
+	}
+	if !validSignature(source.secret, body, header("X-Hub-Signature-256")) {
 		return fail("bad_signature", 401)
+	}
+	// Authentication and parsing run outside the project lock. Check the source again before writing.
+	save := func(write func(*tx) error) error {
+		return h.do(func(t *tx) error {
+			if current, err := read(t); err != nil || current != source {
+				return fail("bad_signature", 401)
+			}
+			return write(t)
+		})
 	}
 	if header("X-Cowork-Github") == "1" {
 		activity, err := parseActivity(body, source.repo)
 		if err != nil {
 			return err
 		}
-		t.saveActivity(sourceID, activity)
-		return nil
+		return save(func(t *tx) error { t.saveActivity(sourceID, activity); return nil })
 	}
 	parse := parseGitHub
 	if header("X-Cowork-Push") == "1" {
@@ -145,7 +216,7 @@ func (t *tx) receive(sourceID int64, body []byte, header func(string) string) er
 	if err != nil || push == nil {
 		return err
 	}
-	return t.savePush(sourceID, push, head)
+	return save(func(t *tx) error { return t.savePush(sourceID, push, head) })
 }
 
 func (t *tx) savePush(sourceID int64, push *Push, head string) error {
@@ -156,7 +227,9 @@ func (t *tx) savePush(sourceID int64, push *Push, head string) error {
 	if !isNew {
 		id, _ = value[int64](t, "SELECT id FROM pushes WHERE source_id = ? AND branch = ? AND head = ?", sourceID, push.Branch, head)
 	}
-	t.insertFiles(id, push.files) // Either delivery may be the one that knows them.
+	if err := t.insertFiles(id, push.files); err != nil { // Either delivery may be the one that knows them.
+		return err
+	}
 	if isNew {
 		saved, err := t.push(id)
 		if err != nil {

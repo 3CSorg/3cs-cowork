@@ -162,14 +162,25 @@ func readMockup(scan scanner) (m Mockup) {
 	return m
 }
 
-// mockups lists them, newest first, with only their first screen to show as a cover.
+const maxMockups = 1000
+
+// Keep the newest covers within a shared budget. The other mockups still have a title and screen count.
 func (t *tx) mockups(archived bool) []Mockup {
-	all := list(t, readMockup, selectMockups+"WHERE archived = ? ORDER BY updated_at DESC, id DESC", archived)
-	for i := range all {
-		all[i].Screens = len(all[i].Design.Screens)
-		all[i].Design.Screens = all[i].Design.Screens[:min(all[i].Screens, 1)]
-	}
-	return all
+	return list(t, func(scan scanner) (m Mockup) {
+		var cover string
+		scan(&m.ID, &m.Title, &m.Rev, &m.UpdatedBy, &m.UpdatedAt, &m.Archived, &m.Screens, &cover)
+		m.Design.Screens = []Screen{}
+		if cover != "" {
+			m.Design.Screens = []Screen{fromJSON[Screen](cover)}
+		}
+		return m
+	}, `WITH recent AS (
+			SELECT id, sum(octet_length(design)) OVER (ORDER BY updated_at DESC, id DESC) AS bytes
+			FROM mockups WHERE archived = ? ORDER BY updated_at DESC, id DESC LIMIT ?
+		)
+		SELECT id, title, rev, updated_by, updated_at, archived, coalesce(json_array_length(design, '$.screens'), 0),
+			CASE WHEN bytes <= ? THEN coalesce(json_extract(design, '$.screens[0]'), '') ELSE '' END
+		FROM recent JOIN mockups USING (id) ORDER BY updated_at DESC, id DESC`, archived, maxMockups, 4<<20)
 }
 
 func (t *tx) mockup(id int64) (Mockup, error) {
@@ -193,12 +204,15 @@ func (t *tx) mockupAt(id, rev int64) (Mockup, error) {
 
 // The design must have been checked.
 func (t *tx) createMockup(author Member, title string, design Design) (Mockup, error) {
+	if n, _ := value[int](t, "SELECT count(*) FROM mockups"); n >= maxMockups {
+		return Mockup{}, fail("mockup_limit", 413, "This project already has 1,000 mockups, including archived ones.")
+	}
 	at := now()
 	id := t.insert("INSERT INTO mockups (title, design, rev, updated_by, updated_at) VALUES (?, ?, 1, ?, ?)",
 		title, toJSON(design), author.ID, at)
 	t.exec("INSERT INTO mockup_revisions (mockup_id, rev, title, design, author_id, created_at) VALUES (?, 1, ?, ?, ?, ?)",
 		id, title, toJSON(design), author.ID, at)
-	return t.announceMockup(id)
+	return t.savedMockup(id, true)
 }
 
 // The canvas saves all the time. What one person draws within this time is one version in the history.
@@ -224,6 +238,14 @@ func (t *tx) saveMockup(author Member, id, baseRev int64, title string, design D
 	if joined == 0 {
 		t.exec(`INSERT INTO mockup_revisions (mockup_id, rev, title, design, author_id, note, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`, id, baseRev+1, title, data, author.ID, note, at)
+	}
+	return t.savedMockup(id, joined == 0)
+}
+
+func (t *tx) savedMockup(id int64, added bool) (Mockup, error) {
+	full, _ := value[bool](t, "SELECT (? AND count(*) > 20000) OR sum(octet_length(design)) > ? FROM mockup_revisions", added, int64(2)<<30)
+	if full {
+		return Mockup{}, fail("mockup_history_limit", 413, "This project's mockup history is full (2 GiB or 20,000 versions).")
 	}
 	return t.announceMockup(id)
 }

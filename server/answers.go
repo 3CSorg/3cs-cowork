@@ -324,10 +324,19 @@ func (c *session) describeAnswer(a Answered) string {
 
 const keptFiles = 1000
 
-func (t *tx) insertFiles(pushID int64, files []string) {
+func (t *tx) insertFiles(pushID int64, files []string) error {
+	// Deliveries for the same push share one allowance.
+	n, _ := value[int](t, "SELECT count(*) FROM push_files WHERE push_id = ?", pushID)
 	for _, file := range files[:min(len(files), keptFiles)] {
-		t.exec("INSERT OR IGNORE INTO push_files (push_id, path) VALUES (?, ?)", pushID, file)
+		if len(file) > 4096 {
+			return fail("push_path_limit", 413, "A pushed file path cannot exceed 4,096 bytes.")
+		}
+		if n >= keptFiles {
+			break
+		}
+		n += int(t.exec("INSERT OR IGNORE INTO push_files (push_id, path) VALUES (?, ?)", pushID, file))
 	}
+	return nil
 }
 
 var lineNumber = regexp.MustCompile(`(:\d+)+(-\d+)?$`) // They move around, so only the file counts.

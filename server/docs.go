@@ -144,6 +144,11 @@ func (t *tx) saveDoc(author Member, id, baseRev int64, next docEdit) (Doc, error
 func (t *tx) saved(id int64, author Member, note string) (Doc, error) {
 	t.exec(`INSERT INTO doc_revisions (doc_id, rev, title, body, folder, author_id, note, created_at)
 		SELECT id, rev, title, body, folder, ?, ?, updated_at FROM docs WHERE id = ?`, author.ID, note, id)
+	// SQLite can count bytes from the record header without loading the text. An error rolls back the edit too.
+	full, _ := value[bool](t, "SELECT count(*) > 50000 OR sum(octet_length(body)) > ? FROM doc_revisions", int64(2)<<30)
+	if full {
+		return Doc{}, fail("doc_limit", 413, "This project's doc history is full (2 GiB or 50,000 versions).")
+	}
 	return t.announceDoc(id)
 }
 

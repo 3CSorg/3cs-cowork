@@ -16,6 +16,8 @@ import (
 const (
 	maxFile         = 10 << 20 // bytes
 	maxFilesPerPost = 10
+	maxProjectFiles = 100000
+	maxUploadBytes  = 5 << 30
 )
 
 // Other types are only ever downloaded: SVG and HTML can carry scripts.
@@ -61,6 +63,11 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
 			return file, err
 		}
 		t.exec("DELETE FROM files WHERE message_id IS NULL AND created_at < ?", now()-day) // Never sent.
+		full, _ := value[bool](t, "SELECT count(*) >= ? OR coalesce(sum(size), 0) + ? > ? FROM files",
+			maxProjectFiles, file.Size, int64(maxUploadBytes))
+		if full {
+			return file, fail("upload_limit", 413, "This project has reached its upload limit (5 GiB or 100,000 files).")
+		}
 		file.ID = t.insert("INSERT INTO files (room_id, owner_id, name, kind, size, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
 			pathNumber(r, "id"), me.ID, file.Name, file.Kind, file.Size, body, now())
 		return file, nil

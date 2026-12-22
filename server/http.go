@@ -790,7 +790,7 @@ func (s *Server) hook(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return fail("too_long", 413)
 	}
-	err = h.do(func(t *tx) error { return t.receive(pathNumber(r, "id"), body, r.Header.Get) })
+	err = h.receive(pathNumber(r, "id"), body, r.Header.Get)
 	if err == nil {
 		reply(w, done, nil)
 	}
