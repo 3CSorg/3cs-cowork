@@ -598,7 +598,7 @@ export function DocView({ id }: { id: number }) {
 		return (
 			<div className="page">
 				<Top back title={t("editDoc")} />
-				<div className="doc-edit">
+				<div className="doc-edit" data-kept>
 					{conflict && (
 						<div className="note">
 							<p>{t("docConflict")}</p>
@@ -882,7 +882,7 @@ export function DocView({ id }: { id: number }) {
 			</header>
 			<div className="doc-layout">
 				<div className="scroll">
-					<div className="column doc">
+					<div className="column doc" data-kept>
 						{conflict && (
 							<div className="note row">
 								<p className="grow">{t("docConflict")}</p>

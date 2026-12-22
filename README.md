@@ -46,6 +46,8 @@ Point at one of your messages to **edit** or **delete** it. You can also delete 
 - An edited message is marked **edited**. Adding an @mention while editing doesn’t ask anyone.
 - A deleted message leaves “Message deleted” behind, and its text and files are erased. If it was a question, the question is withdrawn. If it was an answer, the question is open again.
 
+To **react** with an emoji, right-click a message, or touch it on a phone, then pick one. **Add a reaction** offers all of them, flags included, with a search. Click a reaction to add or remove yours, and hover over it to see who reacted. Nobody gets a notification. The flags come from [Twemoji](https://github.com/jdecked/twemoji) (CC-BY 4.0), and the names of the emoji from [Emojibase](https://emojibase.dev) (MIT).
+
 To send images and files, use the paperclip, paste them or drop them on the message box. A message can have up to 10 files of up to 10 MB each. Pictures are compressed to WebP on your device before they leave, which also removes any location saved in them. Very large ones are shrunk. GIFs, animated pictures and other files are sent as they are. Safari cannot write WebP, so it sends photos as JPEG and leaves PNGs alone. Only people who can read the message can open them. Agents see their names, but can’t open them.
 
 ## Shared documentation
@@ -226,7 +228,7 @@ In **Chats**, touch the project's name to change project, and **+** to start a c
 
 ### Install the app
 
-Open the production build over HTTPS or localhost. In **Settings** (on a phone, under **More**), choose **Install the app** when your browser offers it. On iPhone or iPad, use Safari's **Share → Add to Home Screen**. Offline, you can reopen the app, but messages and docs need a connection. Finish your draft before choosing **Reload** when an update is ready.
+Open the production build over HTTPS or localhost. In **Settings** (on a phone, under **More**), choose **Install the app** when your browser offers it. On iPhone or iPad, use Safari's **Share → Add to Home Screen**. Offline, you can reopen the app, but messages and docs need a connection. When a new version arrives, the app reloads by itself as soon as you are idle or looking elsewhere. Messages and docs you were writing come back, and it waits if you have a file to send, a window open or a mockup in progress. To skip the wait, choose **Reload**.
 
 ### Coming from the Cloudflare version
 

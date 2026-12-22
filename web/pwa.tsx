@@ -1,55 +1,95 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "./i18n.ts";
+import { canReload, reload, returnToPlace, watchActivity } from "./reload.ts";
 
 type InstallPrompt = Event & { prompt(): Promise<unknown> };
 let promptEvent: InstallPrompt | undefined;
 const changed = "cowork-install";
 
+/** Installs the service worker, and moves to new versions by itself. The button is for those who are busy. */
 export function Pwa() {
-	const [waiting, setWaiting] = useState<ServiceWorker>();
+	const [late, setLate] = useState(false);
+	const now = useRef(() => {});
 	useEffect(() => {
 		if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
-		function capture(event: Event) {
-			event.preventDefault();
-			promptEvent = event as InstallPrompt;
-			window.dispatchEvent(new Event(changed));
-		}
-		function installed() {
-			promptEvent = undefined;
-			window.dispatchEvent(new Event(changed));
-		}
-		window.addEventListener("beforeinstallprompt", capture);
-		window.addEventListener("appinstalled", installed);
-		navigator.serviceWorker
-			.register("/sw.js", { updateViaCache: "none" })
-			.then((reg) => {
-				function check() {
-					if (reg.waiting && navigator.serviceWorker.controller) setWaiting(reg.waiting);
-				}
+		const { serviceWorker } = navigator;
+		const watching = new AbortController();
+		const { signal } = watching;
+		let reg: ServiceWorkerRegistration | undefined;
+		/** Another tab already moved to the new version. */
+		let behind = false;
+		let since = 0;
+		let asked = false;
+
+		const move = () => {
+			if (behind || !reg?.waiting) return reload();
+			// The page reloads once the new version is in charge.
+			reg.waiting.postMessage("activate");
+		};
+		const check = () => {
+			if (!behind && !(reg?.waiting && serviceWorker.controller)) return;
+			since ||= Date.now();
+			if (asked ? behind : canReload()) move();
+			else if (Date.now() - since > 15_000) setLate(true);
+		};
+		now.current = () => {
+			asked = true;
+			move();
+		};
+		const look = () => void reg?.update().catch(() => {});
+
+		addEventListener(
+			"beforeinstallprompt",
+			(event) => {
+				event.preventDefault();
+				promptEvent = event as InstallPrompt;
+				dispatchEvent(new Event(changed));
+			},
+			{ signal },
+		);
+		addEventListener(
+			"appinstalled",
+			() => {
+				promptEvent = undefined;
+				dispatchEvent(new Event(changed));
+			},
+			{ signal },
+		);
+		let controlled = serviceWorker.controller !== null;
+		serviceWorker.addEventListener(
+			"controllerchange",
+			() => {
+				// The first one takes charge of a page that is already up to date.
+				behind = controlled;
+				controlled = true;
 				check();
-				function watch() {
-					reg.installing?.addEventListener("statechange", check);
-				}
-				watch();
-				reg.addEventListener("updatefound", watch);
-				window.addEventListener("focus", () => void reg.update().catch(() => {}));
-			})
-			.catch(console.error);
+			},
+			{ signal },
+		);
+		serviceWorker.register("/sw.js", { updateViaCache: "none" }).then((found) => {
+			reg = found;
+			check();
+		}, console.error);
+		addEventListener("focus", look, { signal });
+		addEventListener("cowork-back", look, { signal });
+		document.addEventListener("visibilitychange", check, { signal });
+		const checking = setInterval(check, 1000);
+		const looking = setInterval(look, 30 * 60_000);
+		const stopWatching = watchActivity();
+		const stopReturning = returnToPlace();
 		return () => {
-			window.removeEventListener("beforeinstallprompt", capture);
-			window.removeEventListener("appinstalled", installed);
+			watching.abort();
+			clearInterval(checking);
+			clearInterval(looking);
+			stopWatching();
+			stopReturning();
 		};
 	}, []);
-	if (!waiting) return null;
-	function reload() {
-		if (waiting?.state === "activated" || waiting?.state === "redundant") return location.reload();
-		navigator.serviceWorker.addEventListener("controllerchange", () => location.reload(), { once: true });
-		waiting?.postMessage("activate");
-	}
+	if (!late) return null;
 	return (
-		<button type="button" className="pwa-update" onClick={reload}>
+		<button type="button" className="pwa-update" onClick={() => now.current()}>
 			{t("updateApp")}
 		</button>
 	);

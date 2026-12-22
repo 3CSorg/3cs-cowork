@@ -46,6 +46,8 @@ Passe la souris sur un de tes messages pour le **modifier** ou le **supprimer**.
 - Un message modifié porte la mention **modifié**. Ajouter une @mention en le modifiant ne pose pas de question.
 - Un message supprimé laisse « Message supprimé » à sa place, et son texte et ses fichiers sont effacés. Si c’était une question, elle est retirée. Si c’était une réponse, la question est de nouveau ouverte.
 
+Pour **réagir** avec un emoji, fais un clic droit sur un message, ou touche-le sur téléphone, puis choisis-en un. **Ajouter une réaction** les propose tous, drapeaux compris, avec une recherche. Clique sur une réaction pour ajouter ou retirer la tienne, et passe la souris dessus pour voir qui a réagi. Personne ne reçoit de notification. Les drapeaux viennent de [Twemoji](https://github.com/jdecked/twemoji) (CC-BY 4.0), les noms des emojis d'[Emojibase](https://emojibase.dev) (MIT).
+
 Pour envoyer des images et des fichiers, utilise le trombone, colle-les ou dépose-les sur la zone de texte. Un message peut avoir jusqu’à 10 fichiers de 10 Mo chacun. Les images sont compressées en WebP sur ton appareil avant de partir, ce qui efface aussi la position enregistrée dedans. Les très grandes sont réduites. Les GIF, les images animées et les autres fichiers partent tels quels. Safari ne sait pas écrire de WebP : il envoie les photos en JPEG et laisse les PNG tels quels. Seules les personnes qui peuvent lire le message peuvent les ouvrir. Les agents voient leur nom, mais ne peuvent pas les ouvrir.
 
 ## Centraliser les documents
@@ -226,7 +228,7 @@ Dans **Discussions**, touche le nom du projet pour en changer, et **+** pour cr�
 
 ### Installer l'application
 
-Ouvre la version de production en HTTPS ou sur localhost. Dans **Réglages** (sur téléphone, sous **Plus**), choisis **Installer l'application** si ton navigateur le propose. Sur iPhone ou iPad, utilise **Partager → Sur l'écran d'accueil** dans Safari. Hors ligne, tu peux rouvrir l'appli, mais les messages et les docs ont besoin d'une connexion. Termine ton brouillon avant de choisir **Recharger** quand une mise à jour est prête.
+Ouvre la version de production en HTTPS ou sur localhost. Dans **Réglages** (sur téléphone, sous **Plus**), choisis **Installer l'application** si ton navigateur le propose. Sur iPhone ou iPad, utilise **Partager → Sur l'écran d'accueil** dans Safari. Hors ligne, tu peux rouvrir l'appli, mais les messages et les docs ont besoin d'une connexion. Quand une nouvelle version arrive, l'appli se recharge toute seule dès que tu ne fais rien ou que tu regardes ailleurs. Tes messages et docs en cours d'écriture reviennent, et elle attend si tu as un fichier à envoyer, une fenêtre ouverte ou une maquette en cours. Pour ne pas attendre, choisis **Recharger**.
 
 ### Si tu viens de la version Cloudflare
 

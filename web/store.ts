@@ -136,6 +136,10 @@ export function isLocal(): boolean {
 // ---------- requests ----------
 
 const session = new AbortController();
+let writes = 0;
+
+/** Something is on its way to the server. */
+export const saving = (): boolean => writes > 0;
 
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
 	const headers = new Headers();
@@ -153,10 +157,13 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 		init.body = JSON.stringify(body ?? {});
 	}
 	let response: Response;
+	if (method !== "GET") writes += 1;
 	try {
 		response = await ((method === "GET" && takeEarly(path)) || fetch(`/api${path}`, init));
 	} catch {
 		throw new ApiError("server_error");
+	} finally {
+		if (method !== "GET") writes -= 1;
 	}
 	const data = (await response.json().catch(() => ({}))) as T & { error?: string };
 	// Early requests can finish after sign-out even though the other fetches were cancelled.
@@ -205,6 +212,13 @@ export function openProject(id: string): void {
 	// Only files not sent yet cannot follow.
 	leaving = ![...state.uploads.values()].some((files) => files.length > 0);
 	location.replace("/?project=" + encodeURIComponent(id));
+}
+
+/** Opens the latest version on the same page, with what was being written. */
+export function reloadKeepingDrafts(): void {
+	if (state.boot) keepDrafts(sessionStorage, state.boot.space.id, state);
+	leaving = ![...state.uploads.values()].some((files) => files.length > 0);
+	location.reload();
 }
 
 /** What was being written is safe, so the browser has nothing to warn about. */
@@ -355,6 +369,8 @@ function listen(): void {
 		const missed = retry > 0;
 		retry = 0;
 		update({ online: true });
+		// The server restarts to change version.
+		if (missed) dispatchEvent(new Event("cowork-back"));
 		void (missed ? catchUp() : refresh());
 	};
 	ws.onmessage = (event) => {
@@ -391,10 +407,30 @@ async function refresh(): Promise<void> {
 	} catch {} // What is on screen stays, and the socket reports what comes next.
 }
 
+/** Loads again what a room was showing. Its messages stay on screen meanwhile, with any edit in progress. */
+async function reloadThread(roomId: number): Promise<void> {
+	const from = state.threads.get(roomId)?.list[0]?.id ?? 0;
+	let list: Message[] = [];
+	let more = true;
+	while (more && list.length < 500 && (list.length === 0 || list[0].id > from)) {
+		const before = list.length > 0 ? `?before=${list[0].id}` : "";
+		const page = await api<Message[]>("GET", `/rooms/${roomId}/messages${before}`);
+		list = [...page, ...list];
+		more = page.length === 50;
+	}
+	// What arrived while loading.
+	const newest = list.at(-1)?.id ?? 0;
+	const later = state.threads.get(roomId)?.list.filter((m) => m.id > newest) ?? [];
+	state.threads.set(roomId, { list: [...list, ...later], more });
+	update();
+}
+
 /** After a break, reloads what may have changed meanwhile. */
 async function catchUp(): Promise<void> {
-	state.threads.clear();
-	await attempt(loadBoot);
+	await attempt(async () => {
+		await loadBoot();
+		await Promise.all([...state.threads.keys()].map(reloadThread));
+	});
 	update({ pushes: null, docsVersion: state.docsVersion + 1, mockupsVersion: state.mockupsVersion + 1 });
 }
 
