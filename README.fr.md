@@ -178,7 +178,7 @@ Chaque push sur `main` est testé et compilé par GitHub Actions, puis publié c
 
 Un push qui ne change que les guides (`*.md` à la racine) ou `deploy/` n'est pas déployé. Un push plus récent remplace celui qui est encore en cours.
 
-Les push tournent sur notre propre runner, étiqueté `pve2`. S'il est éteint, les déploiements l'attendent : mets `ubuntu-latest` dans `.github/workflows/deploy.yml` pour revenir aux machines de GitHub. Les pull requests tournent toujours sur les machines de GitHub, et celles de l'extérieur doivent d'abord être approuvées.
+Les push tournent sur notre propre runner, étiqueté `pve2`. S'il est éteint, les déploiements l'attendent : mets `ubuntu-latest` dans `.github/workflows/deploy.yml` pour revenir aux machines de GitHub. Les pull requests tournent sur les machines de GitHub, mais une pull request peut changer ça dans sa propre copie du workflow. Sur GitHub, exige une approbation pour tous les contributeurs extérieurs, et lis tout changement dans `.github/` avant d'approuver une exécution.
 
 Sur GitHub, **Deploy** passe au rouge quand une version n'a pas pu être mise en ligne, si le secret `SITE_URL` contient l'adresse du site. Sur le serveur, `journalctl -u cowork-update` dit pourquoi.
 
