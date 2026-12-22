@@ -232,6 +232,26 @@ textarea {
 	font-size: 0.93rem;
 	padding-inline: 8px;
 }
+/* Room for the bold name, so that choosing one never moves the others. */
+.clients button::after {
+	display: block;
+	height: 0;
+	overflow: hidden;
+	visibility: hidden;
+	content: attr(data-text) / "";
+	font-weight: 600;
+}
+/* All in the same place: the window keeps the height of the longest. */
+.client-steps {
+	display: grid;
+}
+.client-steps > * {
+	grid-area: 1 / 1;
+	min-width: 0;
+}
+.client-steps > .unseen {
+	visibility: hidden;
+}
 .segmented [aria-pressed="true"] {
 	background: var(--raised);
 	font-weight: 600;
