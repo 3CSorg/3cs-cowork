@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -108,11 +109,20 @@ func (t *tx) filesOf(messageID int64) []File {
 	}, "SELECT id, name, kind, size FROM files WHERE message_id = ? ORDER BY position", messageID)
 }
 
+var downloadSlots = make(chan struct{}, 8)
+
 // file serves a file to the people who can read its message.
 func (s *Server) file(w http.ResponseWriter, r *http.Request) error {
 	h, enter, err := s.enter(r)
 	if err != nil {
 		return err
+	}
+	// Reserve a slot before loading the body from SQLite and keep it through the write.
+	select {
+	case downloadSlots <- struct{}{}:
+		defer func() { <-downloadSlots }()
+	default:
+		return fail("busy", 503)
 	}
 	type stored struct {
 		name, kind string
@@ -148,6 +158,7 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// A file never changes, so browsers can keep it. Shared caches must not.
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2 * time.Minute))
 	w.Write(file.body)
 	return nil
 }
