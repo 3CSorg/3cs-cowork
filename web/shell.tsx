@@ -1,25 +1,27 @@
 "use client";
 
 import { useNotifications } from "./notify-settings.tsx";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { firstChannel, usePlace } from "./place.ts";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { loadBars } from "./bars.tsx";
 import { Entry, SaveKey } from "./entry.tsx";
 import { t } from "./i18n.ts";
+import { useId } from "./place.ts";
 import { Pwa } from "./pwa.tsx";
 import { Sidebar } from "./sidebar.tsx";
 import { init, projectPath, waitingCount, useStore } from "./store.ts";
-import { Icon, leaveOverlay, useBackFallback } from "./ui.tsx";
+import { parentOf, trail } from "./trail.ts";
+import { Icon, isPhone, usePhone } from "./ui.tsx";
 
-/** Everything around the page: signing in, the sidebar and notices. */
+/** Everything around the page: signing in, the navigation and notices. */
 export function Shell({ children }: { children: ReactNode }) {
 	const { status, newKey, online, toast, boot } = useStore();
-	const [menu, setMenu] = useState(false);
+	const phone = usePhone();
+	const path = usePathname();
+	const id = useId();
+	const placed = useListBelow();
 	useNotifications();
-	useBackFallback(menu, () => setMenu(false));
-	const place = usePlace();
-	useEffect(() => setMenu(false), [place]); // Such as after creating a channel from the drawer.
 	useEffect(() => {
 		loadBars();
 		init();
@@ -43,31 +45,6 @@ export function Shell({ children }: { children: ReactNode }) {
 			view.removeEventListener("scroll", resize);
 		};
 	}, []);
-	useEffect(() => {
-		if (!menu) return;
-		if (status !== "ready") {
-			setMenu(false);
-			return;
-		}
-		const wide = matchMedia("(min-width: 761px)");
-		const close = () => setMenu(false);
-		wide.addEventListener("change", close);
-		const previous = document.querySelector<HTMLElement>(".menu-button");
-		document.querySelector<HTMLElement>(".sidebar .space-name")?.focus();
-		// Android Back dismisses native dialogs first, then the drawer.
-		const watcher = typeof CloseWatcher !== "undefined" ? new CloseWatcher() : null;
-		watcher?.addEventListener("close", close);
-		const escape = (event: KeyboardEvent) => {
-			if (!watcher && event.key === "Escape" && !document.querySelector("dialog[open]")) close();
-		};
-		window.addEventListener("keydown", escape);
-		return () => {
-			watcher?.destroy();
-			wide.removeEventListener("change", close);
-			window.removeEventListener("keydown", escape);
-			if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
-		};
-	}, [menu, status]);
 	const unread = boot?.rooms.some((r) => r.lastMessageId > r.lastReadId);
 	useEffect(() => {
 		document.title = `${unread ? "• " : ""}${boot ? `${boot.space.name} · ` : ""}3CS Cowork`;
@@ -76,88 +53,105 @@ export function Shell({ children }: { children: ReactNode }) {
 	return (
 		<>
 			<Pwa />
-			{status === "loading" && <p className="loading">{t("loading")}</p>}
+			{(status === "loading" || (status === "ready" && !newKey && !placed)) && (
+				<p className="loading">{t("loading")}</p>
+			)}
 			{status === "signedOut" && <Entry />}
 			{status === "ready" && newKey && <SaveKey value={newKey} />}
-			{status === "ready" && !newKey && (
-				<div className={`shell ${menu ? "menu-open" : ""}`}>
-					<Sidebar
-						onNavigate={() => {
-							leaveOverlay();
-							setMenu(false);
-						}}
-					/>
-					{menu && (
-						<button type="button" className="scrim" aria-label={t("close")} onClick={() => setMenu(false)} />
-					)}
-					<main inert={menu}>
-						<button
-							type="button"
-							className="menu-button square"
-							aria-label={t("menu")}
-							aria-expanded={menu}
-							onClick={() => setMenu(true)}
-						>
-							<img src="/icon.svg" alt="" width="30" height="30" />
-						</button>
-						{children}
-					</main>
-					<Tabs open={() => setMenu(true)} menu={menu} />
+			{status === "ready" && !newKey && placed && (
+				<div className="shell">
+					{!phone && <Sidebar />}
+					<main>{children}</main>
+					{phone && !id && TABS.some((tab) => tab.to === path) && <Tabs path={path} />}
 				</div>
 			)}
-			{!online && (
-				<p className="toast" role="status">
-					{t("offline")}
-				</p>
-			)}
-			{toast && (
-				<p className="toast" role="alert">
-					{toast}
-				</p>
-			)}
+			{!online && <Notice role="status" text={t("offline")} />}
+			{toast && <Notice role="alert" text={toast} />}
 		</>
 	);
 }
 
-function Tabs({ open, menu }: { open: () => void; menu: boolean }) {
-	const { boot } = useStore();
-	const path = usePlace();
-	const count = waitingCount();
-	const lastRoom = useRef<string>(undefined);
-	const inRoom = path.startsWith("/room");
-	if (inRoom) lastRoom.current = path;
-	const tab = (to: string, icon: "inbox" | "chat" | "search" | "doc", text: string, badge?: ReactNode) => (
-		<Link
-			className="tab"
-			href={projectPath(to)}
-			aria-current={path === to ? "page" : undefined}
-			onClick={(event) => {
-				// From a conversation, this lists them all.
-				if (icon !== "chat" || !inRoom) return;
-				event.preventDefault();
-				open();
-			}}
-		>
-			<span className="tab-icon">
-				<Icon name={icon} />
-				{badge}
-			</span>
-			{text}
-		</Link>
-	);
+/** On a phone it goes over an open dialog, so what went wrong there can be read. */
+function Notice({ role, text }: { role: "status" | "alert"; text: string }) {
+	const notice = useRef<HTMLParagraphElement>(null);
+	useLayoutEffect(() => {
+		const shown = notice.current;
+		if (!shown || !isPhone() || role === "status") return;
+		shown.popover = "manual";
+		shown.showPopover();
+	}, [text]);
 	return (
-		<nav className="tabs" aria-label={t("menu")} inert={menu}>
-			{tab("/waiting", "inbox", t("inboxTab"), count > 0 && <span className="count">{count}</span>)}
-			{tab(
-				lastRoom.current ?? "/room?id=" + firstChannel(),
-				"chat",
-				t("chatsTab"),
-				boot?.rooms.some((r) => r.lastMessageId > r.lastReadId) && (
-					<span className="dot" role="img" aria-label={t("newMessages")} />
-				),
-			)}
-			{tab("/search", "search", t("search"))}
-			{tab("/docs", "doc", t("docs"))}
+		<p key={text} ref={notice} className="toast" role={role}>
+			{text}
+		</p>
+	);
+}
+
+/**
+ * A direct link or a notification opens one page alone. On a phone, this first puts its list under it, so that
+ * going back leads there instead of leaving the app. Returns whether the page can show.
+ */
+function useListBelow(): boolean {
+	const { status } = useStore();
+	const router = useRouter();
+	const address = usePathname() + useSearchParams();
+	const wanted = useRef("");
+	const [step, setStep] = useState<"list" | "page" | "done">(() =>
+		isPhone() && trail().depth === 0 && parentOf(location.href) ? "list" : "done",
+	);
+	useEffect(() => {
+		if (status !== "ready" || step === "done") return;
+		const here = location.pathname + location.search;
+		const list = parentOf(here);
+		if (step === "list" && list) {
+			wanted.current = here;
+			router.replace(projectPath(list));
+			setStep("page");
+		} else if (trail().depth > 0 || step === "list") setStep("done");
+		else if (here !== wanted.current) router.push(wanted.current);
+	}, [status, step, address]);
+	return step === "done";
+}
+
+const TABS = [
+	{ to: "/", icon: "chat", text: "chatsTab" },
+	{ to: "/waiting", icon: "inbox", text: "inboxTab" },
+	{ to: "/docs", icon: "doc", text: "docs" },
+	{ to: "/more", icon: "menu", text: "moreTab" },
+] as const;
+
+/** A phone's four lists. Going back from the others leads to the conversations. */
+function Tabs({ path }: { path: string }) {
+	const { boot } = useStore();
+	const count = waitingCount();
+	const unread = boot?.rooms.some((r) => r.lastMessageId > r.lastReadId);
+	return (
+		<nav className="tabs" aria-label={t("menu")}>
+			{TABS.map(({ to, icon, text }) => (
+				<Link
+					key={to}
+					className="tab"
+					href={projectPath(to)}
+					replace={path !== "/"}
+					aria-current={path === to ? "page" : undefined}
+					onClick={(event) => {
+						if (path === to) {
+							event.preventDefault();
+							document.querySelector("main .scroll")?.scrollTo({ top: 0, behavior: "smooth" });
+						} else if (to === "/" && trail().from === "/") {
+							event.preventDefault();
+							history.back();
+						}
+					}}
+				>
+					<span className="tab-icon">
+						<Icon name={icon} />
+						{to === "/waiting" && count > 0 && <span className="count">{count}</span>}
+						{to === "/" && unread && <span className="dot" role="img" aria-label={t("newMessages")} />}
+					</span>
+					{t(text)}
+				</Link>
+			))}
 		</nav>
 	);
 }

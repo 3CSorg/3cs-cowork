@@ -11,7 +11,12 @@ import (
 
 func readRoom(scan scanner) (r Room) {
 	var key *string
-	scan(&r.ID, &r.Kind, &r.Name, &r.Topic, &key, &r.LastMessageID, &r.LastReadID)
+	var last Preview
+	scan(&r.ID, &r.Kind, &r.Name, &r.Topic, &key, &r.LastReadID,
+		&last.ID, &last.AuthorID, &last.Body, &last.CreatedAt, &last.Deleted)
+	if last.ID > 0 {
+		r.LastMessageID, r.Last = last.ID, &last
+	}
 	r.BetweenIDs = []int64{}
 	if key != nil {
 		for part := range strings.SplitSeq(*key, ":") {
@@ -25,9 +30,12 @@ func readRoom(scan scanner) (r Room) {
 // visibleRooms finds the rooms a member can see. Channels are open to everyone here.
 func (t *tx) visibleRooms(viewerID int64, filter string, args ...any) []Room {
 	rooms := list(t, readRoom, `SELECT r.id, r.kind, r.name, r.topic, r.dm_key,
-		COALESCE((SELECT MAX(id) FROM messages WHERE room_id = r.id), 0),
-		COALESCE((SELECT last_id FROM reads WHERE room_id = r.id AND member_id = ?1), 0)
-		FROM rooms r WHERE (r.kind = 'channel' OR
+		COALESCE((SELECT last_id FROM reads WHERE room_id = r.id AND member_id = ?1), 0),
+		COALESCE(m.id, 0), COALESCE(m.author_id, 0),
+		SUBSTR(COALESCE(NULLIF(m.body, ''), (SELECT GROUP_CONCAT(name, ', ') FROM files WHERE message_id = m.id), ''), 1, 300),
+		COALESCE(m.created_at, 0), m.deleted_at IS NOT NULL
+		FROM rooms r LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE room_id = r.id)
+		WHERE (r.kind = 'channel' OR
 		EXISTS (SELECT 1 FROM room_members WHERE room_id = r.id AND member_id = ?1)) `+filter+` ORDER BY r.kind, r.id`,
 		append([]any{viewerID}, args...)...)
 	for i := range rooms {

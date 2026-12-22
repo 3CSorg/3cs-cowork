@@ -10,7 +10,7 @@ import { Changes } from "./changes.tsx";
 import { AddAgent, Profile } from "./dialogs.tsx";
 import { ago, clock, currentLang, dayLabel, fullDate, t } from "./i18n.ts";
 import { Files, Uploads, addFiles } from "./files.tsx";
-import { Markdown } from "./markdown.tsx";
+import { Markdown, plain } from "./markdown.tsx";
 import {
 	projectPath,
 	addMessages,
@@ -22,20 +22,42 @@ import {
 	memberById,
 	nameOf,
 	partner,
+	roomLabel,
 	roomTitle,
 	showToast,
 	state,
 	update,
 	useStore,
 } from "./store.ts";
-import { Avatar, ContextMenu, Dialog, Empty, Form, Icon, type MenuItem } from "./ui.tsx";
+import {
+	Avatar,
+	ContextMenu,
+	Dialog,
+	Empty,
+	Form,
+	Gone,
+	Icon,
+	type MenuItem,
+	Top,
+	isPhone,
+	isTouch,
+	keepSpot,
+	keptSpot,
+	usePhone,
+} from "./ui.tsx";
 
 export function RoomView({ id, target }: { id: number; target: number | null }) {
 	const { boot, threads } = useStore();
 	const room = boot?.rooms.find((r) => r.id === id);
 	const thread = threads.get(id);
 	const scroller = useRef<HTMLDivElement>(null);
+	/** At the end of the conversation, where new messages push the others up. */
 	const pinned = useRef(target === null);
+	/** The first unread message was on screen, so the ones scrolled past count as read. */
+	const reading = useRef(false);
+	/** Where the unread messages are, when they are not on screen. */
+	const [away, setAway] = useState<"up" | "down" | null>(null);
+	const phone = usePhone();
 	const [info, setInfo] = useState<number | null>(null);
 	const [touched, setTouched] = useState<number | null>(null);
 	const [firstUnread] = useState(room && room.lastReadId > 0 ? room.lastReadId : Number.MAX_SAFE_INTEGER);
@@ -46,41 +68,86 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 		}
 	}, [id, !thread]);
 
+	const me = boot?.me.id;
+	const unread = room ? (thread?.list.filter((m) => m.id > room.lastReadId && m.authorId !== me) ?? []) : [];
+
+	const fromEnd = (list: HTMLElement) => list.scrollHeight - list.scrollTop - list.clientHeight;
+
+	/** Goes to the end, or to the first unread message when what follows it does not fit on screen. */
+	const settle = () => {
+		const list = scroller.current;
+		if (!list) return;
+		list.scrollTop = list.scrollHeight;
+		const first = unread[0] && document.getElementById(`m-${unread[0].id}`);
+		const hidden = first ? list.getBoundingClientRect().top + 40 - first.getBoundingClientRect().top : 0;
+		if (hidden > 0) list.scrollTop -= hidden;
+		pinned.current = fromEnd(list) < 80;
+	};
+
+	/** Marks as read what is on screen, and nothing further. */
+	const see = () => {
+		const list = scroller.current;
+		if (!list || !room || !thread || document.visibilityState !== "visible") return;
+		pinned.current = fromEnd(list) < 80;
+		if (fromEnd(list) <= 24) {
+			setAway(null);
+			return markRead(room, Math.max(room.lastMessageId, thread.list.at(-1)?.id ?? 0));
+		}
+		const { top, bottom } = list.getBoundingClientRect();
+		const place = (message: Message) => {
+			const box = document.getElementById(`m-${message.id}`)?.getBoundingClientRect();
+			if (!box) return null;
+			if (box.top + Math.min(box.height, 60) > bottom) return "down";
+			return box.bottom < top ? "up" : "here";
+		};
+		const first = unread[0] ? place(unread[0]) : null;
+		if (first === "here") reading.current = true;
+		setAway(first === "up" && !reading.current ? "up" : "down");
+		const last = reading.current && unread.findLast((message) => place(message) !== "down");
+		if (last) markRead(room, last.id);
+	};
+
 	const loaded = thread !== undefined;
 	useEffect(() => {
-		if (loaded && target !== null) void jump(id, target);
+		if (loaded && target !== null && keptSpot(id) === undefined) void jump(id, target);
 	}, [loaded, target]);
 
 	useLayoutEffect(() => {
 		const list = scroller.current;
 		if (!list) return;
 		const observer = new ResizeObserver(() => {
-			if (pinned.current && matchMedia("(max-width: 760px)").matches) list.scrollTop = list.scrollHeight;
+			if (pinned.current && isPhone()) list.scrollTop = list.scrollHeight;
 		});
 		observer.observe(list);
 		return () => observer.disconnect();
 	}, [room?.id]);
-	const lastId = thread?.list.at(-1)?.id;
+	const last = thread?.list.at(-1);
+	const lastShown = useRef<number>(undefined);
 	useLayoutEffect(() => {
-		const element = scroller.current;
-		if (element && pinned.current) {
-			element.scrollTop = element.scrollHeight;
-		}
-	}, [lastId, thread?.list.at(-1)?.asks.length]);
+		const list = scroller.current;
+		if (!list || !last) return;
+		const before = lastShown.current;
+		const spot = before === undefined ? keptSpot(id) : undefined;
+		const sent = before !== undefined && before !== last.id && last.authorId === me;
+		lastShown.current = last.id;
+		if (spot !== undefined || sent) {
+			list.scrollTop = spot ?? list.scrollHeight;
+			pinned.current = fromEnd(list) < 80;
+		} else if (pinned.current && document.visibilityState === "visible") settle();
+	}, [last?.id, last?.asks.length]);
 
 	useEffect(() => {
-		const read = () => {
-			if (room && thread && document.visibilityState === "visible") {
-				markRead(room);
-			}
+		see();
+		const back = () => {
+			if (pinned.current && document.visibilityState === "visible") settle();
+			see();
 		};
-		read();
-		document.addEventListener("visibilitychange", read);
-		return () => document.removeEventListener("visibilitychange", read);
-	}, [lastId, room, room?.lastMessageId]);
+		document.addEventListener("visibilitychange", back);
+		return () => document.removeEventListener("visibilitychange", back);
+	}, [last?.id, room, room?.lastMessageId]);
 
 	if (!room) {
-		return <Empty title={t("emptyRoom")} />;
+		return phone ? <Gone /> : <Empty title={t("emptyRoom")} />;
 	}
 	const other = partner(room);
 	const canWrite = room.kind === "channel" || (other !== undefined && !other.removed);
@@ -99,10 +166,34 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 
 	const page = (
 		<div className="page room">
-			<header className="page-head">
-				<RoomHeading room={room} other={other} onInfo={setInfo} />
-				<RoomBell room={room} />
-			</header>
+			{phone ? (
+				<Top
+					back
+					title={
+						other ? (
+							<button type="button" className="heading-button" onClick={() => setInfo(other.id)}>
+								{other.name}
+							</button>
+						) : (
+							roomLabel(room.id)
+						)
+					}
+					sub={
+						<>
+							{boot?.space.name}
+							{room.topic && ` · ${room.topic}`}
+							{other?.kind === "agent" && ` · ${agentStatus(other)}`}
+						</>
+					}
+				>
+					<RoomBell room={room} />
+				</Top>
+			) : (
+				<header className="page-head">
+					<RoomHeading room={room} other={other} onInfo={setInfo} />
+					<RoomBell room={room} />
+				</header>
+			)}
 			<div
 				className="scroll messages"
 				ref={scroller}
@@ -111,8 +202,8 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 					if (pinned.current) event.currentTarget.scrollTop = event.currentTarget.scrollHeight;
 				}}
 				onScroll={(event) => {
-					const el = event.currentTarget;
-					pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+					keepSpot(id, event.currentTarget.scrollTop);
+					see();
 				}}
 			>
 				{thread?.more && (
@@ -136,7 +227,18 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 					/>
 				))}
 			</div>
+			{away && unread.length > 0 && (
+				<div className="more-below">
+					<button type="button" onClick={settle}>
+						<Icon name={away} />
+						{unread.length === 1 ? t("oneNewMessage") : t("newMessageCount", { n: unread.length })}
+					</button>
+				</div>
+			)}
 			<footer className="room-foot">
+				{phone && other?.kind === "agent" && other.ownerId !== me && (
+					<p className="audience">{t("dmVisible", { owner: nameOf(other.ownerId) })}</p>
+				)}
 				<InboxNote room={room} other={other} />
 				{room.exchange && <ExchangeBar room={room} />}
 				{canWrite && <Composer key={room.id} room={room} />}
@@ -153,6 +255,12 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 		page
 	);
 }
+
+const agentStatus = (agent: Member) =>
+	[
+		agent.ownerId === state.boot?.me.id ? t("yourAgent") : t("agentOf", { owner: nameOf(agent.ownerId) }),
+		agent.lastSeen ? t("lastSeen", { time: ago(agent.lastSeen) }) : t("neverSeen"),
+	].join(" · ");
 
 function RoomHeading(props: { room: Room; other: Member | undefined; onInfo: (id: number) => void }) {
 	const { room, other } = props;
@@ -174,9 +282,7 @@ function RoomHeading(props: { room: Room; other: Member | undefined; onInfo: (id
 				{room.topic}
 				{other?.kind === "agent" && (
 					<>
-						{mine ? t("yourAgent") : t("agentOf", { owner: nameOf(owner ?? null) })}
-						{" · "}
-						{other.lastSeen ? t("lastSeen", { time: ago(other.lastSeen) }) : t("neverSeen")}
+						{agentStatus(other)}
 						{!mine && ` · ${t("dmVisible", { owner: nameOf(owner ?? null) })}`}
 					</>
 				)}
@@ -331,13 +437,19 @@ function MessageItem(props: {
 		update();
 	};
 	const touching = useRef(false);
+	const phone = usePhone();
 	const canReply = props.canReply && !message.deleted;
 	const actions: MenuItem[] = [];
 	if (canReply) actions.push({ icon: "reply", label: t("reply"), action: reply });
 	if (canDelete && mine)
 		actions.push({ icon: "edit", label: t("editMessage"), action: () => setEditing(true) });
 	if (canDelete)
-		actions.push({ icon: "trash", label: t("deleteMessage"), action: () => void attempt(remove) });
+		actions.push({
+			icon: "trash",
+			label: t("deleteMessage"),
+			action: () => void attempt(remove),
+			danger: true,
+		});
 	const edited = message.editedAt !== null && !message.deleted && (
 		<span className="muted edited" title={fullDate(message.editedAt)}>
 			({t("edited")})
@@ -431,7 +543,7 @@ function MessageItem(props: {
 							onClick={() => void jump(message.roomId, message.replyTo ?? 0)}
 						>
 							<span className="muted">{t(message.kind === "answer" ? "answers" : "repliesTo")}</span>{" "}
-							{asked ? `${nameOf(asked.authorId)}: ${excerpt(asked)}` : "…"}
+							{asked ? `${nameOf(asked.authorId)}: ${quote(asked)}` : "…"}
 						</button>
 					)}
 					{message.deleted ? (
@@ -454,12 +566,12 @@ function MessageItem(props: {
 					)}
 				</div>
 				{actions.length > 0 && !editing && (
-					<div className="message-tools">
-						{actions.map(({ icon, label, action }) => (
+					<div className="message-tools" ref={props.touched ? revealTools : undefined}>
+						{actions.map(({ icon, label, action, danger }) => (
 							<button
 								key={icon}
 								type="button"
-								className="quiet square"
+								className={`quiet square ${phone && danger ? "danger apart" : ""}`}
 								aria-label={label}
 								title={label}
 								onClick={() => {
@@ -468,6 +580,7 @@ function MessageItem(props: {
 								}}
 							>
 								<Icon name={icon} />
+								{phone && !danger && <span>{t(icon === "edit" ? "edit" : "reply")}</span>}
 							</button>
 						))}
 					</div>
@@ -478,6 +591,12 @@ function MessageItem(props: {
 	);
 }
 
+/** The buttons of the last message on screen would otherwise open under the edge. */
+const revealTools = (tools: HTMLElement | null) => tools?.scrollIntoView({ block: "nearest" });
+
+/** What a message says, in a quote. A phone has no room for Markdown marks. */
+const quote = (message: Message) => (isPhone() ? plain(excerpt(message)) : excerpt(message));
+
 function EditMessage({ message, onClose }: { message: Message; onClose: () => void }) {
 	const [body, setBody] = useState(message.body);
 	const input = useRef<HTMLTextAreaElement>(null);
@@ -485,6 +604,12 @@ function EditMessage({ message, onClose }: { message: Message; onClose: () => vo
 		const end = message.body.length;
 		input.current?.focus();
 		input.current?.setSelectionRange(end, end);
+		if (!isPhone()) return;
+		// The keyboard takes half of the screen, and the text has to stay in what is left.
+		const reveal = () => input.current?.form?.scrollIntoView({ block: "nearest" });
+		reveal();
+		window.visualViewport?.addEventListener("resize", reveal);
+		return () => window.visualViewport?.removeEventListener("resize", reveal);
 	}, []);
 	return (
 		<Form
@@ -505,13 +630,13 @@ function EditMessage({ message, onClose }: { message: Message; onClose: () => vo
 				onKeyDown={(event) => {
 					if (event.nativeEvent.isComposing) return;
 					if (event.key === "Escape") onClose();
-					if (event.key === "Enter" && !event.shiftKey) {
+					if (event.key === "Enter" && !event.shiftKey && !isTouch()) {
 						event.preventDefault();
 						event.currentTarget.form?.requestSubmit();
 					}
 				}}
 			/>
-			<p className="hint">{t("editHint")}</p>
+			{!isTouch() && <p className="hint">{t("editHint")}</p>}
 		</Form>
 	);
 }
@@ -718,7 +843,7 @@ function Composer({ room }: { room: Room }) {
 		element.style.height = `${element.scrollHeight}px`;
 	}, [body]);
 	useEffect(() => {
-		if (matchMedia("(hover: hover)").matches) {
+		if (matchMedia("(hover: hover)").matches && !isPhone()) {
 			input.current?.focus();
 		}
 	}, []);
@@ -841,14 +966,14 @@ function Composer({ room }: { room: Room }) {
 				return;
 			}
 			const member = suggestions[choice];
-			if ((event.key === "Enter" || event.key === "Tab") && member) {
+			if (((event.key === "Enter" && !isTouch()) || event.key === "Tab") && member) {
 				event.preventDefault();
 				pick(member);
 				return;
 			}
 		}
 		if (event.key === "Escape" && replyTo) cancelReply();
-		if (event.key === "Enter" && !event.shiftKey) {
+		if (event.key === "Enter" && !event.shiftKey && !isTouch()) {
 			event.preventDefault();
 			void send();
 		}
@@ -903,58 +1028,60 @@ function Composer({ room }: { room: Room }) {
 				</div>
 			)}
 			{connecting && <AddAgent onClose={() => setConnecting(false)} />}
-			{past.length > 0 && (
-				<div className="past" role="status">
-					<p className="strong">{t("alreadyAnswered")}</p>
-					<ul>
-						{past.map(({ question, answer }) => (
-							<li key={answer.id}>
-								<Link href={projectPath(`/room?id=${answer.roomId}&m=${answer.id}`)}>
-									<span className="clamp">{excerpt(answer)}</span>
-									<span className="muted clamp one">
-										{nameOf(question.authorId)}: {excerpt(question)}
-									</span>
-								</Link>
-								{answer.outdated.length > 0 && <span className="tag">{t("outdated")}</span>}
-								{answer.isGuess && !answer.check && <span className="tag">{t("guess")}</span>}
-							</li>
-						))}
-					</ul>
-				</div>
-			)}
-			{addressed.length > 0 && body.trim() !== "" && (
-				<div className="composer-mode">
-					<div className="segmented" role="group">
-						{(["question", "lead"] as const).map((kind) => (
-							<button key={kind} type="button" aria-pressed={mode === kind} onClick={() => setMode(kind)}>
-								{t(kind)}
-							</button>
-						))}
+			<div className="composer-extras">
+				{past.length > 0 && (
+					<div className="past" role="status">
+						<p className="strong">{t("alreadyAnswered")}</p>
+						<ul>
+							{past.map(({ question, answer }) => (
+								<li key={answer.id}>
+									<Link href={projectPath(`/room?id=${answer.roomId}&m=${answer.id}`)}>
+										<span className="clamp">{excerpt(answer)}</span>
+										<span className="muted clamp one">
+											{nameOf(question.authorId)}: {excerpt(question)}
+										</span>
+									</Link>
+									{answer.outdated.length > 0 && <span className="tag">{t("outdated")}</span>}
+									{answer.isGuess && !answer.check && <span className="tag">{t("guess")}</span>}
+								</li>
+							))}
+						</ul>
 					</div>
-					<p className="hint">{t(mode === "lead" ? "leadHint" : questionHint, { names })}</p>
-				</div>
-			)}
-			{replyTo && (
-				<div className="replying">
-					<Icon name="reply" />
-					<div className="grow">
-						<p className="clamp one">
-							<span className="muted">{t("repliesTo")}</span> {nameOf(replyTo.authorId)}: {excerpt(replyTo)}
-						</p>
-						{answersQuestion(replyTo) && <p className="hint">{t("replyCloses")}</p>}
+				)}
+				{addressed.length > 0 && body.trim() !== "" && (
+					<div className="composer-mode">
+						<div className="segmented" role="group">
+							{(["question", "lead"] as const).map((kind) => (
+								<button key={kind} type="button" aria-pressed={mode === kind} onClick={() => setMode(kind)}>
+									{t(kind)}
+								</button>
+							))}
+						</div>
+						<p className="hint">{t(mode === "lead" ? "leadHint" : questionHint, { names })}</p>
 					</div>
-					<button
-						type="button"
-						className="quiet square"
-						aria-label={t("cancelReply")}
-						title={t("cancelReply")}
-						onClick={cancelReply}
-					>
-						<Icon name="close" />
-					</button>
-				</div>
-			)}
-			<Uploads roomId={room.id} />
+				)}
+				{replyTo && (
+					<div className="replying">
+						<Icon name="reply" />
+						<div className="grow">
+							<p className="clamp one">
+								<span className="muted">{t("repliesTo")}</span> {nameOf(replyTo.authorId)}: {quote(replyTo)}
+							</p>
+							{answersQuestion(replyTo) && <p className="hint">{t("replyCloses")}</p>}
+						</div>
+						<button
+							type="button"
+							className="quiet square"
+							aria-label={t("cancelReply")}
+							title={t("cancelReply")}
+							onClick={cancelReply}
+						>
+							<Icon name="close" />
+						</button>
+					</div>
+				)}
+				<Uploads roomId={room.id} />
+			</div>
 			<div className="composer-box">
 				<input
 					ref={picker}

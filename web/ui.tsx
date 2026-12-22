@@ -1,12 +1,14 @@
 "use client";
 
 import type { MouseEvent, ReactNode } from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
 import type { Member } from "./shared.ts";
-import { t } from "./i18n.ts";
+import { errorText, t } from "./i18n.ts";
 import type { TextKey } from "./i18n.ts";
-import { attempt, pictureUrl, state } from "./store.ts";
+import { ApiError, attempt, pictureUrl, projectPath, state } from "./store.ts";
+import { cameBack, parentOf, trail } from "./trail.ts";
 
 const ICONS = {
 	chat: "M2 3h12v8H7l-4 3v-3H2z",
@@ -19,6 +21,7 @@ const ICONS = {
 	menu: "M2.500 4.500h11M2.500 8h11M2.500 11.500h11",
 	close: "m4 4 8 8M12 4l-8 8",
 	back: "M9.500 3.500 5 8l4.500 4.500",
+	next: "M6.500 3.500 11 8l-4.500 4.500",
 	send: "M8 13V3.500M4 7.500l4-4 4 4",
 	inbox: "M2.500 9.500 4.500 3h7l2 6.500V13h-11zM2.500 9.500H6l1 1.500h2l1-1.500h3.500",
 	attach:
@@ -46,6 +49,14 @@ const ICONS = {
 	top: "M2.500 2.500h11M5 5h2v8H5zM9 5h2v5H9z",
 	middle: "M2.500 8H5M7 8h2M11 8h2.500M5 3.500h2v9H5zM9 5.500h2v5H9z",
 	bottom: "M2.500 13.500h11M5 3h2v8H5zM9 6h2v5H9z",
+	dots: "M3.500 8h.01M8 8h.01M12.500 8h.01",
+	filter: "M2.500 4.500h11M4.500 8h7M6.500 11.500h3",
+	bell: "M4 11V7a4 4 0 0 1 8 0v4l1 1.500H3zM6.800 14.200h2.400",
+	person: "M8 8a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M3 13.500a5 5 0 0 1 10 0",
+	folder: "M2.500 4h4L8 5.500h5.500V13h-11z",
+	check: "M3.500 8.500l3 3 6-7",
+	down: "M8 3v10M4 9l4 4 4-4",
+	up: "M8 13V3M4 7l4-4 4 4",
 	search: "M7 11.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9M10.500 10.500l3 3",
 } as const;
 
@@ -80,45 +91,168 @@ export function Avatar({ member, size = "" }: { member: Member | undefined; size
 	);
 }
 
-export function needsBackFallback() {
+// ---------- phones ----------
+
+/** The phone layout, also for a phone on its side. globals.css asks the same thing. */
+const PHONE = "(max-width: 760px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px)";
+
+export const isPhone = () => typeof window !== "undefined" && matchMedia(PHONE).matches;
+
+/** Whether this screen has a finger on it rather than a mouse. The Return key then starts a new line. */
+export const isTouch = () => matchMedia("(pointer: coarse)").matches;
+
+function watchPhone(changed: () => void): () => void {
+	const query = matchMedia(PHONE);
+	query.addEventListener("change", changed);
+	return () => query.removeEventListener("change", changed);
+}
+
+export function usePhone(): boolean {
+	return useSyncExternalStore(watchPhone, isPhone, () => false);
+}
+
+const kept = new Map<string, unknown>();
+
+/** Like useState, but on a phone it comes back as it was after opening something from the screen. */
+export function useKept<T>(name: string, initial: T) {
+	const [value, setValue] = useState<T>(() =>
+		isPhone() && kept.has(name) ? (kept.get(name) as T) : initial,
+	);
+	useEffect(() => void kept.set(name, value), [name, value]);
+	return [value, setValue] as const;
+}
+
+/** Starts a screen afresh the next time it opens. */
+export function forget(...names: string[]): void {
+	for (const name of names) kept.delete(name);
+}
+
+/** Keeps a list where it was, for coming back to it on a phone. `ready` says that its lines are there. */
+export function useKeptScroll(name: string, ready = true) {
+	const list = useRef<HTMLDivElement>(null);
+	const key = "scroll " + name;
+	useLayoutEffect(() => {
+		if (ready && list.current && isPhone()) list.current.scrollTop = (kept.get(key) as number) ?? 0;
+	}, [key, ready]);
+	return { ref: list, onScroll: () => void kept.set(key, list.current?.scrollTop ?? 0) };
+}
+
+/** Where a room was when it was left, if this is a return to it. */
+export const keptSpot = (room: number) =>
+	cameBack && isPhone() ? (kept.get("room " + room) as number | undefined) : undefined;
+export const keepSpot = (room: number, top: number) => void kept.set("room " + room, top);
+
+/** The bar at the top of a phone's screens. `back` is for those opened from another one. */
+export function Top(props: { title: ReactNode; sub?: ReactNode; back?: boolean; children?: ReactNode }) {
+	const router = useRouter();
 	return (
-		typeof CloseWatcher === "undefined" &&
-		typeof window !== "undefined" &&
-		matchMedia("(max-width: 760px)").matches
+		<header className={`top ${props.back ? "" : "first"}`}>
+			{props.back && (
+				<button
+					type="button"
+					className="quiet square"
+					aria-label={t("back")}
+					onClick={() => {
+						if (trail().depth > 0) history.back();
+						else router.replace(projectPath(parentOf(location.href) ?? "/"));
+					}}
+				>
+					<Icon name="back" />
+				</button>
+			)}
+			<div className="grow">
+				<h1>{props.title}</h1>
+				{props.sub && <p>{props.sub}</p>}
+			</div>
+			{props.children}
+		</header>
 	);
 }
 
-/** Call before closing a dialog to go to another page: undoing its history entry would cancel the move. */
-export function leaveOverlay() {
-	if (history.state?.coworkOverlay) history.replaceState(null, "");
+/** A phone's screen for something that no longer exists. */
+export function Gone() {
+	const router = useRouter();
+	return (
+		<div className="page">
+			<Top back title="" />
+			<Empty title={t("gone")}>
+				<button type="button" onClick={() => router.replace(projectPath(parentOf(location.href) ?? "/"))}>
+					{t("backToList")}
+				</button>
+			</Empty>
+		</div>
+	);
 }
 
+// ---------- layers over a page ----------
+
+function needsBackFallback() {
+	return typeof CloseWatcher === "undefined" && isPhone();
+}
+
+interface Layer {
+	/** Which one put this entry in the history, and how many there are up to it. */
+	coworkOverlay?: string;
+	coworkLayers?: number;
+}
+const layer = (): Layer => history.state ?? {};
+let layerId = 0;
+let topLayer: string | undefined;
+/** A layer that just closed, whose entry is still there. One opened in its place takes it over. */
+let closing: string | undefined;
+
 // Browsers without native close requests navigate on a Back gesture.
-export function useBackFallback(active: boolean, close: () => void) {
+export function useBackFallback(close: () => void) {
 	const latest = useRef(close);
 	latest.current = close;
 	useLayoutEffect(() => {
-		if (!active || !needsBackFallback()) return;
+		if (!needsBackFallback()) return;
 		const key = String(++layerId);
 		const url = location.href;
-		history.pushState({ coworkOverlay: key }, "");
+		const { coworkOverlay, coworkLayers = 0 } = layer();
+		if (closing && coworkOverlay === closing) history.replaceState({ coworkOverlay: key, coworkLayers }, "");
+		else history.pushState({ coworkOverlay: key, coworkLayers: coworkLayers + 1 }, "");
+		closing = undefined;
 
 		// Only the top layer handles Back.
 		const previous = topLayer;
 		topLayer = key;
 		const pop = () => {
-			if (topLayer === key && history.state?.coworkOverlay !== key) latest.current();
+			if (topLayer === key && layer().coworkOverlay !== key) latest.current();
 		};
 		window.addEventListener("popstate", pop);
 		return () => {
 			window.removeEventListener("popstate", pop);
 			if (topLayer === key) topLayer = previous;
-			if (location.href === url && history.state?.coworkOverlay === key) history.back();
+			if (location.href !== url || layer().coworkOverlay !== key) return;
+			closing = key;
+			setTimeout(() => {
+				if (closing !== key) return;
+				closing = undefined;
+				if (layer().coworkOverlay === key) history.back();
+			});
 		};
-	}, [active]);
+	}, []);
 }
-let layerId = 0;
-let topLayer: string | undefined;
+
+/** Opens a page of the project, from anywhere. Coming back then skips the dialog it was opened from. */
+export function useGo() {
+	const router = useRouter();
+	return async (path: string) => {
+		const { coworkLayers = 0 } = layer();
+		if (coworkLayers > 1)
+			await new Promise((resolve) => {
+				addEventListener("popstate", resolve, { once: true });
+				history.go(1 - coworkLayers);
+			});
+		if (coworkLayers > 0) {
+			history.replaceState(null, "");
+			router.replace(projectPath(path));
+		} else router.push(projectPath(path));
+	};
+}
+
+const WRITABLE = "textarea, input:is([type='text'], [type='password'], [type='search'])";
 
 /** Clicking outside closes it, unless that would lose a long text or, with `keep`, a key shown only once. */
 export function Dialog(props: {
@@ -129,7 +263,7 @@ export function Dialog(props: {
 	className?: string;
 }) {
 	const ref = useRef<HTMLDialogElement>(null);
-	useBackFallback(true, props.onClose);
+	useBackFallback(props.onClose);
 	const pressedOutside = useRef(false);
 	const isOutside = (event: MouseEvent) => {
 		const box = ref.current!.getBoundingClientRect();
@@ -140,13 +274,15 @@ export function Dialog(props: {
 		const dialog = ref.current;
 		dialog?.showModal();
 		// The browser would focus the close button first, and Return would then close the dialog.
-		dialog?.querySelector("input")?.focus();
+		if (!isPhone()) dialog?.querySelector("input")?.focus();
+		else (dialog?.querySelector<HTMLElement>(WRITABLE) ?? dialog)?.focus();
 		return () => dialog?.close();
 	}, []);
 	return (
 		<dialog
 			ref={ref}
 			className={props.className}
+			tabIndex={-1}
 			aria-label={props.title}
 			// Both ends of the click count, so selecting text past the edge does not close it.
 			onMouseDown={(event) => {
@@ -174,10 +310,30 @@ export function Dialog(props: {
 	);
 }
 
+/** What a “+” or a “…” offers on a phone, each choice with its name. */
+export function Choices(props: { title: string; items: MenuItem[]; onClose: () => void }) {
+	return (
+		<Dialog title={props.title} className="choices" onClose={props.onClose}>
+			<ul>
+				{props.items.map(({ icon, label, action, danger }) => (
+					<li key={label} className={danger ? "apart" : ""}>
+						<button type="button" className={`line ${danger ? "danger" : ""}`} onClick={action}>
+							<Icon name={icon} />
+							<span className="grow">{label}</span>
+						</button>
+					</li>
+				))}
+			</ul>
+		</Dialog>
+	);
+}
+
 export interface MenuItem {
 	icon: keyof typeof ICONS;
 	label: string;
 	action: () => void;
+	/** It cannot be undone, so it sits away from the others. */
+	danger?: boolean;
 }
 
 /** A menu where the pointer is. Anything done elsewhere closes it. */
@@ -305,6 +461,18 @@ export function Form(props: {
 	onCancel?: () => void;
 }) {
 	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState("");
+	/** On a phone the notice at the edge of the screen would be behind the dialog. */
+	const act = async () => {
+		if (!isPhone()) return void (await attempt(props.action));
+		setError("");
+		try {
+			await props.action();
+		} catch (failure) {
+			if (!(failure instanceof ApiError)) console.error(failure);
+			setError(errorText(failure instanceof ApiError ? failure.code : "server_error"));
+		}
+	};
 	return (
 		<form
 			onSubmit={(event) => {
@@ -313,10 +481,15 @@ export function Form(props: {
 					return;
 				}
 				setBusy(true);
-				void attempt(props.action).then(() => setBusy(false));
+				void act().then(() => setBusy(false));
 			}}
 		>
 			{props.children}
+			{error && (
+				<p role="alert" className="danger form-error">
+					{error}
+				</p>
+			)}
 			<div className="actions">
 				{props.onCancel && (
 					<button type="button" className="quiet" onClick={props.onCancel}>

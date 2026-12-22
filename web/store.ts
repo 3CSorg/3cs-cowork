@@ -1,6 +1,7 @@
 "use client";
 
 import { closeNotifications } from "./notify.ts";
+import { forgetDrafts, keepDrafts, takeDrafts } from "./drafts.ts";
 import { useSyncExternalStore } from "react";
 import type { Project, Bootstrap, HubEvent, Lang, Member, Message, Push, Room, Waiting } from "./shared.ts";
 import type { Upload } from "./files.tsx";
@@ -174,9 +175,14 @@ export function projectPath(path: string): string {
 /** Each tab pins reads, writes and its socket to the same project. A fresh page
  * discards the previous project's caches, component state and pending requests. */
 export function openProject(id: string): void {
+	if (state.boot) keepDrafts(sessionStorage, state.boot.space.id, state);
+	// Only files not sent yet cannot follow.
+	leaving = ![...state.uploads.values()].some((files) => files.length > 0);
 	location.replace("/?project=" + encodeURIComponent(id));
 }
 
+/** What was being written is safe, so the browser has nothing to warn about. */
+let leaving = false;
 let started = false;
 
 /** Called once by the app shell. */
@@ -185,6 +191,7 @@ export function init(): void {
 	started = true;
 	detectLang();
 	addEventListener("beforeunload", (event) => {
+		if (leaving) return;
 		const unsent =
 			[...state.drafts.values()].some((d) => d.trim()) ||
 			[...state.uploads.values()].some((files) => files.length > 0);
@@ -227,7 +234,7 @@ async function loadBoot(): Promise<void> {
 		url.searchParams.set("project", boot.space.id);
 		history.replaceState(history.state, "", url);
 	}
-	update({ boot });
+	update({ boot, ...takeDrafts(sessionStorage, boot.space.id) });
 	refreshWaiting();
 }
 
@@ -262,6 +269,7 @@ export function waitingCount(): number {
 
 export function signedOut(): void {
 	sessionStorage.removeItem("cowork-project");
+	forgetDrafts(sessionStorage);
 	const closing = socket;
 	socket = null;
 	closing?.close();
@@ -348,8 +356,6 @@ function apply(event: HubEvent): void {
 	switch (event.type) {
 		case "message": {
 			addMessages(event.message.roomId, [event.message]);
-			const room = boot.rooms.find((r) => r.id === event.message.roomId);
-			if (room) room.lastMessageId = Math.max(room.lastMessageId, event.message.id);
 			if (event.message.kind === "answer" || event.message.asks.length > 0) refreshWaiting();
 			break;
 		}
@@ -397,10 +403,18 @@ export function addRoom(room: Room): void {
 	if (!rooms) return;
 	const index = rooms.findIndex((r) => r.id === room.id);
 	if (index < 0) rooms.push(room);
-	else rooms[index] = room;
+	// The server may not know yet what was just read.
+	else rooms[index] = { ...room, lastReadId: Math.max(room.lastReadId, rooms[index].lastReadId) };
 }
 
 export function addMessages(roomId: number, messages: Message[], more?: boolean): void {
+	const room = state.boot?.rooms.find((r) => r.id === roomId);
+	const newest = messages.at(-1);
+	if (room && newest && newest.id >= room.lastMessageId) {
+		const { id, authorId, createdAt, deleted } = newest;
+		room.lastMessageId = id;
+		room.last = { id, authorId, createdAt, deleted, body: deleted ? "" : excerpt(newest) };
+	}
 	const thread = state.threads.get(roomId);
 	// Without a loaded thread, a single new message would hide the ones before it.
 	if (!thread && more === undefined) return;
@@ -419,14 +433,26 @@ export async function loadMessages(roomId: number, before?: number): Promise<voi
 	addMessages(roomId, messages, messages.length === 50);
 }
 
-export function markRead(room: Room): void {
-	if (room.lastReadId >= room.lastMessageId) return;
+const unsavedReads = new Map<number, number>();
+let readTimer = 0;
+
+/** Moves the mark up to the last message that was on screen. Scrolling moves it often, so the server hears less. */
+export function markRead(room: Room, messageId: number): void {
+	if (room.lastReadId >= messageId) return;
 	void closeNotifications(state.boot?.space.id + ":" + room.id).catch(() => {});
-	room.lastReadId = room.lastMessageId;
+	room.lastReadId = messageId;
+	unsavedReads.set(room.id, messageId);
 	update();
-	api("POST", `/rooms/${room.id}/read`, { messageId: room.lastMessageId })
-		.then(refreshWaiting)
-		.catch(() => {});
+	if (!readTimer) saveReads();
+}
+
+function saveReads(): void {
+	readTimer = 0;
+	if (unsavedReads.size === 0) return;
+	const saves = [...unsavedReads].map(([id, messageId]) => api("POST", `/rooms/${id}/read`, { messageId }));
+	unsavedReads.clear();
+	void Promise.allSettled(saves).then(refreshWaiting);
+	readTimer = window.setTimeout(saveReads, 300);
 }
 
 /** Opens the private chat with someone and returns its room. */

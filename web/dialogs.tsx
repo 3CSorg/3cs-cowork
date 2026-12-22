@@ -3,16 +3,15 @@
 import { NotifySettings } from "./notify-settings.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
-import { useRouter } from "next/navigation";
 import { InstallApp } from "./pwa.tsx";
 import { LIMITS } from "./shared.ts";
 import type { Member, Room } from "./shared.ts";
+import { addToDraft } from "./drafts.ts";
 import { adjustCrop, centredCrop, MAX_ZOOM, zoomOf } from "./crop.ts";
 import { LangPicker } from "./entry.tsx";
 import { ago, t, type TextKey } from "./i18n.ts";
 import { Markdown } from "./markdown.tsx";
 import {
-	projectPath,
 	api,
 	attempt,
 	addRoom,
@@ -31,14 +30,14 @@ import {
 	useStore,
 	type PictureKind,
 } from "./store.ts";
-import { Avatar, CopyBlock, Dialog, Field, Form, toneOf, leaveOverlay } from "./ui.tsx";
+import { Avatar, CopyBlock, Dialog, Field, Form, toneOf, useGo } from "./ui.tsx";
 
 interface Props {
 	onClose: () => void;
 }
 
 export function NewChannel({ onClose }: Props) {
-	const router = useRouter();
+	const go = useGo();
 	const [name, setName] = useState("");
 	const [topic, setTopic] = useState("");
 	return (
@@ -48,10 +47,9 @@ export function NewChannel({ onClose }: Props) {
 				onCancel={onClose}
 				action={async () => {
 					const room = await api<Room>("POST", "/rooms", { name, topic });
-					leaveOverlay();
-					onClose();
 					addRoom(room);
-					router.push(projectPath(`/room?id=${room.id}`));
+					await go(`/room?id=${room.id}`);
+					onClose();
 				}}
 			>
 				<Field
@@ -377,7 +375,7 @@ function EditProfile({ member, onDone }: { member: Member; onDone: () => void })
 
 /** A person or agent: who they are, and what you're allowed to do about them. */
 export function Profile({ id, onClose, edit = false }: Props & { id: number; edit?: boolean }) {
-	const router = useRouter();
+	const go = useGo();
 	const { boot } = useStore(); // New pictures arrive as an event.
 	const [key, setKey] = useState("");
 	const [editing, setEditing] = useState(edit);
@@ -401,9 +399,8 @@ export function Profile({ id, onClose, edit = false }: Props & { id: number; edi
 	};
 	const write = async () => {
 		const room = boot.rooms.find((r) => partner(r)?.id === id) ?? (await openDm(member));
-		leaveOverlay();
+		await go(`/room?id=${room.id}`);
 		onClose();
-		router.push(projectPath(`/room?id=${room.id}`));
 	};
 	return (
 		<Dialog title={member.name} className="profile" onClose={onClose} keep={key !== ""}>
@@ -451,11 +448,12 @@ export function Profile({ id, onClose, edit = false }: Props & { id: number; edi
 							<button
 								type="button"
 								title={t("replaceKeyHint")}
-								onClick={() =>
+								onClick={() => {
+									if (!confirm(t("replaceKeyConfirm", { name: member.name }))) return;
 									void attempt(async () => {
 										setKey((await api<{ key: string }>("POST", `/agents/${id}/key`)).key);
-									})
-								}
+									});
+								}}
 							>
 								{t("replaceKey")}
 							</button>
@@ -507,7 +505,10 @@ export function Settings({ onClose }: Props) {
 					<p>{t("newKeyHint")}</p>
 					<button
 						type="button"
-						onClick={() => void attempt(async () => setKey((await api<{ key: string }>("POST", "/key")).key))}
+						onClick={() => {
+							if (!confirm(t("newKeyConfirm"))) return;
+							void attempt(async () => setKey((await api<{ key: string }>("POST", "/key")).key));
+						}}
 					>
 						{t("newKey")}
 					</button>
@@ -533,15 +534,14 @@ export function Settings({ onClose }: Props) {
 
 /** Opens a chat with the chosen agent and the message ready to send. */
 export function PickAgent(props: { hint: TextKey; draft: string; onClose: () => void }) {
-	const router = useRouter();
+	const go = useGo();
 	const { boot, drafts } = useStore();
 	const agents = boot?.members.filter((m) => m.kind === "agent" && !m.removed) ?? [];
 	const choose = async (agent: Member) => {
 		const room = await openDm(agent);
-		drafts.set(room.id, props.draft);
-		leaveOverlay();
+		drafts.set(room.id, addToDraft(drafts.get(room.id), props.draft));
+		await go(`/room?id=${room.id}`);
 		props.onClose();
-		router.push(projectPath(`/room?id=${room.id}`));
 	};
 	return (
 		<>

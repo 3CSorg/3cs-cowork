@@ -2,7 +2,6 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Member, Room } from "./shared.ts";
 import { Projects } from "./projects.tsx";
@@ -11,13 +10,14 @@ import { BarEdge, FoldNav } from "./bars.tsx";
 import { t } from "./i18n.ts";
 import { projectPath, attempt, openDm, partner, roomTitle, useStore, waitingCount } from "./store.ts";
 import { usePlace } from "./place.ts";
-import { Avatar, Icon, needsBackFallback } from "./ui.tsx";
+import { Avatar, Icon, useGo } from "./ui.tsx";
 
 const unread = (room: Room | undefined) => room !== undefined && room.lastMessageId > room.lastReadId;
 
-export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
+/** The navigation of a wide screen. A phone has lists instead. */
+export function Sidebar() {
 	const { boot } = useStore();
-	const router = useRouter();
+	const go = useGo();
 	const path = usePlace();
 	const [dialog, setDialog] = useState<
 		"projects" | "channel" | "agent" | "invite" | "settings" | "profile" | null
@@ -39,10 +39,7 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 	const open = (member: Member) =>
 		void attempt(async () => {
 			const room = await openDm(member);
-			const to = projectPath(`/room?id=${room.id}`);
-			if (history.state?.coworkOverlay) router.replace(to);
-			else router.push(to);
-			onNavigate();
+			await go(`/room?id=${room.id}`);
 		});
 
 	return (
@@ -66,24 +63,24 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 			{dialog === "projects" && <Projects onClose={close} />}
 			<div className="nav-scroll">
 				<div className="nav-group">
-					<Item current={path} onVisit={onNavigate} to="/waiting" title={t("forYou")}>
+					<Item current={path} to="/waiting" title={t("forYou")}>
 						<Icon name="inbox" />
 						<span className="grow">{t("forYou")}</span>
 						{forMe > 0 && <span className="count">{forMe}</span>}
 					</Item>
-					<Item current={path} onVisit={onNavigate} to="/search" title={t("search")}>
+					<Item current={path} to="/search" title={t("search")}>
 						<Icon name="search" />
 						<span className="grow">{t("search")}</span>
 					</Item>
-					<Item current={path} onVisit={onNavigate} to="/docs" title={t("docs")}>
+					<Item current={path} to="/docs" title={t("docs")}>
 						<Icon name="doc" />
 						<span className="grow">{t("docs")}</span>
 					</Item>
-					<Item current={path} onVisit={onNavigate} to="/mockups" title={t("mockups")}>
+					<Item current={path} to="/mockups" title={t("mockups")}>
 						<Icon name="mockup" />
 						<span className="grow">{t("mockups")}</span>
 					</Item>
-					<Item current={path} onVisit={onNavigate} to="/pushes" title={t("pushes")}>
+					<Item current={path} to="/pushes" title={t("pushes")}>
 						<Icon name="push" />
 						<span className="grow">{t("pushes")}</span>
 					</Item>
@@ -93,7 +90,6 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 					{channels.map((room) => (
 						<Item
 							current={path}
-							onVisit={onNavigate}
 							key={room.id}
 							to={`/room?id=${room.id}`}
 							new={unread(room)}
@@ -142,7 +138,6 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 						{between.map((room) => (
 							<Item
 								current={path}
-								onVisit={onNavigate}
 								key={room.id}
 								to={`/room?id=${room.id}`}
 								new={unread(room)}
@@ -183,7 +178,6 @@ interface ItemProps {
 	title: string;
 	current: string;
 	new?: boolean;
-	onVisit: () => void;
 	children: ReactNode;
 }
 
@@ -191,11 +185,9 @@ function Item(props: ItemProps) {
 	return (
 		<Link
 			href={projectPath(props.to)}
-			replace={needsBackFallback()}
 			title={props.title}
 			className={`nav-item ${props.new ? "unread" : ""}`}
 			aria-current={props.current === props.to ? "page" : undefined}
-			onNavigate={props.onVisit}
 		>
 			{props.children}
 			{props.new && <span className="dot" role="img" aria-label={t("newMessages")} />}

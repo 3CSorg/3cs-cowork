@@ -2,14 +2,13 @@
 
 import { type CSSProperties, memo, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { FONT, LINE_HEIGHT, SIZES, look, newId } from "./design.ts";
 import { PickAgent } from "./dialogs.tsx";
 import { ago, t } from "./i18n.ts";
 import { LIMITS } from "./shared.ts";
 import type { Mockup, MockupScreen, Shape } from "./shared.ts";
 import { api, attempt, nameOf, projectPath, useStore } from "./store.ts";
-import { Dialog, Empty, Field, Form, leaveOverlay } from "./ui.tsx";
+import { Dialog, Empty, Field, Form, useGo } from "./ui.tsx";
 
 // ---------- drawing ----------
 
@@ -168,7 +167,7 @@ export function MockupsView() {
 }
 
 function NewMockup({ onClose }: { onClose: () => void }) {
-	const router = useRouter();
+	const go = useGo();
 	const [title, setTitle] = useState("");
 	const [size, setSize] = useState<keyof typeof SIZES>("phone");
 	return (
@@ -180,9 +179,8 @@ function NewMockup({ onClose }: { onClose: () => void }) {
 					const [w, h] = SIZES[size];
 					const screen: MockupScreen = { id: newId(), name: t("screenN", { n: 1 }), w, h, elements: [] };
 					const made = await api<Mockup>("POST", "/mockups", { title, design: { screens: [screen] } });
-					leaveOverlay();
+					await go(`/mockups?id=${made.id}`);
 					onClose();
-					router.push(projectPath(`/mockups?id=${made.id}`));
 				}}
 			>
 				<Field

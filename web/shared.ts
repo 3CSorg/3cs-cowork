@@ -51,8 +51,19 @@ export interface Room {
 	betweenIds: Array<number>;
 	lastMessageId: number;
 	lastReadId: number;
+	/** What the list of conversations shows. Nothing when no one has written yet. */
+	last: Preview | null;
 	/** For a chat between two agents: their latest exchange. */
 	exchange: Exchange | null;
+}
+
+/** The last message of a room, shortened. With no text, it names the files. */
+export interface Preview {
+	id: number;
+	authorId: number;
+	body: string;
+	createdAt: number;
+	deleted: boolean;
 }
 
 /**

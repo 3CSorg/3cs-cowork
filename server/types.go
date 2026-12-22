@@ -49,8 +49,19 @@ type Room struct {
 	BetweenIDs    []int64 `json:"betweenIds"`
 	LastMessageID int64   `json:"lastMessageId"`
 	LastReadID    int64   `json:"lastReadId"`
+	// What the list of conversations shows. Nothing when no one has written yet.
+	Last *Preview `json:"last"`
 	// For a chat between two agents: their latest exchange.
 	Exchange *Exchange `json:"exchange"`
+}
+
+// Preview is the last message of a room, shortened. With no text, it names the files.
+type Preview struct {
+	ID        int64  `json:"id"`
+	AuthorID  int64  `json:"authorId"`
+	Body      string `json:"body"`
+	CreatedAt int64  `json:"createdAt"`
+	Deleted   bool   `json:"deleted"`
 }
 
 // Exchange is two agents talking. It allows Max messages in all: 2 is a question and its answer.

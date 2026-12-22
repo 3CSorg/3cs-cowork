@@ -43,6 +43,12 @@ function toHtml(source: string): string {
 	});
 }
 
+/** The words on one line, without the marks, for quotes and previews. */
+export function plain(source: string): string {
+	const page = new DOMParser().parseFromString(toHtml(source).replaceAll("<br>", " "), "text/html");
+	return (page.body.textContent ?? "").replaceAll(/\s+/g, " ").trim();
+}
+
 export function Markdown({ source }: { source: string }) {
 	const html = useMemo(() => toHtml(source), [source]);
 	// Safe: toHtml sanitizes it.

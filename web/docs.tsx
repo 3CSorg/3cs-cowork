@@ -21,7 +21,7 @@ import {
 	update,
 	useStore,
 } from "./store.ts";
-import { Empty, Icon, Dialog, Field, leaveOverlay } from "./ui.tsx";
+import { Empty, Icon, Dialog, Field, useGo } from "./ui.tsx";
 
 function useFolders() {
 	const { docsVersion } = useStore();
@@ -199,7 +199,7 @@ function AddDocs({
 
 /** The list. On a wide screen it stays beside the open doc. */
 export function DocsView({ openId }: { openId: number | null }) {
-	const router = useRouter();
+	const go = useGo();
 	const [dialog, setDialog] = useState<"new" | "import" | null>(null);
 	const folders = useFolders();
 	const { docsVersion, docFolder: folder } = useStore();
@@ -323,13 +323,12 @@ export function DocsView({ openId }: { openId: number | null }) {
 				<AddDocs
 					importing={dialog === "import"}
 					close={() => setDialog(null)}
-					complete={(folder, id) => {
-						if (id) leaveOverlay();
+					complete={async (folder, id) => {
+						if (id) await go("/docs?id=" + id);
 						setDialog(null);
 						setQuery("");
 						setArchived(false);
 						update({ docFolder: folder || null, docsVersion: state.docsVersion + 1 });
-						if (id) router.push(projectPath("/docs?id=" + id));
 					}}
 				/>
 			)}

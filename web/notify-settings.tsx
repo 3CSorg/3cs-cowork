@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { currentLang, t, type TextKey } from "./i18n.ts";
 import { api, attempt, roomLabel, state, useStore, waitingCount } from "./store.ts";
 import {
@@ -18,10 +17,10 @@ import {
 	type Mode,
 } from "./notify.ts";
 import type { Room } from "./shared.ts";
-import { Dialog } from "./ui.tsx";
+import { Dialog, useGo } from "./ui.tsx";
 
 export function useNotifications() {
-	const router = useRouter();
+	const go = useGo();
 	const { status } = useStore();
 	const count = waitingCount();
 	useEffect(() => {
@@ -43,11 +42,11 @@ export function useNotifications() {
 				url.pathname === "/room" &&
 				url.searchParams.get("project") === state.boot?.space.id
 			)
-				router.push(url.pathname + url.search);
+				void go(url.pathname + url.search);
 		}
 		navigator.serviceWorker?.addEventListener("message", receive);
 		return () => navigator.serviceWorker?.removeEventListener("message", receive);
-	}, [status, router]);
+	}, [status]);
 }
 
 function Device() {
@@ -110,7 +109,7 @@ export function NotifySettings() {
 			<button type="button" onClick={() => setOpen(true)}>
 				{t("notifyChoose")}
 			</button>
-			{open && <Panel close={() => setOpen(false)} />}
+			{open && <NotifyPanel close={() => setOpen(false)} />}
 		</>
 	);
 }
@@ -159,12 +158,12 @@ export function RoomBell({ room }: { room: Room }) {
 					{mode === "none" && <path d="M2 2l20 20" />}
 				</svg>
 			</button>
-			{open && <Panel room={room} close={() => setOpen(false)} />}
+			{open && <NotifyPanel room={room} close={() => setOpen(false)} />}
 		</>
 	);
 }
 
-function Panel({ room, close }: { room?: Room; close: () => void }) {
+export function NotifyPanel({ room, close }: { room?: Room; close: () => void }) {
 	const [prefs, setPrefs] = useState<Preferences>();
 	const [failed, setFailed] = useState(false);
 	const [off, setOff] = useState(false);

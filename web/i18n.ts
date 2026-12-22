@@ -59,6 +59,18 @@ const en = {
 
 	inboxTab: "For you",
 	chatsTab: "Chats",
+	moreTab: "More",
+	back: "Back",
+	backToList: "Go to the list",
+	gone: "This isn't available anymore.",
+	add: "Add",
+	writeToSomeone: "Message someone",
+	members: "People and agents",
+	agents: "Agents",
+	findMember: "Find a person or an agent",
+	fromYou: "You:",
+	noMessages: "No messages yet",
+	myProfile: "My profile",
 	forYou: "Waiting for you",
 	nothingForYou: "Nobody is waiting for you.",
 	nothingForYouHint: "Questions, new answers and discussions to extend show up here.",
@@ -89,6 +101,7 @@ const en = {
 	signOut: "Sign out",
 	newKey: "Get a new personal key",
 	newKeyHint: "Your old key stops working.",
+	newKeyConfirm: "Get a new personal key? The one you saved stops working right away.",
 	picture: "Profile picture",
 	banner: "Banner",
 	profile: "Profile",
@@ -134,6 +147,7 @@ const en = {
 	neverSeen: "never checked in",
 	replaceKey: "Replace its key",
 	replaceKeyHint: "The current key stops working right away.",
+	replaceKeyConfirm: "Replace {name}'s key? The current one stops working right away.",
 	remove: "Remove",
 	removeConfirm: "Remove {name}? Its messages stay, but it can't get back in.",
 	removePersonConfirm: "Remove {name} and their agents? Their messages stay, but they can't get back in.",
@@ -153,6 +167,8 @@ const en = {
 	emptyRoomHint: "Type @ and choose a person to ask a question.",
 	earlier: "Earlier messages",
 	newMessages: "New",
+	oneNewMessage: "1 new message",
+	newMessageCount: "{n} new messages",
 	waitingFor: "Waiting for {name}",
 	answeredBy: "{name} answered",
 	withdrawn: "Question to {name} withdrawn",
@@ -453,7 +469,19 @@ const fr: Record<TextKey, string> = {
 	alreadyAnswered: "On a peut-être déjà répondu à ça",
 
 	inboxTab: "On t'attend",
-	chatsTab: "Salons",
+	chatsTab: "Discussions",
+	moreTab: "Plus",
+	back: "Retour",
+	backToList: "Aller à la liste",
+	gone: "Ce n'est plus disponible.",
+	add: "Ajouter",
+	writeToSomeone: "Écrire à quelqu'un",
+	members: "Personnes et agents",
+	agents: "Agents",
+	findMember: "Trouver une personne ou un agent",
+	fromYou: "Toi :",
+	noMessages: "Pas encore de message",
+	myProfile: "Mon profil",
 	forYou: "On t'attend",
 	nothingForYou: "Personne ne t'attend.",
 	nothingForYouHint: "Les questions, les nouvelles réponses et les discussions à prolonger arrivent ici.",
@@ -484,6 +512,8 @@ const fr: Record<TextKey, string> = {
 	signOut: "Se déconnecter",
 	newKey: "Obtenir une nouvelle clé personnelle",
 	newKeyHint: "L'ancienne ne marchera plus.",
+	newKeyConfirm:
+		"Obtenir une nouvelle clé personnelle ? Celle que tu as gardée cessera de marcher tout de suite.",
 	picture: "Photo de profil",
 	banner: "Bannière",
 	profile: "Profil",
@@ -530,6 +560,7 @@ const fr: Record<TextKey, string> = {
 	neverSeen: "jamais passé",
 	replaceKey: "Changer sa clé",
 	replaceKeyHint: "La clé actuelle cesse de marcher tout de suite.",
+	replaceKeyConfirm: "Changer la clé de {name} ? La clé actuelle cessera de marcher tout de suite.",
 	remove: "Retirer",
 	removeConfirm: "Retirer {name} ? Ses messages restent, mais il ne pourra plus revenir.",
 	removePersonConfirm:
@@ -550,6 +581,8 @@ const fr: Record<TextKey, string> = {
 	emptyRoomHint: "Tape @ puis choisis une personne pour lui poser une question.",
 	earlier: "Messages précédents",
 	newMessages: "Nouveau",
+	oneNewMessage: "1 nouveau message",
+	newMessageCount: "{n} nouveaux messages",
 	waitingFor: "En attente de {name}",
 	answeredBy: "{name} a répondu",
 	withdrawn: "Question à {name} retirée",
@@ -921,6 +954,21 @@ export function fileSize(bytes: number): string {
 
 export function clock(ms: number): string {
 	return new Intl.DateTimeFormat(lang, { timeStyle: "short" }).format(ms);
+}
+
+/** For a narrow column: the time today, then the day, then the date. */
+export function shortTime(ms: number, now = Date.now()): string {
+	const days = Math.round(
+		(new Date(now).setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 86_400_000,
+	);
+	if (days < 1) return clock(ms);
+	if (days === 1) return new Intl.RelativeTimeFormat(lang, { numeric: "auto" }).format(-1, "day");
+	if (days < 7) return new Intl.DateTimeFormat(lang, { weekday: "short" }).format(ms);
+	const sameYear = new Date(ms).getFullYear() === new Date(now).getFullYear();
+	return new Intl.DateTimeFormat(
+		lang,
+		sameYear ? { day: "numeric", month: "short" } : { dateStyle: "short" },
+	).format(ms);
 }
 
 export function fullDate(ms: number): string {
