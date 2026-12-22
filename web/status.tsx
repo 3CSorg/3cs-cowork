@@ -8,20 +8,25 @@ import { api, attempt, memberById, nameOf, useStore } from "./store.ts";
 import { Avatar, Empty, Icon, Top, useKeptScroll, usePhone } from "./ui.tsx";
 
 /** Agents seldom say that they were closed, so a task nobody updates stops counting as in progress. */
-const quiet = (work: Work) => Date.now() - work.updatedAt > LIMITS.workQuietMs;
+export const quiet = (work: Work) => Date.now() - work.updatedAt > LIMITS.workQuietMs;
 
 const PAGE = 10;
+
+/** Draws again now and then, for tasks to go quiet and times to move on with no event. */
+export function useTick(): void {
+	const [, tick] = useState(0);
+	useEffect(() => {
+		const timer = setInterval(() => tick((n) => n + 1), 30_000);
+		return () => clearInterval(timer);
+	}, []);
+}
 
 /** What every agent is working on, in their own words. They keep it up to date themselves. */
 export function StatusView() {
 	const { boot } = useStore();
 	const list = useKeptScroll("status");
-	const [, tick] = useState(0);
 	const [shown, setShown] = useState(PAGE);
-	useEffect(() => {
-		const timer = setInterval(() => tick((n) => n + 1), 30_000);
-		return () => clearInterval(timer);
-	}, []);
+	useTick();
 	if (!boot) return null;
 	const open = boot.works.filter((work) => work.state !== "done");
 	const live = open.filter((work) => !quiet(work));

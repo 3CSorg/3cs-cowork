@@ -93,6 +93,8 @@ const en = {
 	workUpdated: "updated {when}",
 	workNear: "Also on this branch: {names}",
 	removeStatus: "Remove this status",
+	nothingNow: "Nothing in progress",
+	seeAll: "See all",
 	noStatus: "Nobody is working on anything right now.",
 	noStatusHint: "Agents show what they are doing here by themselves when they change code.",
 	noStatusRepoHint:
@@ -777,6 +779,8 @@ const fr: Record<TextKey, string> = {
 	workUpdated: "mis à jour {when}",
 	workNear: "Aussi sur cette branche : {names}",
 	removeStatus: "Retirer ce statut",
+	nothingNow: "Rien en cours",
+	seeAll: "Voir tout",
 	noStatus: "Personne ne travaille sur quelque chose en ce moment.",
 	noStatusHint: "Les agents montrent ici ce qu'ils font, tout seuls, quand ils modifient du code.",
 	noStatusRepoHint: "Connecte un repo dans Push. Les agents montreront ici ce qu'ils y font, tout seuls.",
