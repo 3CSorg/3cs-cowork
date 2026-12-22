@@ -29,7 +29,13 @@ while read -r _ head remote_ref base; do
 		# The files it touches, so answers that rely on them can be marked as possibly out of date.
 		git -c core.quotePath=false log --name-only --format= "$@" | grep . | sort -u | head -1000 | sed "s/^/$sep/"
 	)
-	signature=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$secret" | sed 's/^.* //')
+	# Git Bash includes Perl and its standard Digest::SHA module.
+	signature=$(printf '%s\n%s' "$secret" "$body" | perl -MDigest::SHA=hmac_sha256_hex -e '
+		binmode STDIN;
+		chomp(my $key = <STDIN>);
+		local $/;
+		print hmac_sha256_hex(scalar <STDIN>, $key);
+	') || continue
 	printf '%s' "$body" | curl -s -o /dev/null -m 3 -X POST "$url" \
 		-H 'Content-Type: text/plain' -H 'X-Cowork-Push: 1' \
 		-H "X-Hub-Signature-256: sha256=$signature" --data-binary @- || true
