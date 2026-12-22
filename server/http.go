@@ -786,7 +786,24 @@ func (s *Server) hook(w http.ResponseWriter, r *http.Request) error {
 	if h == nil {
 		return fail("bad_signature", 401)
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 25<<20)) // GitHub's own limit
+	// The same limits as in githubHook, before and while reading the body.
+	http.NewResponseController(w).SetReadDeadline(time.Now().Add(time.Minute))
+	if !hookSignature.MatchString(r.Header.Get("X-Hub-Signature-256")) {
+		return fail("bad_signature", 401)
+	}
+	const maxBody = 25 << 20 // GitHub's own limit
+	if r.ContentLength > maxBody {
+		return fail("too_long", 413)
+	}
+	if r.ContentLength < 0 || r.ContentLength > 1<<20 {
+		select {
+		case hookSlots <- struct{}{}:
+			defer func() { <-hookSlots }()
+		default:
+			return fail("busy", 503)
+		}
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if err != nil {
 		return fail("too_long", 413)
 	}

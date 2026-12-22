@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -201,5 +202,46 @@ func TestMessageLimit(t *testing.T) {
 	wantLimit(t, say(1), "message_limit")
 	if err := say(2); err != nil {
 		t.Errorf("someone else: %v", err)
+	}
+}
+
+func TestProjectHookLimits(t *testing.T) {
+	s := &Server{hubs: &Hubs{dir: t.TempDir(), open: map[string]*Hub{}}}
+	defer s.hubs.close()
+	h, err := s.hubs.create(func(x *tx) error {
+		_, err := x.createSpace(fields{"name": "Alice", "spaceName": "Project"})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := s.handler(http.NotFoundHandler())
+	unread := readFunc(func([]byte) (int, error) {
+		t.Error("read a rejected body")
+		return 0, io.EOF
+	})
+	deliver := func(signature string, length int64) int {
+		r := httptest.NewRequest("POST", "/hooks/"+h.id+"/1", unread)
+		r.Header.Set("X-Hub-Signature-256", signature)
+		r.ContentLength = length
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w.Code
+	}
+	signature := "sha256=" + strings.Repeat("a", 64)
+	if code := deliver("sha256=abc", 10); code != 401 {
+		t.Errorf("bad signature: %d", code)
+	}
+	if code := deliver(signature, 26<<20); code != 413 {
+		t.Errorf("too long: %d", code)
+	}
+	for range cap(hookSlots) {
+		hookSlots <- struct{}{}
+	}
+	if code := deliver(signature, -1); code != 503 {
+		t.Errorf("busy: %d", code)
+	}
+	for len(hookSlots) > 0 {
+		<-hookSlots
 	}
 }
