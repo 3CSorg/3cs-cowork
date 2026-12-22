@@ -92,9 +92,29 @@ read -r released sum <"$work/release.txt"
 [ "$released" = "$version" ] && [[ $sum =~ ^[0-9a-f]{64}$ ]] || refuse "its release.txt is wrong"
 echo "$sum  $work/cowork.tgz" | sha256sum -c --quiet || { say "The download does not match. Trying again later."; exit 1; }
 new=$work/new
-mkdir "$new" && tar -C "$new" -xzf "$work/cowork.tgz" --no-same-owner || refuse "it cannot be unpacked"
+# Validate every entry before writing anything. Copy only file contents, never archive metadata.
+python3 - "$work/cowork.tgz" "$new" <<'PY' || refuse "it cannot be unpacked"
+import pathlib, shutil, sys, tarfile
+root = pathlib.Path(sys.argv[2])
+with tarfile.open(sys.argv[1], "r:gz") as archive:
+    for entry in archive.getmembers():
+        path = pathlib.Path(entry.name)
+        if (entry.type not in (tarfile.REGTYPE, tarfile.AREGTYPE, tarfile.DIRTYPE)
+                or entry.mode & 0o7000 or path.is_absolute() or ".." in path.parts
+                or not path.parts or path.parts[0] not in ("cowork", "out")):
+            sys.exit("Invalid release entry")
+    root.mkdir()
+    for entry in archive:
+        target = root / entry.name
+        if entry.isdir():
+            target.mkdir(parents=True, exist_ok=True)
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive.extractfile(entry) as source, target.open("xb") as dest:
+                shutil.copyfileobj(source, dest)
+PY
 [ "$(version_of "$new")" = "$version" ] && [ -f "$new/cowork" ] || refuse "files are missing"
-chmod -R a+rX "$new" && chmod 755 "$new" "$new/cowork"
+chmod -R u=rwX,go=rX "$new" && chmod 755 "$new/cowork" || exit 1
 
 # ---------- try it on a copy of the data, while the current version keeps running ----------
 
