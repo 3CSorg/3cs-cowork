@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -619,14 +620,37 @@ func (t *tx) saveActivity(sourceID int64, activity *GitHubActivity) {
 	t.broadcast(event{"type": "sources", "sources": t.sources()})
 }
 
+var (
+	hookSignature = regexp.MustCompile(`^sha256=[0-9a-fA-F]{64}$`)
+	hookSlots     = make(chan struct{}, 2)
+)
+
 // githubHook takes what GitHub reports about every connected repo, for all projects at once.
 func (s *Server) githubHook(w http.ResponseWriter, r *http.Request) error {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 25<<20)) // GitHub's own limit
+	http.NewResponseController(w).SetReadDeadline(time.Now().Add(time.Minute))
+	app := s.github.current()
+	signature := r.Header.Get("X-Hub-Signature-256")
+	if app == nil || app.WebhookSecret == "" || !hookSignature.MatchString(signature) {
+		return fail("bad_signature", 401)
+	}
+	const maxBody = 25 << 20 // GitHub's own limit
+	if r.ContentLength > maxBody {
+		return fail("too_long", 413)
+	}
+	select {
+	case hookSlots <- struct{}{}:
+		defer func() { <-hookSlots }()
+	default:
+		return fail("busy", 503)
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return fail("timeout", 408)
+	}
 	if err != nil {
 		return fail("too_long", 413)
 	}
-	app := s.github.current()
-	if app == nil || app.WebhookSecret == "" || !validSignature(app.WebhookSecret, body, r.Header.Get("X-Hub-Signature-256")) {
+	if !validSignature(app.WebhookSecret, body, signature) {
 		return fail("bad_signature", 401)
 	}
 	var hook struct {

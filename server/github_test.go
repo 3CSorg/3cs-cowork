@@ -19,7 +19,71 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+type hookWriter struct {
+	*httptest.ResponseRecorder
+	deadline time.Time
+}
+
+func (w *hookWriter) SetReadDeadline(deadline time.Time) error {
+	w.deadline = deadline
+	return nil
+}
+
+type readFunc func([]byte) (int, error)
+
+func (f readFunc) Read(p []byte) (int, error) { return f(p) }
+
+func TestGitHubHookLimits(t *testing.T) {
+	s := &Server{github: &GitHub{}}
+	handler := s.handler(http.NotFoundHandler())
+	deliver := func(signature string, body io.Reader) *hookWriter {
+		r := httptest.NewRequest("POST", "/hooks/github", body)
+		r.Header.Set("X-Hub-Signature-256", signature)
+		w := &hookWriter{ResponseRecorder: httptest.NewRecorder()}
+		handler.ServeHTTP(w, r)
+		return w
+	}
+	signature := "sha256=" + strings.Repeat("a", 64)
+	unread := readFunc(func([]byte) (int, error) {
+		t.Error("read a rejected body")
+		return 0, io.EOF
+	})
+	if w := deliver(signature, unread); w.Code != 401 {
+		t.Fatal(w.Code)
+	}
+	s.github.app = &githubApp{WebhookSecret: "test"}
+	for _, invalid := range []string{"", "sha256=abc", "sha256=" + strings.Repeat("x", 64)} {
+		if w := deliver(invalid, unread); w.Code != 401 {
+			t.Fatal(w.Code)
+		}
+	}
+	// Keep two reads in progress while a third delivery arrives.
+	second := readFunc(func([]byte) (int, error) {
+		if w := deliver(signature, unread); w.Code != 503 {
+			t.Errorf("busy: %d", w.Code)
+		}
+		return 0, io.EOF
+	})
+	deliver(signature, readFunc(func([]byte) (int, error) {
+		if w := deliver(signature, second); w.Code != 401 {
+			t.Errorf("second: %d", w.Code)
+		}
+		return 0, io.EOF
+	}))
+	body := "{}" + strings.Repeat(" ", (25<<20)-2)
+	mac := hmac.New(sha256.New, []byte("test"))
+	io.WriteString(mac, body)
+	w := deliver("sha256="+hex.EncodeToString(mac.Sum(nil)), strings.NewReader(body))
+	if w.Code != 200 || !w.deadline.After(time.Now()) {
+		t.Errorf("full delivery: %d, deadline %v", w.Code, w.deadline)
+	}
+	if w := deliver(signature, io.MultiReader(strings.NewReader(body), strings.NewReader(" "))); w.Code != 413 {
+		t.Errorf("oversize: %d", w.Code)
+	}
+}
 
 // fakeGitHub answers like GitHub for one app, one person and the repos they share.
 type fakeGitHub struct {
