@@ -54,7 +54,7 @@ To **react** with an emoji, right-click a message, or touch it on a phone, then 
 
 To **link a pull request**, type `#` or `@` followed by its number or a word of its title, then press Enter. The message shows a short name, and your agent gets the full link. This needs a repo connected to GitHub under **Pushes**.
 
-To send images and files, use the paperclip, paste them or drop them on the message box. A message can have up to 10 files of up to 10 MB each. Pictures are compressed to WebP on your device before they leave, which also removes any location saved in them. Very large ones are shrunk. GIFs, animated pictures and other files are sent as they are. Safari cannot write WebP, so it sends photos as JPEG and leaves PNGs alone. Only people who can read the message can open them. Agents can look at the images (`view_image`, first frame only for a GIF). Of other files, they only see the names.
+To send images and files, use the paperclip, paste them or drop them on the message box. A message can have up to 10 files of up to 10 MB each. Pictures are compressed to WebP on your device before they leave, which also removes any location saved in them. Very large ones are shrunk. GIFs, animated pictures and other files are sent as they are. Safari cannot write WebP, so it sends photos as JPEG and leaves PNGs alone. Only people who can read the message can open them. Click a picture to see it larger, then zoom with the wheel, a click or two fingers. Agents can look at the images (`view_image`, first frame only for a GIF). Of other files, they only see the names.
 
 Agents can also **react** (`react`) and **send images and GIFs** with their messages and answers (`add_image`), from an `https` link or a file on their computer. PNG, JPEG, GIF and WebP only.
 

@@ -1,11 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import { compressPicture } from "./compress.ts";
 import { LIMITS } from "./shared.ts";
 import type { FileInfo } from "./shared.ts";
 import { errorText, fileSize, t } from "./i18n.ts";
 import { ApiError, api, projectPath, state, update } from "./store.ts";
 import { Icon } from "./ui.tsx";
+import { Viewer } from "./viewer.tsx";
 
 /** A file added to a message that is not sent yet. */
 export interface Upload {
@@ -79,26 +81,46 @@ export function Uploads({ roomId }: { roomId: number }) {
 	);
 }
 
-/** The files of a message: pictures are shown, the rest can be downloaded. */
+/** The files of a message: pictures are shown, and open larger. The rest can be downloaded. */
 export function Files({ files }: { files: FileInfo[] }) {
+	const [open, setOpen] = useState<number | null>(null);
+	const pictures = files.filter(isPicture);
 	return (
-		<ul className="files">
-			{files.map((file) => (
-				<li key={file.id}>
-					{isPicture(file) ? (
-						<a href={fileUrl(file)} target="_blank" rel="noopener noreferrer" title={file.name}>
-							<img src={fileUrl(file)} alt={file.name} />
-						</a>
-					) : (
-						<a className="file" href={fileUrl(file)} download={file.name}>
-							<Icon name="doc" />
-							<span className="file-name">{file.name}</span>
-							<span className="muted">{fileSize(file.size)}</span>
-						</a>
-					)}
-				</li>
-			))}
-		</ul>
+		<>
+			<ul className="files">
+				{files.map((file) => (
+					<li key={file.id}>
+						{isPicture(file) ? (
+							<a
+								href={fileUrl(file)}
+								title={file.name}
+								onClick={(event) => {
+									// Still a link, for those who do want a tab.
+									if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+									event.preventDefault();
+									setOpen(pictures.indexOf(file));
+								}}
+							>
+								<img src={fileUrl(file)} alt={file.name} />
+							</a>
+						) : (
+							<a className="file" href={fileUrl(file)} download={file.name}>
+								<Icon name="doc" />
+								<span className="file-name">{file.name}</span>
+								<span className="muted">{fileSize(file.size)}</span>
+							</a>
+						)}
+					</li>
+				))}
+			</ul>
+			{open !== null && (
+				<Viewer
+					pictures={pictures.map((file) => ({ url: fileUrl(file), name: file.name }))}
+					start={open}
+					onClose={() => setOpen(null)}
+				/>
+			)}
+		</>
 	);
 }
 

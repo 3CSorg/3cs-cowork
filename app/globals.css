@@ -985,6 +985,7 @@ fieldset.field {
 	max-height: 300px;
 	border: 1px solid var(--border);
 	border-radius: var(--radius);
+	cursor: zoom-in;
 }
 .file,
 .uploads li {
@@ -2816,6 +2817,85 @@ dialog.preview {
 	margin-top: 20px;
 	padding-top: 12px;
 	border-top: 1px solid var(--border);
+}
+
+/* ---------- a picture, up close ---------- */
+
+/* Always dark, so that the picture stands out. Phones have their own size for a preview. */
+dialog.viewer {
+	padding-inline: 0;
+	overflow: hidden;
+	outline: none;
+	background: rgb(8 12 24 / 92%);
+	color-scheme: dark;
+}
+dialog.viewer[open] {
+	display: flex;
+	flex-direction: column;
+}
+.viewer header.row {
+	flex: none;
+	gap: 4px;
+	margin: 0;
+	padding-inline: 16px;
+	border: 0;
+	background: none;
+}
+.viewer-zoom {
+	min-width: 64px;
+	padding-inline: 4px;
+	font-variant-numeric: tabular-nums;
+}
+.viewer-download {
+	border-radius: var(--radius);
+	color: inherit;
+}
+.viewer-download:hover {
+	background: var(--accent-soft);
+}
+.viewer-body {
+	position: relative;
+	min-height: 0;
+	margin-top: 8px;
+	flex: 1;
+}
+.viewer-stage {
+	position: absolute;
+	display: grid;
+	overflow: hidden;
+	inset: 0;
+	place-content: center;
+	place-items: center;
+	touch-action: none;
+	user-select: none;
+}
+.viewer-stage img {
+	max-width: 100vw;
+	cursor: zoom-in;
+}
+.viewer-stage.close-up {
+	cursor: grab;
+}
+.viewer-stage.close-up:active {
+	cursor: grabbing;
+}
+.viewer-stage.close-up img {
+	cursor: inherit;
+}
+.viewer-stage img.smooth {
+	transition: transform 0.18s ease-out;
+}
+.viewer-body .viewer-turn {
+	position: absolute;
+	top: calc(50% - 22px);
+	left: 16px;
+	width: 44px;
+	height: 44px;
+	border-radius: 50%;
+}
+.viewer-body .viewer-turn.after {
+	right: 16px;
+	left: auto;
 }
 
 /* ---------- dialogs and notices ---------- */
