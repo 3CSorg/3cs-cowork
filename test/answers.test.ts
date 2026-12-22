@@ -143,3 +143,17 @@ it("never finds what someone cannot read", async () => {
 	const found: Message[] = (await search(zoe)).messages;
 	assert.equal(found.length, 0);
 });
+
+it("asks for confirmation again when the question changes", async () => {
+	const { greg, mathieu, bot, general, claude } = await team();
+	const answer = await answered(greg, bot, general, PORT, "5433", ["file:db.go"]);
+	const check = () => mathieu.call<Message>("POST", `/messages/${answer.id}/check`, { valid: true });
+	await check();
+	const changed = "Which port does production use?";
+	await greg.call("PATCH", `/messages/${answer.replyTo}`, { body: changed });
+	const latest = (await greg.read(general)).at(-1)!;
+	assert.equal(latest.check, null);
+	assert.equal(latest.outdated[0]?.type, "question");
+	assert.match((await claude.tool("find_answer", { question: changed })).text, /question was edited/);
+	assert.deepEqual((await check()).outdated, []);
+});

@@ -27,6 +27,14 @@ func (t *tx) editMessage(me Member, id int64, body string) (Message, error) {
 	}
 	t.exec("UPDATE messages SET body = ?, edited_at = ? WHERE id = ?", body, now(), id)
 	t.exec("DELETE FROM answer_checks WHERE message_id = ?", id) // It was about the old text.
+	for _, a := range m.Asks {
+		if a.AnswerID != nil {
+			t.exec("DELETE FROM answer_checks WHERE message_id=? AND valid", *a.AnswerID)
+			if _, err := t.republish(me, *a.AnswerID); err != nil {
+				return m, err
+			}
+		}
+	}
 	m.Body = body
 	t.relabel(id, m.excerpt())
 	return t.republish(me, id)

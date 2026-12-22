@@ -218,6 +218,8 @@ func describeChanges(changes []Change) string {
 			reasons = append(reasons, sprintf(`doc:%s "%s" was edited`, change.Ref, change.Label))
 		case "file":
 			reasons = append(reasons, sprintf("%s changed in push:%s", change.Label, change.Ref))
+		case "question":
+			reasons = append(reasons, "the question was edited")
 		case "message":
 			reasons = append(reasons, sprintf("message:%s is no longer true", change.Ref))
 		}

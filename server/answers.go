@@ -18,7 +18,7 @@ type Check struct {
 
 // Change is something an answer relied on that is different now.
 type Change struct {
-	Type string `json:"type"` // "doc", "file" or "message"
+	Type string `json:"type"` // "doc", "file", "question" or "message"
 	Ref  string `json:"ref"`  // the doc or message, or the push that changed the file
 	// The doc's title, the file's path or the message's text.
 	Label string `json:"label"`
@@ -54,6 +54,9 @@ func (t *tx) changes(m Message, pushChanges map[string]Change) []Change {
 		if c, ok := first(t, read, query+" LIMIT 1", args...); ok && !slices.Contains(changes, c) {
 			changes = append(changes, c)
 		}
+	}
+	if m.ReplyTo != nil {
+		add("SELECT 'question', id, '', edited_at FROM messages WHERE id=? AND edited_at>?", *m.ReplyTo, since)
 	}
 	seen := map[Source]bool{}
 	for _, s := range m.Sources {

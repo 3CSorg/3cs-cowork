@@ -134,7 +134,7 @@ export interface FileInfo {
 }
 
 export interface Change {
-	type: "doc" | "file" | "message";
+	type: "doc" | "file" | "message" | "question";
 	/** The doc or message, or the push that changed the file. */
 	ref: string;
 	label: string;
