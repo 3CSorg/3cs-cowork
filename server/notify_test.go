@@ -324,6 +324,13 @@ func TestNotificationDelivery(t *testing.T) {
 		must(err)
 		return s
 	}(), "/alice")
+	// Notes to myself, and those my agents leave there, notify no one.
+	self, err := ask(home, func(x *tx) (Room, error) { return x.openDM(alice, 1) })
+	must(err)
+	for _, author := range []Member{alice, aa} {
+		must(home.do(func(x *tx) error { _, err := x.post(author, self.ID, "note @bob @bb", nil); return err }))
+	}
+	drain()
 	first, err := ask(home, func(x *tx) (Message, error) { return x.askAgent(aa, "bb", "question", "discuss", 3) })
 	must(err)
 	drain("agentQuestion")

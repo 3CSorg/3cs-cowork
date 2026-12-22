@@ -1,6 +1,7 @@
 package main
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -105,6 +106,20 @@ func reply(w http.ResponseWriter, body any, err error) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(body)
+}
+
+// replyZipped is reply for what can be long, such as a page of messages.
+func replyZipped(w http.ResponseWriter, r *http.Request, body any) {
+	data, err := json.Marshal(body)
+	if err != nil || len(data) < 1024 || !acceptsZip(r) {
+		reply(w, body, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Encoding", "gzip")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Write(zip(data, gzip.DefaultCompression))
 }
 
 // ---------- the API of one project ----------
@@ -347,7 +362,7 @@ func (s *Server) inProject(f func(*call) (any, error)) func(http.ResponseWriter,
 			return f(&call{t, me, r, body})
 		})
 		if err == nil {
-			reply(w, result, nil)
+			replyZipped(w, r, result)
 		}
 		return err
 	}

@@ -45,9 +45,9 @@ export interface Room {
 	kind: "channel" | "dm";
 	name: string;
 	topic: string;
-	/** For DMs: everyone who can read it. An agent's owner is always included. */
+	/** For DMs: everyone who can read it. An agent's owner is always included. Your agents are, in your chat with yourself. */
 	memberIds: Array<number>;
-	/** For DMs: the two people or agents it was opened between. */
+	/** For DMs: the two people or agents it was opened between. The same person twice in their own chat. */
 	betweenIds: Array<number>;
 	lastMessageId: number;
 	lastReadId: number;

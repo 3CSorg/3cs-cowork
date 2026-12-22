@@ -415,7 +415,8 @@ export function ContextMenu(props: { x: number; y: number; items: MenuItem[]; on
 	);
 }
 
-export function CopyBlock({ value, label }: { value: string; label?: string }) {
+export function CopyBlock(props: { value: string; label?: string; action?: TextKey }) {
+	const { value, label, action = "copy" } = props;
 	const [copied, setCopied] = useState(false);
 	const copy = async () => {
 		await navigator.clipboard.writeText(value);
@@ -429,7 +430,7 @@ export function CopyBlock({ value, label }: { value: string; label?: string }) {
 				<code>{value}</code>
 			</pre>
 			<button type="button" onClick={() => void attempt(copy)}>
-				{t(copied ? "copied" : "copy")}
+				{t(copied ? "copied" : action)}
 			</button>
 		</div>
 	);

@@ -174,6 +174,7 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 						other ? (
 							<button type="button" className="heading-button" onClick={() => setInfo(other.id)}>
 								{other.name}
+								{other.id === me && <span className="muted"> {t("you")}</span>}
 							</button>
 						) : (
 							roomLabel(room.id)
@@ -240,6 +241,7 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 				{phone && other?.kind === "agent" && other.ownerId !== me && (
 					<p className="audience">{t("dmVisible", { owner: nameOf(other.ownerId) })}</p>
 				)}
+				{phone && other?.id === me && other && <p className="audience">{t("selfAudience")}</p>}
 				<InboxNote room={room} other={other} />
 				{room.exchange && <ExchangeBar room={room} />}
 				{canWrite && <Composer key={room.id} room={room} />}
@@ -281,6 +283,7 @@ function RoomHeading(props: { room: Room; other: Member | undefined; onInfo: (id
 			</h1>
 			<p>
 				{room.topic}
+				{other?.id === state.boot?.me.id && other && t("selfHint")}
 				{other?.kind === "agent" && (
 					<>
 						{agentStatus(other)}
@@ -845,6 +848,7 @@ function Composer({ room }: { room: Room }) {
 	const files = uploads.get(room.id) ?? [];
 	const body = drafts.get(room.id) ?? "";
 	const [mode, setMode] = useState<"question" | "lead">("question");
+	const [, redraw] = useState(0);
 	const [busy, setBusy] = useState(false);
 	const [caret, setCaret] = useState(body.length);
 	const [choice, setChoice] = useState(0);
@@ -879,7 +883,7 @@ function Composer({ room }: { room: Room }) {
 
 	const write = (next: string, at: number) => {
 		drafts.set(room.id, next);
-		update();
+		redraw((n) => n + 1); // Only this box: redrawing every message at each key is slow.
 		setCaret(at);
 		setChoice(0);
 	};

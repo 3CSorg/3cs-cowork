@@ -8,22 +8,26 @@ import { fullDate, shortTime, t } from "./i18n.ts";
 import { plain } from "./markdown.tsx";
 import { WriteTo } from "./people.tsx";
 import { Projects } from "./projects.tsx";
-import { memberById, nameOf, partner, projectPath, roomTitle, useStore } from "./store.ts";
-import { Avatar, Choices, Icon, Top, forget, useKeptScroll } from "./ui.tsx";
+import { attempt, memberById, nameOf, openDm, partner, projectPath, roomTitle, useStore } from "./store.ts";
+import { Avatar, Choices, Icon, Top, forget, useGo, useKeptScroll } from "./ui.tsx";
 
 /** A phone's first screen: every conversation, the latest first. Seeing it marks nothing as read. */
 export function Discussions() {
 	const { boot } = useStore();
+	const go = useGo();
 	const list = useKeptScroll("discussions");
 	const [open, setOpen] = useState<"projects" | "add" | "channel" | "write" | "invite" | "agent" | null>(
 		null,
 	);
 	if (!boot) return null;
 	const close = () => setOpen(null);
+	const openNotes = async (me: Member) => go(`/room?id=${(await openDm(me)).id}`);
 	// An empty private chat says nothing yet. Channels are places, so they stay.
 	const rooms = boot.rooms
 		.filter((room) => room.kind === "channel" || room.last)
 		.sort((a, b) => (b.last?.createdAt ?? 0) - (a.last?.createdAt ?? 0) || a.name.localeCompare(b.name));
+	const me = memberById(boot.me.id);
+	const hasNotes = rooms.some((room) => partner(room) === me);
 	return (
 		<div className="page">
 			<Top
@@ -59,6 +63,19 @@ export function Discussions() {
 							<RoomLine room={room} />
 						</li>
 					))}
+					{me && !hasNotes && (
+						<li>
+							<button type="button" className="line tall" onClick={() => void attempt(() => openNotes(me))}>
+								<Avatar member={me} />
+								<span className="grow">
+									<span className="line-name">
+										{me.name} <span className="muted">{t("you")}</span>
+									</span>
+									<span className="line-text">{t("selfEmpty")}</span>
+								</span>
+							</button>
+						</li>
+					)}
 				</ul>
 			</div>
 			{open === "add" && (
@@ -99,12 +116,10 @@ function RoomLine({ room }: { room: Room }) {
 	const unread = room.lastMessageId > room.lastReadId;
 	const author = memberById(last?.authorId ?? null);
 	const mine = author?.id === boot?.me.id;
-	// In a private chat, only my own messages need a name.
-	const who = mine
-		? t("fromYou")
-		: other
-			? ""
-			: `${memberById(author?.ownerId ?? null)?.name ?? author?.name}${"\u00a0"}:`;
+	const notes = other?.id === boot?.me.id;
+	// In a private chat between two, only my own messages need a name.
+	const name = room.kind === "channel" ? (memberById(author?.ownerId ?? null) ?? author)?.name : author?.name;
+	const who = mine ? t("fromYou") : other && !notes ? "" : `${name}${"\u00a0"}:`;
 	return (
 		<Link href={projectPath(`/room?id=${room.id}`)} className={`line tall ${unread ? "unread" : ""}`}>
 			<RoomIcon room={room} />
@@ -112,6 +127,7 @@ function RoomLine({ room }: { room: Room }) {
 				<span className="line-head">
 					<span className="line-name">
 						{roomTitle(room)}
+						{notes && <span className="muted"> {t("you")}</span>}
 						{other?.kind === "agent" && <span className="muted"> {agentOwner(other)}</span>}
 						{other?.removed && <span className="muted"> {t("removed")}</span>}
 					</span>

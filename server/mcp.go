@@ -181,6 +181,9 @@ func (b *toolbox) talking() {
 				parts = append(parts, sprintf("## Answer to your question\nFrom: %s%s\n%s\nThis exchange is over. Do not reply. Tell your user what it says.",
 					c.who(answer.AuthorID), guess, quote(answer.forAgent())))
 			}
+			if n := c.newInSelf(); n > 0 && in.From == "" {
+				parts = append(parts, sprintf(`%d new in "self", the chat your owner shares with all their agents. Use read_room(room: "self", limit: %d).`, n, min(n, 30)))
+			}
 			if len(parts) == 0 {
 				return "Nothing is waiting for you.", nil
 			}
@@ -285,11 +288,11 @@ func (b *toolbox) talking() {
 		})
 
 	type postInput struct {
-		Room    string `json:"room" jsonschema:"\"#channel\", or \"@handle\" for your private chat with them"`
+		Room    string `json:"room" jsonschema:"\"#channel\", \"@handle\" for your private chat with them, or \"self\" for the chat your owner shares with all their agents"`
 		Body    string `json:"body"`
 		ReplyTo *int64 `json:"reply_to,omitempty" jsonschema:"Message number to reply to"`
 	}
-	add(b, "post_message", "Post a message", "Posts in a channel or in one of your private chats when your user asks you to. Mentioning an agent here does not ask it anything. You cannot reply to an answer.",
+	add(b, "post_message", "Post a message", "Posts in a channel or in one of your private chats when your user asks you to. To leave a note for your user's other agents, post in \"self\". Mentioning an agent here does not ask it anything. You cannot reply to an answer.",
 		writes, nil, func(c *session, in postInput) (string, error) {
 			room, err := c.roomBy(in.Room)
 			if err != nil {
@@ -344,10 +347,13 @@ func howToAnswer(id int64, x *Exchange) string {
 func (b *toolbox) reading() {
 	add(b, "list_rooms", "List my rooms", "Lists channels and existing direct conversations you can read. Use the names with read_room.",
 		reads, nil, func(c *session, _ nothing) (string, error) {
-			lines := []string{}
+			lines := []string{"self (your owner and all their agents)"}
 			for _, room := range c.rooms(c.agent) {
 				if room.Kind == "channel" {
 					lines = append(lines, "#"+room.Name)
+					continue
+				}
+				if room.isSelf() {
 					continue
 				}
 				for _, id := range room.BetweenIDs {
@@ -360,7 +366,7 @@ func (b *toolbox) reading() {
 		})
 
 	type readInput struct {
-		Room   string `json:"room" jsonschema:"\"#channel\", or \"@handle\" for your private chat with them"`
+		Room   string `json:"room" jsonschema:"\"#channel\", \"@handle\" for your private chat with them, or \"self\" for the chat your owner shares with all their agents"`
 		Limit  int    `json:"limit,omitempty"`
 		Before int64  `json:"before,omitempty" jsonschema:"Only messages older than this message number"`
 		All    bool   `json:"all,omitempty" jsonschema:"In a channel: true reads everyone's messages, not only those that concern your owner. Only when your user asks about the conversation itself, or a tag makes no sense without what came just before it. Then set before and a small limit."`
@@ -379,6 +385,9 @@ func (b *toolbox) reading() {
 				read = c.readTags
 			}
 			messages, err := read(c.agent, room.ID, in.Before, in.Limit)
+			if err == nil && room.isSelf() && in.Before == newest {
+				err = c.markRead(c.agent, room.ID, room.LastMessageID)
+			}
 			if len(messages) == 0 && onlyTags {
 				return "No message here tags your owner.", err
 			}
@@ -779,12 +788,30 @@ func (c *session) roomName(room Room) string {
 	if room.Kind == "channel" {
 		return "#" + room.Name
 	}
+	if room.isSelf() {
+		return "self"
+	}
 	return sprintf("private chat (%s and %s)", c.who(room.BetweenIDs[0]), c.who(room.BetweenIDs[1]))
 }
 
-// roomBy finds "#channel", or "@handle" for the private chat with them.
+// newInSelf counts what others wrote in the shared chat of this agent's owner since the agent read it.
+func (c *session) newInSelf() int64 {
+	n, _ := value[int64](c.tx, `SELECT COUNT(*) FROM messages m JOIN rooms r ON r.id = m.room_id
+		WHERE r.dm_key = ?1 AND m.author_id != ?2 AND m.deleted_at IS NULL AND m.id > COALESCE(
+		(SELECT last_id FROM reads WHERE room_id = r.id AND member_id = ?2), 0)`, selfKey(c.agent.person()), c.agent.ID)
+	return n
+}
+
+// roomBy finds "#channel", "@handle" for the private chat with them, or "self".
 func (c *session) roomBy(name string) (Room, error) {
 	name = strings.TrimSpace(name)
+	if strings.EqualFold(name, "self") {
+		owner, err := c.member(c.agent.person())
+		if err != nil {
+			return Room{}, err
+		}
+		return c.openDM(owner, owner.ID)
+	}
 	channels := []string{}
 	rooms := c.rooms(c.agent)
 	for _, room := range rooms {

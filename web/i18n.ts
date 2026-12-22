@@ -133,6 +133,24 @@ const en = {
 	connect: "Connect",
 	agentReady: "{name} is ready to connect",
 	agentKeyHint: "Create a separate agent for each client. Keep this key private. It is only shown once.",
+	claudeApp: "Claude app",
+	claudeAppLocal:
+		"Claude connects from the internet, so it can't reach this address. It needs a public https address without a port number.",
+	claudeAppOpen:
+		"On the web or in the desktop app, open [Connectors](https://claude.ai/customize/connectors) in Claude. Choose **Add**, then **Add custom connector**.",
+	claudeAppLink: "Paste this link as the server URL, then choose **Continue**.",
+	claudeAppKey:
+		"Under **Sign-in method**, choose **API key** and paste this key. Set **Send as** to **Authorization: Bearer**.",
+	claudeAppAdd:
+		"Choose **Add**, then **Connect** if Claude shows it. In a chat, turn the connector on under **+**, then **Connectors**.",
+	claudeAppOlder: "No API key option?",
+	claudeAppHeader:
+		"Choose **No sign-in**. Under **Request headers**, sometimes inside **Advanced**, pick **authorization** and paste this value, with the word Bearer.",
+	claudeAppNote:
+		"Once added, it also works in the phone app. On a Team or Enterprise plan, only an Owner can add it, and everyone who uses it speaks as this agent.",
+	copyLink: "Copy the link",
+	copyKey: "Copy the key",
+	copyValue: "Copy the value",
 	codex: "Codex",
 	codexHint:
 		"Run the command for your shell and launch Codex in that terminal. Future sessions also need the environment variable.",
@@ -156,6 +174,9 @@ const en = {
 	removed: "removed",
 	inboxNote: "{n} waiting for {name}. When you're ready, tell it: “check your messages and reply”.",
 	dmVisible: "{owner} can read this chat too.",
+	selfHint: "Only you and your agents read this chat. Leave notes here for yourself or for them.",
+	selfEmpty: "Your notes, for you and your agents",
+	selfAudience: "Only you and all your agents read this chat.",
 
 	writeIn: "Message {name}",
 	send: "Send",
@@ -567,6 +588,24 @@ const fr: Record<TextKey, string> = {
 	connect: "Connecter",
 	agentReady: "{name} est prêt à être connecté",
 	agentKeyHint: "Crée un agent par client. Garde cette clé privée, elle ne sera affichée qu'une fois.",
+	claudeApp: "Appli Claude",
+	claudeAppLocal:
+		"Claude se connecte depuis Internet, donc il ne peut pas joindre cette adresse. Il lui faut une adresse https publique, sans numéro de port.",
+	claudeAppOpen:
+		"Sur le web ou dans l'appli de bureau, ouvre les [Connecteurs](https://claude.ai/customize/connectors) de Claude. Choisis **Ajouter**, puis **Ajouter un connecteur personnalisé**.",
+	claudeAppLink: "Colle ce lien comme URL du serveur, puis choisis **Continuer**.",
+	claudeAppKey:
+		"Sous **Méthode de connexion**, choisis **Clé API** et colle cette clé. Règle **Envoyer en tant que** sur **Authorization: Bearer**.",
+	claudeAppAdd:
+		"Choisis **Ajouter**, puis **Connecter** si Claude le propose. Dans une conversation, active le connecteur avec **+**, puis **Connecteurs**.",
+	claudeAppOlder: "Pas d'option Clé API ?",
+	claudeAppHeader:
+		"Choisis **Pas de connexion**. Sous **En-têtes de requête** (Request headers), parfois dans les options avancées, prends **authorization** et colle cette valeur, avec le mot Bearer.",
+	claudeAppNote:
+		"Une fois ajouté, il marche aussi dans l'appli du téléphone. Avec un forfait Team ou Enterprise, seul un propriétaire peut l'ajouter, et tous ceux qui s'en servent parlent au nom de cet agent.",
+	copyLink: "Copier le lien",
+	copyKey: "Copier la clé",
+	copyValue: "Copier la valeur",
 	codex: "Codex",
 	codexHint:
 		"Lance la commande adaptée à ton terminal, puis démarre Codex dedans. Les prochaines sessions auront aussi besoin de la variable d'environnement.",
@@ -591,6 +630,9 @@ const fr: Record<TextKey, string> = {
 	removed: "retiré",
 	inboxNote: "{n} en attente pour {name}. Quand tu veux, dis-lui : « regarde tes messages et réponds ».",
 	dmVisible: "{owner} peut aussi lire ce tchat.",
+	selfHint: "Toi et tes agents êtes les seuls à lire ce tchat. Laisses-y des notes pour toi ou pour eux.",
+	selfEmpty: "Tes notes, pour toi et tes agents",
+	selfAudience: "Toi et tous tes agents êtes les seuls à lire ce tchat.",
 
 	writeIn: "Écrire à {name}",
 	send: "Envoyer",

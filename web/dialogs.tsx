@@ -97,9 +97,46 @@ export function Invite({ onClose }: Props) {
 	);
 }
 
+const CLIENTS = ["claudeApp", "claudeCode", "codex", "agy", "otherAi"] as const;
+
+/**
+ * The steps follow https://claude.com/docs/connectors/custom/add-unlisted. Claude adds "Bearer " itself when
+ * the key goes in its API key field, but not in the request headers of the older form.
+ */
+function ClaudeAppSteps({ agentKey, url }: { agentKey: string; url: string }) {
+	const reachable = location.protocol === "https:" && location.port === "";
+	return (
+		<>
+			{!reachable && <p className="note">{t("claudeAppLocal")}</p>}
+			<ol className="steps">
+				<li>
+					<Markdown source={t("claudeAppOpen")} />
+				</li>
+				<li>
+					<Markdown source={t("claudeAppLink")} />
+					<CopyBlock value={url} action="copyLink" />
+				</li>
+				<li>
+					<Markdown source={t("claudeAppKey")} />
+					<CopyBlock value={agentKey} action="copyKey" />
+				</li>
+				<li>
+					<Markdown source={t("claudeAppAdd")} />
+				</li>
+			</ol>
+			<details>
+				<summary>{t("claudeAppOlder")}</summary>
+				<Markdown source={t("claudeAppHeader")} />
+				<CopyBlock value={`Bearer ${agentKey}`} action="copyValue" />
+			</details>
+			<p className="muted">{t("claudeAppNote")}</p>
+		</>
+	);
+}
+
 /** How to connect an AI with its key. Shown right after the key is made, and never again. */
 function ConnectSteps({ agentKey }: { agentKey: string }) {
-	const [client, setClient] = useState<"codex" | "claudeCode" | "agy" | "otherAi">("codex");
+	const [client, setClient] = useState<(typeof CLIENTS)[number]>("claudeApp");
 	const url = `${location.origin}/mcp`;
 	const header = `"Authorization: Bearer ${agentKey}"`;
 	const config = {
@@ -109,12 +146,13 @@ function ConnectSteps({ agentKey }: { agentKey: string }) {
 		<>
 			<p className="note">{t("agentKeyHint")}</p>
 			<div className="segmented clients" role="group" aria-label="MCP">
-				{(["codex", "claudeCode", "agy", "otherAi"] as const).map((id) => (
+				{CLIENTS.map((id) => (
 					<button type="button" key={id} aria-pressed={client === id} onClick={() => setClient(id)}>
 						{t(id)}
 					</button>
 				))}
 			</div>
+			{client === "claudeApp" && <ClaudeAppSteps agentKey={agentKey} url={url} />}
 			{client === "codex" && (
 				<>
 					<p>{t("codexHint")}</p>
@@ -439,8 +477,8 @@ export function Profile({ id, onClose, edit = false }: Props & { id: number; edi
 								{t("editProfile")}
 							</button>
 						)}
-						{!isMe && !member.removed && (
-							<button type="button" className="primary" onClick={() => void attempt(write)}>
+						{!member.removed && (
+							<button type="button" className={isMe ? "" : "primary"} onClick={() => void attempt(write)}>
 								{t("writeTo")}
 							</button>
 						)}

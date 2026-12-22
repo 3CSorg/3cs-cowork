@@ -129,7 +129,7 @@ func TestSetupCode(t *testing.T) {
 func TestPages(t *testing.T) {
 	dir := t.TempDir()
 	for name, body := range map[string]string{
-		"docs.html": `<script>hi()</script><script src="/x.js"></script>`, "404.html": "lost", "x.js": "1"} {
+		"docs.html": `<script>hi()</script><script src="/x.js"></script>`, "404.html": "lost", "x.js": "1", "long.js": strings.Repeat("a", 5000)} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -148,6 +148,22 @@ func TestPages(t *testing.T) {
 	}
 	if kind := get("/x.js").Header().Get("Content-Type"); !strings.HasPrefix(kind, "text/javascript") {
 		t.Errorf("script type is %q", kind)
+	}
+	zipped := func(accept, tag string) *httptest.ResponseRecorder {
+		w, r := httptest.NewRecorder(), httptest.NewRequest("GET", "/long.js", nil)
+		r.Header.Set("Accept-Encoding", accept)
+		r.Header.Set("If-None-Match", tag)
+		web.ServeHTTP(w, r)
+		return w
+	}
+	for accept, want := range map[string]string{"gzip, br": "gzip", "br, gzip;q=0.5": "gzip", "gzip;q=0": "", "br": "", "": ""} {
+		if w := zipped(accept, ""); w.Header().Get("Content-Encoding") != want || w.Header().Get("Vary") != "Accept-Encoding" {
+			t.Errorf("%q got %v", accept, w.Header())
+		}
+	}
+	tag := zipped("gzip", "").Header().Get("ETag")
+	if zipped("gzip", tag).Code != 304 || zipped("", tag).Code != 200 {
+		t.Error("each encoding needs its own ETag")
 	}
 	if w := get("/../server/main.go"); w.Code != 404 || w.Body.String() != "lost" {
 		t.Errorf("got %d %q", w.Code, w.Body)

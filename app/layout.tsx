@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { type ReactNode, Suspense } from "react";
+import { EARLY } from "../web/early.ts";
 import { Shell } from "../web/shell.tsx";
 import "./globals.css";
 
@@ -22,6 +23,9 @@ export const viewport: Viewport = {
 export default function Layout({ children }: { children: ReactNode }) {
 	return (
 		<html lang="en" data-theme-by="3CatSpam" suppressHydrationWarning>
+			<head>
+				<script dangerouslySetInnerHTML={{ __html: EARLY }} />
+			</head>
 			<body>
 				<Suspense>
 					<Shell>{children}</Shell>

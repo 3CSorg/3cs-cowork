@@ -135,9 +135,7 @@ function Found({ query, results }: { query: string; results: SearchResults | nul
 	const channels = (boot?.rooms ?? []).filter(
 		(room) => room.kind === "channel" && matches({ name: room.name, handle: "" }, query),
 	);
-	const members = (boot?.members ?? []).filter(
-		(member) => !member.removed && member.id !== boot?.me.id && matches(member, query),
-	);
+	const members = (boot?.members ?? []).filter((member) => !member.removed && matches(member, query));
 	const { docs = [], messages = [] } = results ?? {};
 	if (results && channels.length + members.length + docs.length + messages.length === 0)
 		return <Empty title={t("noResults")} />;

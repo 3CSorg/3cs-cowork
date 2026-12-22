@@ -8,6 +8,7 @@ import type { Upload } from "./files.tsx";
 import { canvasData } from "./compress.ts";
 import type { Crop } from "./crop.ts";
 import type { Bar, BarName } from "./bars.tsx";
+import { dropEarly, takeEarly } from "./early.ts";
 import { detectLang, errorText, setLang, t } from "./i18n.ts";
 
 export class ApiError extends Error {
@@ -136,7 +137,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 	}
 	let response: Response;
 	try {
-		response = await fetch(`/api${path}`, init);
+		response = await ((method === "GET" && takeEarly(path)) || fetch(`/api${path}`, init));
 	} catch {
 		throw new ApiError("server_error");
 	}
@@ -234,6 +235,11 @@ async function loadBoot(): Promise<void> {
 	const boot = await api<Bootstrap>("GET", "/me");
 	sessionStorage.setItem("cowork-project", boot.space.id);
 	setLang(boot.me.lang);
+	// It may have been asked before the server heard what was just read.
+	for (const room of boot.rooms) {
+		const known = state.boot?.rooms.find((r) => r.id === room.id);
+		room.lastReadId = Math.max(room.lastReadId, known?.lastReadId ?? 0);
+	}
 	// The installed app opens on "/". A notification finds its window by the project in its address.
 	const url = new URL(location.href);
 	if (url.pathname !== "/join" && !url.searchParams.has("project")) {
@@ -274,6 +280,7 @@ export function waitingCount(): number {
 }
 
 export function signedOut(): void {
+	dropEarly(); // Those requests were for whoever was signed in.
 	sessionStorage.removeItem("cowork-project");
 	forgetDrafts(sessionStorage);
 	const closing = socket;
@@ -321,7 +328,7 @@ function listen(): void {
 		const missed = retry > 0;
 		retry = 0;
 		update({ online: true });
-		if (missed) void catchUp();
+		void (missed ? catchUp() : refresh());
 	};
 	ws.onmessage = (event) => {
 		if (socket === ws) apply(JSON.parse(String(event.data)) as HubEvent);
@@ -347,6 +354,14 @@ function reconnect(ws: WebSocket): void {
 		if (reachable) listen();
 		else reconnect(ws);
 	}, delay);
+}
+
+/** What was loaded before the socket opened may have changed since. */
+async function refresh(): Promise<void> {
+	try {
+		await loadBoot();
+		await Promise.all([...state.threads.keys()].map((id) => loadMessages(id)));
+	} catch {} // What is on screen stays, and the socket reports what comes next.
 }
 
 /** After a break, reloads what may have changed meanwhile. */
@@ -522,11 +537,11 @@ export function nameOf(id: number | null): string {
 	return memberById(id)?.name ?? "?";
 }
 
-/** The other side of a private chat I am one of the two people in. */
+/** The other side of a private chat I am one of the two people in. Me, in my chat with myself. */
 export function partner(room: Room): Member | undefined {
 	const me = state.boot?.me.id;
 	if (!me || !room.betweenIds.includes(me)) return undefined;
-	return memberById(room.betweenIds.find((id) => id !== me) ?? null);
+	return memberById(room.betweenIds.find((id) => id !== me) ?? me);
 }
 
 /** What a message says, where there is only room for a line or two. */

@@ -233,6 +233,7 @@ func (t *tx) createAgent(me Member, body fields) (newAgent, error) {
 	if err != nil {
 		return newAgent{}, err
 	}
+	t.exec("INSERT INTO room_members (room_id, member_id) SELECT id, ? FROM rooms WHERE dm_key = ?", id, selfKey(me.ID))
 	key := t.issue(id, "agent")
 	t.announceMembers()
 	agent, err := t.member(id)
