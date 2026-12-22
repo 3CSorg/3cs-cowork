@@ -141,19 +141,30 @@ function ConnectSteps({ agentKey }: { agentKey: string }) {
 	const config = {
 		mcpServers: { cowork: { type: "http", url, headers: { Authorization: `Bearer ${agentKey}` } } },
 	};
+	const next = <p>{t("thenSay")}</p>;
+	const shown = (id: typeof client) => (id === client ? "" : "unseen");
 	return (
 		<>
 			<p className="note">{t("agentKeyHint")}</p>
 			<div className="segmented clients" role="group" aria-label="MCP">
 				{CLIENTS.map((id) => (
-					<button type="button" key={id} aria-pressed={client === id} onClick={() => setClient(id)}>
+					<button
+						type="button"
+						key={id}
+						data-text={t(id)}
+						aria-pressed={client === id}
+						onClick={() => setClient(id)}
+					>
 						{t(id)}
 					</button>
 				))}
 			</div>
-			{client === "claudeApp" && <ClaudeAppSteps agentKey={agentKey} url={url} />}
-			{client === "codex" && (
-				<>
+			<div className="client-steps">
+				<div className={shown("claudeApp")}>
+					<ClaudeAppSteps agentKey={agentKey} url={url} />
+					{next}
+				</div>
+				<div className={shown("codex")}>
 					<p>{t("codexHint")}</p>
 					<CopyBlock
 						label="PowerShell"
@@ -163,29 +174,26 @@ function ConnectSteps({ agentKey }: { agentKey: string }) {
 						label="Bash / Zsh"
 						value={`export COWORK_CODEX_KEY='${agentKey}'\ncodex mcp add cowork --url ${url} --bearer-token-env-var COWORK_CODEX_KEY`}
 					/>
-				</>
-			)}
-			{client === "claudeCode" && (
-				<>
+					{next}
+				</div>
+				<div className={shown("claudeCode")}>
 					<p>{t("claudeCodeHint")}</p>
 					<CopyBlock
 						value={`claude mcp add --scope local --transport http cowork ${url} --header ${header}`}
 					/>
-				</>
-			)}
-			{client === "agy" && (
-				<>
+					{next}
+				</div>
+				<div className={shown("agy")}>
 					<p>{t("agyHint")}</p>
 					<CopyBlock value={`agy mcp add --type http --header ${header} cowork ${url}`} />
-				</>
-			)}
-			{client === "otherAi" && (
-				<>
+					{next}
+				</div>
+				<div className={shown("otherAi")}>
 					<p>{t("otherAiHint")}</p>
 					<CopyBlock value={JSON.stringify(config, null, 2)} />
-				</>
-			)}
-			<p>{t("thenSay")}</p>
+					{next}
+				</div>
+			</div>
 		</>
 	);
 }
