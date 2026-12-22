@@ -9,6 +9,8 @@ export live=$root/opt/cowork db=$root/var/lib/cowork/data
 mkdir -p "$live/out" "$db" "$root/pack/out"
 echo old >"$live/out/version.txt"
 touch "$db/project.db" "$root/pack/cowork"
+echo COWORK_URL=https://test.invalid >"$live/.env"
+chmod 640 "$live/.env"
 echo "$build" >"$root/pack/out/version.txt"
 echo "$build refs/tags/build-1" >"$root/refs"
 sed -E "s@=/(opt|var)/@=$root/\\1/@g" deploy/update.sh >"$root/update"
@@ -43,7 +45,10 @@ curl() {
 		*) exit 1 ;;
 	esac
 }
-systemd-run() { touch "$root/tried"; }
+systemd-run() {
+	touch "$root/tried"
+	if [ -e "$root/var/lib/cowork-trial/app/.env" ]; then touch "$root/has-settings"; fi
+}
 systemctl() { :; }
 journalctl() { :; }
 chown() { :; }
@@ -89,4 +94,7 @@ for scenario in busy retry offline timeout broken; do
 				[ -f "$db/new-write" ]
 			fi ;;
 	esac
+	[ ! -e "$root/has-settings" ]
+	grep -qx COWORK_URL=https://test.invalid "$live/.env"
+	[ "$(stat -c %a "$live/.env")" = 640 ]
 done

@@ -167,6 +167,10 @@ rm -rf "$copy"
 
 # ---------- switch ----------
 
+# Keep local settings and their permissions out of the trial and carry them into the live app.
+if [ -e "$app/.env" ] || [ -L "$app/.env" ]; then
+	cp -a "$app/.env" "$new/.env" || { say "Could not preserve .env. The site was not touched."; exit 1; }
+fi
 mkdir -p "$backups" && chmod 700 "$backups" || exit 1
 backup=$backups/data-$(date +%Y%m%d-%H%M%S).tgz
 rm -rf "$old"
