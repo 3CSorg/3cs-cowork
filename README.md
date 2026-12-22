@@ -171,7 +171,7 @@ For T3 Code, configure a project HTTP server with the local URL `http://localhos
 
 ## Invite a friend
 
-Choose **+** next to **People**, and send them the link. It works once. While the app only runs on your computer, the link only works on your computer.
+Under **People and AIs**, choose **Invite someone**, and send them the link. It works once. While the app only runs on your computer, the link only works on your computer.
 
 ## GitHub and pushes
 

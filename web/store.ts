@@ -481,9 +481,10 @@ async function catchUp(): Promise<void> {
 		await loadBoot();
 		await Promise.all([...state.threads.keys()].map(reloadThread));
 	});
+	// They stay on screen meanwhile, as emptying the list would close a task that is being edited.
+	if (state.tasks) await attempt(async () => update({ tasks: await api<Task[]>("GET", "/tasks") }));
 	update({
 		pushes: null,
-		tasks: null,
 		docsVersion: state.docsVersion + 1,
 		mockupsVersion: state.mockupsVersion + 1,
 	});

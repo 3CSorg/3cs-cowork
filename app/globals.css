@@ -4290,6 +4290,10 @@ dialog.task-form {
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 0 12px;
 }
+.task-details {
+	display: flex;
+	justify-content: space-between;
+}
 .delete-task {
 	margin-top: 14px;
 	color: var(--danger);

@@ -448,7 +448,7 @@ const (
 	worksPerAgent = 20
 	workQuiet     = 2 * hour // Without an update, a task no longer counts as in progress.
 	workKept      = 7 * day
-	// Tasks in a project, those done that still show, and those an agent gets at once.
+	// Tasks left to do in a project, those done that still show, and those an agent gets at once.
 	maxTasks    = 5000
 	tasksDone   = 200
 	tasksListed = 60

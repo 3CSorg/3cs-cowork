@@ -131,21 +131,26 @@ func (t *tx) applyTask(task *Task, edit taskEdit) (err error) {
 // saveTask changes a task, or adds one when id is 0.
 func (t *tx) saveTask(author Member, id int64, edit taskEdit) (Task, error) {
 	task := Task{State: "todo", MemberIDs: []int64{}}
+	wasOpen := false
 	if id != 0 {
 		var err error
 		if task, err = t.task(id); err != nil {
 			return task, err
 		}
+		wasOpen = task.State != "done"
 	} else if edit.title == nil {
 		return task, fail("empty", 400, "A new task needs a title.")
 	}
 	if err := t.applyTask(&task, edit); err != nil {
 		return task, err
 	}
-	if id == 0 {
-		if n, _ := value[int64](t, "SELECT count(*) FROM tasks"); n >= maxTasks {
-			return task, fail("task_limit", 413, sprintf("This project already has %d tasks. Delete old ones first.", maxTasks))
+	// Only those left to do count: older ones that are done no longer show, so nobody could delete them.
+	if !wasOpen && task.State != "done" {
+		if n, _ := value[int64](t, "SELECT count(*) FROM tasks WHERE state != 'done'"); n >= maxTasks {
+			return task, fail("task_limit", 413, sprintf("This project already has %d tasks left to do. Finish or delete some first.", maxTasks))
 		}
+	}
+	if id == 0 {
 		id = t.insert("INSERT INTO tasks (title, body, state, starts, due, doc_id, mockup_id, created_by, created_at, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?8, ?9, ?8, ?9)",
 			task.Title, task.Body, task.State, task.Start, task.Due, task.DocID, task.MockupID, author.ID, now())
 	} else {

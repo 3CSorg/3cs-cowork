@@ -6,9 +6,11 @@ import { type CSSProperties, type DragEvent, useEffect, useState } from "react";
 import { AddToTop, FirstTop } from "./first-top.tsx";
 import { shortDay, t } from "./i18n.ts";
 import { useId } from "./place.ts";
+import { Markdown } from "./markdown.tsx";
 import { LIMITS } from "./shared.ts";
 import type { DocSummary, Member, Mockup, Task } from "./shared.ts";
 import { api, attempt, memberById, projectPath, saveTask, update, useStore } from "./store.ts";
+import { draftOfTask, taskChanges } from "./task-changes.ts";
 import { Avatar, Dialog, Empty, Field, Form, Icon, sure, useKept, useKeptScroll, usePhone } from "./ui.tsx";
 
 const STATES = [
@@ -532,22 +534,18 @@ function TaskForm(props: { task: Partial<Task>; links: Links; onClose: () => voi
 	const { task, onClose } = props;
 	const { docs, mockups } = props.links;
 	const { boot } = useStore();
-	const [title, setTitle] = useState(task.title ?? "");
-	const [body, setBody] = useState(task.body ?? "");
-	const [state, pickState] = useState<Task["state"]>(task.state ?? "todo");
-	const [memberIds, setMemberIds] = useState(task.memberIds ?? []);
-	const [start, setStart] = useState(task.start ?? "");
-	const [due, setDue] = useState(task.due ?? "");
-	const [about, setAbout] = useState(
-		task.docId ? `doc ${task.docId}` : task.mockupId ? `mockup ${task.mockupId}` : "",
-	);
+	// As it was when the form opened: someone else can change the task meanwhile.
+	const [before] = useState(() => draftOfTask(task));
+	const [draft, setDraft] = useState(before);
+	const { title, body, state, memberIds, start, due, about } = draft;
+	const set = (change: Partial<typeof draft>) => setDraft((now) => ({ ...now, ...change }));
+	const [writing, setWriting] = useState(!before.body);
 	const me = boot?.me.id;
 	const rank = (m: Member) => (m.id === me ? 0 : m.ownerId === me ? 1 : m.kind === "human" ? 2 : 3);
 	const members = (boot?.members ?? [])
 		.filter((m) => !m.removed || memberIds.includes(m.id))
 		.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 	const [kind, linked] = about.split(" ");
-	const link = (wanted: string) => (kind === wanted ? Number(linked) : null);
 	// One that is archived is not in the lists, and must not be lost.
 	const isListed =
 		!about ||
@@ -556,7 +554,7 @@ function TaskForm(props: { task: Partial<Task>; links: Links; onClose: () => voi
 			: mockups.some((m) => m.id === Number(linked)));
 
 	const settle = async (state: Task["state"]) => {
-		if (await attempt(() => saveTask({ state }, task.id))) onClose();
+		if (await attempt(() => saveTask({ ...taskChanges(before, draft), state }, task.id))) onClose();
 	};
 
 	return (
@@ -577,10 +575,9 @@ function TaskForm(props: { task: Partial<Task>; links: Links; onClose: () => voi
 				submit={task.id ? "save" : "add"}
 				onCancel={onClose}
 				action={async () => {
-					await saveTask(
-						{ title, body, state, memberIds, start, due, docId: link("doc"), mockupId: link("mockup") },
-						task.id,
-					);
+					// A new task can start with someone on it, which is not a change.
+					const changes = taskChanges(task.id ? before : draftOfTask({}), draft);
+					if (!task.id || Object.keys(changes).length > 0) await saveTask(changes, task.id);
 					onClose();
 				}}
 			>
@@ -588,7 +585,7 @@ function TaskForm(props: { task: Partial<Task>; links: Links; onClose: () => voi
 					label="taskTitle"
 					name="title"
 					value={title}
-					onInput={setTitle}
+					onInput={(title) => set({ title })}
 					maxLength={LIMITS.title}
 					autoFocus={!task.id}
 				/>
@@ -602,7 +599,7 @@ function TaskForm(props: { task: Partial<Task>; links: Links; onClose: () => voi
 								key={value}
 								type="button"
 								aria-pressed={state === value}
-								onClick={() => pickState(value)}
+								onClick={() => set({ state: value })}
 							>
 								{t(text)}
 							</button>
@@ -618,11 +615,11 @@ function TaskForm(props: { task: Partial<Task>; links: Links; onClose: () => voi
 								type="button"
 								aria-pressed={memberIds.includes(member.id)}
 								onClick={() =>
-									setMemberIds(
-										memberIds.includes(member.id)
+									set({
+										memberIds: memberIds.includes(member.id)
 											? memberIds.filter((one) => one !== member.id)
 											: [...memberIds, member.id],
-									)
+									})
 								}
 							>
 								<Avatar member={member} size="small" />
@@ -638,7 +635,7 @@ function TaskForm(props: { task: Partial<Task>; links: Links; onClose: () => voi
 							type="date"
 							value={start}
 							max={due || "9999-12-31"}
-							onChange={(event) => setStart(event.currentTarget.value)}
+							onChange={(event) => set({ start: event.currentTarget.value })}
 						/>
 					</label>
 					<label className="field">
@@ -648,19 +645,32 @@ function TaskForm(props: { task: Partial<Task>; links: Links; onClose: () => voi
 							value={due}
 							min={start}
 							max="9999-12-31"
-							onChange={(event) => setDue(event.currentTarget.value)}
+							onChange={(event) => set({ due: event.currentTarget.value })}
 						/>
 					</label>
 				</div>
-				<label className="field">
-					<span className="label">{t("taskDetails")}</span>
-					<textarea
-						rows={3}
-						value={body}
-						maxLength={LIMITS.message}
-						onChange={(event) => setBody(event.currentTarget.value)}
-					/>
-				</label>
+				{writing ? (
+					<label className="field">
+						<span className="label">{t("taskDetails")}</span>
+						<textarea
+							rows={before.body ? 8 : 3}
+							value={body}
+							maxLength={LIMITS.message}
+							autoFocus={before.body !== ""}
+							onChange={(event) => set({ body: event.currentTarget.value })}
+						/>
+					</label>
+				) : (
+					<div className="field">
+						<span className="label task-details">
+							{t("taskDetails")}
+							<button type="button" className="link" onClick={() => setWriting(true)}>
+								{t("edit")}
+							</button>
+						</span>
+						<Markdown source={body} />
+					</div>
+				)}
 				<div className="field">
 					<span className="label" id="task-about">
 						{t("taskAbout")}
@@ -670,7 +680,7 @@ function TaskForm(props: { task: Partial<Task>; links: Links; onClose: () => voi
 							className="grow"
 							aria-labelledby="task-about"
 							value={about}
-							onChange={(event) => setAbout(event.currentTarget.value)}
+							onChange={(event) => set({ about: event.currentTarget.value })}
 						>
 							<option value="">{t("aboutNothing")}</option>
 							{!isListed && <option value={about}>{about.replace(" ", ":")}</option>}
