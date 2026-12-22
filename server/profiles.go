@@ -7,6 +7,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"net/http"
+	"slices"
 	"strconv"
 
 	_ "golang.org/x/image/webp"
@@ -128,6 +129,32 @@ func (t *tx) setBio(me Member, id int64, v any) error {
 		return err
 	}
 	t.exec("INSERT OR REPLACE INTO bios (member_id, body) VALUES (?, ?)", id, bio)
+	t.announceMembers()
+	return nil
+}
+
+// agentColors are the only ones accepted: the app has a light and a dark shade of each. COLORS in web/shared.ts
+// is the same list.
+var agentColors = []string{"red", "orange", "gold", "lime", "green", "teal", "sky", "indigo", "violet", "pink"}
+
+// setColor changes an agent's color. An empty name goes back to the automatic one.
+func (t *tx) setColor(me Member, agentID int64, v any) error {
+	agent, err := t.member(agentID)
+	if err != nil {
+		return err
+	}
+	if agent.Removed || !agent.ownedBy(me.ID) {
+		return fail("forbidden", 403)
+	}
+	color, ok := v.(string)
+	switch {
+	case ok && color == "":
+		t.exec("DELETE FROM colors WHERE member_id = ?", agentID)
+	case ok && slices.Contains(agentColors, color):
+		t.exec("INSERT OR REPLACE INTO colors (member_id, name) VALUES (?, ?)", agentID, color)
+	default:
+		return fail("bad_request", 400, "Unknown color.")
+	}
 	t.announceMembers()
 	return nil
 }

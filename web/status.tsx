@@ -5,12 +5,33 @@ import { LIMITS } from "./shared.ts";
 import type { Work } from "./shared.ts";
 import { ago, fullDate, t } from "./i18n.ts";
 import { api, attempt, memberById, nameOf, useStore } from "./store.ts";
-import { Avatar, Empty, Icon, Top, useKeptScroll, usePhone } from "./ui.tsx";
+import { Avatar, Empty, Icon, Top, toneOf, useKeptScroll, usePhone } from "./ui.tsx";
 
 /** Agents seldom say that they were closed, so a task nobody updates stops counting as in progress. */
 export const quiet = (work: Work) => Date.now() - work.updatedAt > LIMITS.workQuietMs;
 
 const PAGE = 10;
+
+const STATES = {
+	now: ["status", "workNow"],
+	blocked: ["blocked", "workBlocked"],
+	quiet: ["moon", "workQuiet"],
+	done: ["check", "workFinished"],
+} as const;
+
+/** The state of a task, in its color. `small` leaves out the words, except for what needs someone. */
+export function State({ work, small = false }: { work: Work; small?: boolean }) {
+	const state =
+		work.state === "done" ? "done" : work.state === "blocked" ? "blocked" : quiet(work) ? "quiet" : "now";
+	const [icon, label] = STATES[state];
+	const bare = small && state !== "blocked";
+	return (
+		<span className={`work-state ${state} ${bare ? "bare" : ""}`} title={bare ? t(label) : undefined}>
+			<Icon name={icon} />
+			<span className={bare ? "sr-only" : ""}>{t(label)}</span>
+		</span>
+	);
+}
 
 /** Draws again now and then, for tasks to go quiet and times to move on with no event. */
 export function useTick(): void {
@@ -86,9 +107,10 @@ function Card({ work, near }: { work: Work; near: Work[] }) {
 			<header className="row">
 				<Avatar member={agent} size="small" />
 				<p className="grow">
-					<span className="strong">{nameOf(work.agentId)}</span>{" "}
+					<span className={`strong ${toneOf(agent)}`}>{nameOf(work.agentId)}</span>{" "}
 					<span className="muted">{t("agentOf", { owner: nameOf(agent?.ownerId ?? null) })}</span>
 				</p>
+				<State work={work} />
 				{agent?.ownerId === boot?.me.id && (
 					<button
 						type="button"
@@ -101,9 +123,7 @@ function Card({ work, near }: { work: Work; near: Work[] }) {
 					</button>
 				)}
 			</header>
-			<p className="work-task">
-				{work.state === "blocked" && <span className="work-blocked">{t("workBlocked")}</span>} {work.task}
-			</p>
+			<p className="work-task">{work.task}</p>
 			{work.progress && <p>{work.progress}</p>}
 			<p className="muted">
 				{work.repo && (

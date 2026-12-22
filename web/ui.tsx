@@ -4,6 +4,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
+import { autoColor } from "./shared.ts";
 import type { Member } from "./shared.ts";
 import { ago, errorText, t } from "./i18n.ts";
 import type { TextKey } from "./i18n.ts";
@@ -53,6 +54,7 @@ const ICONS = {
 	top: "M2.500 2.500h11M5 5h2v8H5zM9 5h2v5H9z",
 	middle: "M2.500 8H5M7 8h2M11 8h2.500M5 3.500h2v9H5zM9 5.500h2v5H9z",
 	bottom: "M2.500 13.500h11M5 3h2v8H5zM9 6h2v5H9z",
+	blocked: "M8 2.500a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zM4.200 4.200l7.600 7.600",
 	flow: "M2.500 5h4v6h-4zM9.500 5h4v6h-4zM6.500 8h3",
 	moon: "M13 9.500A5.500 5.500 0 1 1 6.500 3a4.500 4.500 0 0 0 6.500 6.500z",
 	link: "M6.500 9.500l3-3M7.500 4.500 9 3a2.850 2.850 0 0 1 4 4l-1.500 1.500M8.500 11.500 7 13a2.850 2.850 0 0 1-4-4l1.500-1.500",
@@ -89,9 +91,10 @@ export function Icon({ name }: { name: keyof typeof ICONS }) {
 	);
 }
 
-/** Mine is the accent color, the others keep one tone per person, which their agents share. */
+/** Each agent has its own color. For people, mine is the accent color and the others keep one tone each. */
 export function toneOf(member: Member | undefined): string {
-	const person = member?.ownerId ?? member?.id ?? 0;
+	if (member?.kind === "agent") return `hue ${member.color || autoColor(member)}`;
+	const person = member?.id ?? 0;
 	return person === state.boot?.me.id ? "mine" : `tone-${person % 4}`;
 }
 

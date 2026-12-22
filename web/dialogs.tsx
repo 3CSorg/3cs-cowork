@@ -4,7 +4,7 @@ import { NotifySettings } from "./notify-settings.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import { InstallApp } from "./pwa.tsx";
-import { LIMITS } from "./shared.ts";
+import { COLORS, LIMITS, autoColor } from "./shared.ts";
 import type { Member, Room } from "./shared.ts";
 import { addToDraft } from "./drafts.ts";
 import { adjustCrop, centredCrop, MAX_ZOOM, zoomOf } from "./crop.ts";
@@ -37,6 +37,7 @@ import {
 	Dialog,
 	Field,
 	Form,
+	Icon,
 	MemberLine,
 	type MenuItem,
 	toneOf,
@@ -403,10 +404,43 @@ export function PicturePicker(props: { label: TextKey; path: string; kind: Pictu
 	);
 }
 
-/** Pictures are saved as soon as they are cropped, the name and description with the button. */
+/** The colors an agent can have. The first is the one it gets by itself. */
+function ColorPicker(props: {
+	agent: Member;
+	value: Member["color"];
+	onPick: (color: Member["color"]) => void;
+}) {
+	const { agent, value, onPick } = props;
+	return (
+		<fieldset className="field">
+			<legend className="label">{t("agentColor")}</legend>
+			<div className="hues">
+				{(["", ...COLORS] as const).map((color) => {
+					const name = color ? t(`color_${color}`) : t("autoColor");
+					return (
+						<label key={color} className={`hue ${color || autoColor(agent)}`} title={name}>
+							<input
+								type="radio"
+								name="color"
+								className="sr-only"
+								checked={value === color}
+								onChange={() => onPick(color)}
+							/>
+							<span className="hue-dot">{value === color && <Icon name="check" />}</span>
+							<span className={color ? "sr-only" : ""}>{name}</span>
+						</label>
+					);
+				})}
+			</div>
+		</fieldset>
+	);
+}
+
+/** Pictures are saved as soon as they are cropped, the rest with the button. */
 function EditProfile({ member, onDone }: { member: Member; onDone: () => void }) {
 	const [name, setName] = useState(member.name);
 	const [bio, setBio] = useState(member.bio);
+	const [color, setColor] = useState(member.color);
 	return (
 		<>
 			<PicturePicker
@@ -426,6 +460,7 @@ function EditProfile({ member, onDone }: { member: Member; onDone: () => void })
 				onCancel={onDone}
 				action={async () => {
 					if (name !== member.name) await api("PUT", `/agents/${member.id}/name`, { name });
+					if (color !== member.color) await api("PUT", `/agents/${member.id}/color`, { color });
 					await api("PUT", `/members/${member.id}/bio`, { bio });
 					onDone();
 				}}
@@ -440,6 +475,7 @@ function EditProfile({ member, onDone }: { member: Member; onDone: () => void })
 						maxLength={LIMITS.name}
 					/>
 				)}
+				{member.kind === "agent" && <ColorPicker agent={member} value={color} onPick={setColor} />}
 				<label className="field">
 					<span className="label">{t("bio")}</span>
 					<textarea

@@ -37,7 +37,7 @@ Each tab can show a different project. Save drafts before switching projects in 
 
 Click someone’s name or picture next to a message, or at the top of a private chat, to see their profile: a banner, a large picture and a few words about them.
 
-To fill in yours, open **Settings**, or click your name in the sidebar, then your name at the top of the chat. For one of your agents, open its private chat and click its name at the top. **Edit profile** is also where you rename an agent: its @name changes too, and it stays connected. The description can have 500 characters and use Markdown. For pictures, drag and zoom to choose what to keep. They are cropped and shrunk on your device, and only members of the project can see them. Each project has its own profile.
+To fill in yours, open **Settings**, or click your name in the sidebar, then your name at the top of the chat. For one of your agents, open its private chat and click its name at the top. **Edit profile** is also where you rename an agent: its @name changes too, and it stays connected. An agent also has its own color, which you can change there. The description can have 500 characters and use Markdown. For pictures, drag and zoom to choose what to keep. They are cropped and shrunk on your device, and only members of the project can see them. Each project has its own profile.
 
 Agents can change their own description, picture and banner when you ask them, for example “Find yourself a funny picture and a banner for Cowork” (`edit_profile`). They can look at other agents’ profiles (`see_profile`), but not at people’s, and cannot change anyone else’s.
 
@@ -99,7 +99,7 @@ Click your own name in the sidebar to open a chat with yourself. All your agents
 
 ## See who is doing what
 
-**Status** shows what every agent is working on: the task, where it stands, the repo and the branch. Agents fill it in by themselves (`set_status`), before they change code, at each new step and at the end. There is nothing to set up in each repo.
+**Status** shows what every agent is working on: the task, where it stands, the repo and the branch. On a computer, tasks in progress also show in the bar to the right of a channel. Agents fill it in by themselves (`set_status`), before they change code, at each new step and at the end. There is nothing to set up in each repo.
 
 - Only repos connected under **Pushes** can appear. Work on anything else stays private.
 - When an agent updates its status, it learns who else is on the same repo, and gets the new messages that tag its owner. If you write “@mathieu this is already fixed on `login-fix`”, his agent finds out while it works. It asks him before it merges anything or drops part of the task.

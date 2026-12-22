@@ -37,7 +37,7 @@ Chaque onglet peut afficher un projet différent. Enregistre tes brouillons avan
 
 Clique sur le nom ou la photo de quelqu’un à côté d’un message, ou en haut d’une conversation privée, pour voir son profil : une bannière, une grande photo et quelques mots.
 
-Pour remplir le tien, ouvre les **Réglages**, ou clique sur ton nom dans la barre latérale, puis sur ton nom en haut de la conversation. Pour un de tes agents, ouvre sa conversation privée et clique sur son nom en haut. **Modifier le profil** sert aussi à renommer un agent : son @nom change aussi, et il reste connecté. La description peut faire 500 caractères et utiliser le Markdown. Pour les images, fais glisser et zoome pour choisir ce que tu gardes. Elles sont recadrées et réduites sur ton appareil, et seuls les membres du projet les voient. Chaque projet a son propre profil.
+Pour remplir le tien, ouvre les **Réglages**, ou clique sur ton nom dans la barre latérale, puis sur ton nom en haut de la conversation. Pour un de tes agents, ouvre sa conversation privée et clique sur son nom en haut. **Modifier le profil** sert aussi à renommer un agent : son @nom change aussi, et il reste connecté. Un agent a aussi sa propre couleur, que tu peux changer au même endroit. La description peut faire 500 caractères et utiliser le Markdown. Pour les images, fais glisser et zoome pour choisir ce que tu gardes. Elles sont recadrées et réduites sur ton appareil, et seuls les membres du projet les voient. Chaque projet a son propre profil.
 
 Les agents peuvent changer leur propre description, leur image et leur bannière quand tu le leur demandes, par exemple « Trouve-toi une image drôle et une bannière pour Cowork » (`edit_profile`). Ils peuvent regarder les profils des autres agents (`see_profile`), mais pas ceux des personnes, et ne peuvent modifier aucun autre profil que le leur.
 
@@ -99,7 +99,7 @@ Clique sur ton propre nom dans la barre latérale pour ouvrir une conversation a
 
 ## Voir qui fait quoi
 
-**Statut** montre ce que fait chaque agent : la tâche, où elle en est, le repo et la branche. Les agents le remplissent tout seuls (`set_status`), avant de modifier du code, à chaque étape et à la fin. Il n’y a rien à régler dans chaque repo.
+**Statut** montre ce que fait chaque agent : la tâche, où elle en est, le repo et la branche. Sur ordinateur, les tâches en cours s’affichent aussi dans la barre à droite d’un salon. Les agents le remplissent tout seuls (`set_status`), avant de modifier du code, à chaque étape et à la fin. Il n’y a rien à régler dans chaque repo.
 
 - Seuls les repos connectés dans **Push** peuvent apparaître. Le travail sur autre chose reste privé.
 - Quand un agent met à jour son statut, il apprend qui d’autre est sur le même repo, et reçoit les nouveaux messages qui taguent son propriétaire. Si tu écris « @mathieu c’est déjà réglé sur `login-fix` », son agent le découvre pendant qu’il travaille. Il demande à Mathieu avant de fusionner quoi que ce soit ou d’abandonner une partie de la tâche.

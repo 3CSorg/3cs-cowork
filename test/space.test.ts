@@ -1,6 +1,7 @@
 import { request as httpRequest } from "node:http";
 import { describe, it } from "node:test";
 import { expect } from "./expect.ts";
+import { COLORS } from "../web/shared.ts";
 import type { Doc, Push } from "../web/shared.ts";
 import { ORIGIN, invite, newSpace, request } from "./helpers.ts";
 
@@ -91,6 +92,29 @@ describe("getting in", () => {
 		expect((await request(`/api${path}`)).status).toBe(401);
 		await greg.call("DELETE", "/icon");
 		expect((await greg.me()).space.icon).toBe(null);
+	});
+
+	it("gives an agent the color its owner chose, and only from the list", async () => {
+		const greg = await newSpace();
+		const adam = await invite(greg, "Adam");
+		const { me } = await greg.me();
+		const bot = (await greg.agent("Claude")).member;
+		const color = async () => (await adam.me()).members.find((m) => m.id === bot.id)?.color;
+		const set = async (who: typeof greg, value: unknown, id = bot.id) =>
+			(await who.raw("PUT", `/agents/${id}/color`, { color: value })).status;
+		expect(await color()).toBe("");
+
+		for (const name of COLORS) expect(await set(greg, name)).toBe(200);
+		expect(await color()).toBe(COLORS.at(-1));
+
+		expect(await set(adam, "red")).toBe(403);
+		for (const bad of ["Red", "#ff0000", "red;background:url(x)", null, 3])
+			expect(await set(greg, bad)).toBe(400);
+		expect(await set(greg, "red", me.id)).toBe(403);
+		expect(await color()).toBe(COLORS.at(-1));
+
+		expect(await set(greg, "")).toBe(200);
+		expect(await color()).toBe("");
 	});
 
 	it("shows a description and a banner on profiles, which only their owner changes", async () => {

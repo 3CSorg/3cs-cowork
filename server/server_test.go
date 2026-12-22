@@ -109,14 +109,16 @@ func TestOlderProjectsCanChangeMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Before messages could change, and before files.
+	// Before messages could change, and before files and colors.
 	old, _, _ := strings.Cut(schema, "CREATE INDEX IF NOT EXISTS messages_room")
+	old = strings.Replace(old, "CREATE TABLE IF NOT EXISTS colors (\n\tmember_id INTEGER PRIMARY KEY,\n\tname TEXT NOT NULL\n);", "", 1)
 	old = strings.Replace(old, "created_at INTEGER NOT NULL,\n\tedited_at INTEGER,", "created_at INTEGER NOT NULL", 1)
 	old = strings.Replace(old, "\n\tdeleted_at INTEGER\n", "\n", 1)
-	if strings.Contains(old, "edited_at") || strings.Contains(old, "deleted_at") {
+	if strings.Contains(old, "edited_at") || strings.Contains(old, "deleted_at") || strings.Contains(old, "colors") {
 		t.Fatal("the old schema has the new columns")
 	}
-	for _, q := range []string{old, "INSERT INTO messages (room_id, author_id, kind, body, created_at) VALUES (1, 1, 'chat', 'before', 1)"} {
+	for _, q := range []string{old, "INSERT INTO messages (room_id, author_id, kind, body, created_at) VALUES (1, 1, 'chat', 'before', 1)",
+		"INSERT INTO members (id, kind, handle, name, created_at) VALUES (1, 'agent', 'bot', 'Bot', 1)"} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -130,6 +132,9 @@ func TestOlderProjectsCanChangeMessages(t *testing.T) {
 		h.do(func(t2 *tx) error {
 			if all := t2.messages(""); len(all) != 1 || all[0].Body != "before" || all[0].Deleted || all[0].EditedAt != nil {
 				t.Errorf("messages are %v", all)
+			}
+			if all := t2.members(); len(all) != 1 || all[0].Color != "" {
+				t.Errorf("members are %v", all)
 			}
 			return nil
 		})

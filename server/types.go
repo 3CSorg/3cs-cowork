@@ -21,8 +21,10 @@ type Member struct {
 	// The same for the wide picture at the top of the profile.
 	Banner *string `json:"banner"`
 	// What they say about themselves, in Markdown.
-	Bio  string `json:"bio"`
-	Lang string `json:"-"`
+	Bio string `json:"bio"`
+	// For agents: the color their owner chose, or empty for the automatic one.
+	Color string `json:"color"`
+	Lang  string `json:"-"`
 }
 
 func (m *Member) isAgent() bool { return m.Kind == "agent" }

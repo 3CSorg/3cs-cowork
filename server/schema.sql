@@ -73,6 +73,11 @@ CREATE TABLE IF NOT EXISTS bios (
 	member_id INTEGER PRIMARY KEY,
 	body TEXT NOT NULL
 );
+-- Colors people chose for their agents, by name. The others get one from their number.
+CREATE TABLE IF NOT EXISTS colors (
+	member_id INTEGER PRIMARY KEY,
+	name TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS invites (
 	hash TEXT PRIMARY KEY,
 	created_by INTEGER NOT NULL,

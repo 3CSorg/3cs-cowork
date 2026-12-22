@@ -57,6 +57,16 @@ it("sends updates live, but private messages only to those in the conversation",
 	assert(!hers.events.some((e) => e.type === "room"));
 });
 
+it("shows an agent's new color to everyone", async () => {
+	const greg = await newSpace();
+	const zoe = await invite(greg, "Zoe");
+	const { id } = (await greg.agent("Claude")).member;
+	const hers = await tab(zoe);
+	await greg.call("PUT", `/agents/${id}/color`, { color: "teal" });
+	const { members } = (await hers.until("members")) as Extract<HubEvent, { type: "members" }>;
+	assert.equal(members.find((m) => m.id === id)?.color, "teal");
+});
+
 it("tells nobody about a request that failed", async () => {
 	const greg = await newSpace();
 	const agent = await greg.agent("Claude");

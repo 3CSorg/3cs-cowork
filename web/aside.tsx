@@ -6,7 +6,7 @@ import type { DocSummary, Push, Room, Work } from "./shared.ts";
 import { BarEdge } from "./bars.tsx";
 import { ago, fullDate, t } from "./i18n.ts";
 import { ExchangeBar } from "./room.tsx";
-import { quiet, useTick } from "./status.tsx";
+import { State, quiet, useTick } from "./status.tsx";
 import {
 	api,
 	loadMessages,
@@ -18,7 +18,7 @@ import {
 	update,
 	useStore,
 } from "./store.ts";
-import { Avatar } from "./ui.tsx";
+import { Avatar, toneOf } from "./ui.tsx";
 
 const WIDE = "(min-width: 1161px)";
 
@@ -146,8 +146,8 @@ function Works({ works }: { works: Work[] }) {
 				<div key={work.id} className="aside-work">
 					<p className="aside-agent">
 						<Avatar member={memberById(work.agentId)} size="small" />
-						<span className="cut">{nameOf(work.agentId)}</span>
-						{work.state === "blocked" && <span className="work-blocked">{t("workBlocked")}</span>}
+						<span className={`cut ${toneOf(memberById(work.agentId))}`}>{nameOf(work.agentId)}</span>
+						<State work={work} small />
 					</p>
 					<p className="clamp" title={work.task}>
 						{work.task}

@@ -22,7 +22,27 @@ export interface Member {
 	banner: string | null;
 	/** What they say about themselves, in Markdown. */
 	bio: string;
+	/** For agents: the color their owner chose, or empty for the automatic one. */
+	color: AgentColor | "";
 }
+
+/** The same list as agentColors in server/profiles.go. globals.css has the shades. */
+export const COLORS = [
+	"red",
+	"orange",
+	"gold",
+	"lime",
+	"green",
+	"teal",
+	"sky",
+	"indigo",
+	"violet",
+	"pink",
+] as const;
+export type AgentColor = (typeof COLORS)[number];
+
+/** Follows from its number, so it never changes. Steps of 3 keep agents made one after the other far apart. */
+export const autoColor = (agent: Member): AgentColor => COLORS[(agent.id * 3) % COLORS.length]!;
 
 /** A person's handle takes priority over a direct client mention. Never fan out to all their agents. */
 export function channelRecipients(body: string, members: Member[]): Member[] {
