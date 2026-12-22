@@ -19,6 +19,9 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	endpoint, _ := body["endpoint"].(string)
+	if owner, ok := body["owner"]; ok && owner != accountName(home, me) {
+		return fail("bad_request", 400)
+	}
 	if endpoint == "" || len(endpoint) > 4096 {
 		return fail("bad_request", 400)
 	}
@@ -52,6 +55,12 @@ func (n *notifications) register(home *Hub, me Member, session string, d subscri
 	defer n.subscriptions.Unlock()
 	// Refuse a full account before taking a device away from its old owner.
 	if err := home.do(func(t *tx) error {
+		if _, err := t.authenticate(session, "session"); err != nil {
+			return err
+		}
+		if _, ok := value[int64](t, "SELECT 1 FROM notifications WHERE endpoint=? AND member_id<>? AND (p256dh<>? OR auth<>?)", d.endpoint, me.ID, d.public, d.auth); ok {
+			return fail("bad_request", 400)
+		}
 		count, _ := value[int64](t, "SELECT count(*) FROM notifications WHERE member_id=? AND endpoint<>?", me.ID, d.endpoint)
 		if count >= 16 {
 			return fail("too_many", 429)
@@ -69,6 +78,9 @@ func (n *notifications) register(home *Hub, me Member, session string, d subscri
 			continue
 		}
 		if err := h.do(func(t *tx) error {
+			if _, ok := value[int64](t, "SELECT 1 FROM notifications WHERE endpoint=? AND (p256dh<>? OR auth<>?)", d.endpoint, d.public, d.auth); ok {
+				return fail("bad_request", 400)
+			}
 			t.exec("DELETE FROM notifications WHERE endpoint=?", d.endpoint)
 			return nil
 		}); err != nil {
@@ -85,6 +97,7 @@ func (n *notifications) register(home *Hub, me Member, session string, d subscri
 }
 
 type notification struct {
+	account                string
 	hub                    *Hub
 	room, id, recipient    int64
 	created                int64
@@ -179,12 +192,11 @@ func (t *tx) notify(author Member, m Message) {
 		if !custom[id] && job.kind(defaults, nil) == "" {
 			continue
 		}
-		t.after = append(t.after, func() {
-			select {
-			case n.queue <- job:
-			default:
-			}
-		})
+		job.account, _ = value[string](t, "SELECT account FROM project_members WHERE member_id=?", id)
+		if job.account == "" {
+			job.account = accountName(t.hub, person)
+		}
+		t.after = append(t.after, func() { n.enqueue(job) })
 	}
 }
 
@@ -253,10 +265,15 @@ func (j notification) payload(kind, lang string, preview bool) []byte {
 
 func (j notification) visible(t *tx) bool {
 	_, ok := value[int64](t, "SELECT 1 FROM members, messages WHERE members.id=? AND members.removed_at IS NULL AND messages.id=? AND messages.deleted_at IS NULL AND messages.edited_at IS NULL", j.recipient, j.id)
-	return ok && t.canSee(j.room, j.recipient)
+	account, linked := value[string](t, "SELECT account FROM project_members WHERE member_id=?", j.recipient)
+	if !linked {
+		account = sprintf("%s:%d", j.hub.id, j.recipient)
+	}
+	return ok && account == j.account && t.canSee(j.room, j.recipient)
 }
 
 func (n *notifications) deliver(j notification) {
+	defer n.finished(j.account)
 	var kind, lang, account string
 	err := j.hub.do(func(t *tx) error {
 		if !j.visible(t) {

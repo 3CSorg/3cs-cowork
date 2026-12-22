@@ -23,6 +23,7 @@ it("authenticates every notification route and validates browser subscriptions",
 	};
 	const endpoint = "https://example.com/device";
 	for (const bad of [
+		{ endpoint, keys, owner: "another:1" },
 		{ endpoint: "http://example.com", keys },
 		{ endpoint, keys: { ...keys, auth: "x" } },
 		{ endpoint, keys: { ...keys, p256dh: "x" } },

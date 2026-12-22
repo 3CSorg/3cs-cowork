@@ -295,6 +295,9 @@ func TestNotificationDelivery(t *testing.T) {
 	}))
 	say(project, alice, 1, "@bob @bb", "lead")
 	drain("agentLead")
+	if err := n.register(project, alice, other, subscription{fake.URL + "/device", randomID(24), ua.PublicKey().Bytes(), make([]byte, 16)}); err == nil {
+		t.Error("transferred a device without its browser keys")
+	}
 	register(project, alice, other, "/device")
 	say(home, alice, room.ID, "no longer Bob", "question")
 	drain()
@@ -340,6 +343,14 @@ func TestNotificationDelivery(t *testing.T) {
 	_, err = ask(home, func(x *tx) (Message, error) { return x.answer(aa, second.Asks[0].ID, "limit", nil, false) })
 	must(err)
 	drain("stuck", "stuck")
+	for range 4 {
+		say(home, alice, room.ID, "hello", "question")
+		say(project, alice, 1, "@bob", "question")
+	}
+	if len(n.queue) != 1 {
+		t.Errorf("one account took %d worker slots", len(n.queue))
+	}
+	drain("dm", "question", "dm", "question", "dm", "question", "dm", "question")
 	say(project, alice, 1, "@bob", "question")
 	must(project.do(func(x *tx) error { x.exec("UPDATE members SET removed_at=1 WHERE id=2"); return nil }))
 	drain()

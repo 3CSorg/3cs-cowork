@@ -66,7 +66,7 @@ export async function syncNotifications(turnOn = false) {
 		await sub.unsubscribe();
 		return;
 	}
-	await api("POST", "/notifications", sub);
+	await api("POST", "/notifications", { ...sub.toJSON(), owner });
 	if (turnOn) localStorage.setItem(choice, owner);
 }
 

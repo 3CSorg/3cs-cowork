@@ -34,6 +34,9 @@ type notifications struct {
 	client          *http.Client
 	subscriptions   sync.Mutex
 	queue           chan notification
+	queueMu         sync.Mutex
+	waiting         map[string][]notification
+	outstanding     int
 	ctx             context.Context
 	cancel          context.CancelFunc
 	workers         sync.WaitGroup
@@ -136,6 +139,38 @@ func (hs *Hubs) startNotifications(origin string) error {
 		})
 	}
 	return nil
+}
+
+// Keep only one job per account ready or running, across all its projects.
+func (n *notifications) enqueue(j notification) {
+	n.queueMu.Lock()
+	defer n.queueMu.Unlock()
+	if n.waiting == nil {
+		n.waiting = make(map[string][]notification)
+	}
+	pending, busy := n.waiting[j.account]
+	if n.outstanding >= cap(n.queue) || len(pending) >= 31 {
+		return
+	}
+	n.outstanding++
+	if busy {
+		n.waiting[j.account] = append(pending, j)
+	} else {
+		n.waiting[j.account] = nil
+		n.queue <- j
+	}
+}
+
+func (n *notifications) finished(account string) {
+	n.queueMu.Lock()
+	defer n.queueMu.Unlock()
+	n.outstanding--
+	if pending := n.waiting[account]; len(pending) > 0 {
+		n.queue <- pending[0]
+		n.waiting[account] = pending[1:]
+	} else {
+		delete(n.waiting, account)
+	}
 }
 
 func (n *notifications) stop() {
