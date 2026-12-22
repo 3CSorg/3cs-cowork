@@ -3304,7 +3304,7 @@ dialog.adding {
 }
 .layers ul {
 	max-height: 50dvh;
-	overflow-y: auto;
+	overflow: hidden auto;
 }
 .layers .nav-item {
 	min-height: 30px;
@@ -3339,7 +3339,7 @@ dialog.adding {
 	min-width: 0;
 	height: 24px;
 	min-height: 0;
-	padding: 4px;
+	padding: 2px;
 	opacity: 0;
 }
 .layers li:is(:hover, :focus-within) .mark,
@@ -4258,6 +4258,9 @@ dialog.task-form {
 	margin-top: 12px;
 	background: var(--warn-soft);
 }
+.note.review > button {
+	margin-top: 0;
+}
 .states {
 	display: flex;
 }
@@ -4890,10 +4893,9 @@ dialog.task-form {
 	}
 	.big .ask button:not(.link),
 	.big .ask .button {
-		min-width: 0;
 		min-height: 50px;
 		padding-inline: 18px;
-		flex: 1;
+		flex: 1 1 auto;
 		border-radius: 16px;
 		font-size: 16px;
 	}
