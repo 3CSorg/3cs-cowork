@@ -4,6 +4,7 @@ import DOMPurify from "dompurify";
 import { Marked } from "marked";
 import { useEffect, useMemo, useState } from "react";
 import type { HLJSApi } from "highlight.js";
+import { markdownClasses, renderMarkdown } from "./markdown-safety";
 
 // Its size only counts for people who have code to read.
 let highlighter: HLJSApi | undefined;
@@ -52,6 +53,11 @@ const marked = new Marked({
 
 // There is no DOM while Next.js prerenders the pages.
 if (typeof window !== "undefined") {
+	DOMPurify.addHook("uponSanitizeAttribute", (node, attr) => {
+		if (attr.attrName !== "class") return;
+		attr.attrValue = markdownClasses(attr.attrValue);
+		attr.keepAttr = node.nodeName === "SPAN" && !!attr.attrValue;
+	});
 	DOMPurify.addHook("afterSanitizeAttributes", (node) => {
 		if (node.tagName === "A") {
 			node.setAttribute("target", "_blank");
@@ -74,8 +80,12 @@ function toHtml(source: string): string {
 
 /** The words on one line, without the marks, for quotes and previews. */
 export function plain(source: string): string {
-	const page = new DOMParser().parseFromString(toHtml(source).replaceAll("<br>", " "), "text/html");
-	return (page.body.textContent ?? "").replaceAll(/\s+/g, " ").trim();
+	const html = renderMarkdown(source, toHtml);
+	const text =
+		html === null
+			? source
+			: new DOMParser().parseFromString(html.replaceAll("<br>", " "), "text/html").body.textContent;
+	return (text ?? "").replaceAll(/\s+/g, " ").trim();
 }
 
 export function Markdown({ source }: { source: string }) {
@@ -89,7 +99,13 @@ export function Markdown({ source }: { source: string }) {
 			shown = false;
 		};
 	}, [hasCode, ready]);
-	const html = useMemo(() => toHtml(source), [source, ready]);
+	const html = useMemo(() => renderMarkdown(source, toHtml), [source, ready]);
+	if (html === null)
+		return (
+			<div className="md" style={{ whiteSpace: "pre-wrap" }}>
+				{source}
+			</div>
+		);
 	// Safe: toHtml sanitizes it.
 	return <div className="md" dangerouslySetInnerHTML={{ __html: html }} />;
 }
