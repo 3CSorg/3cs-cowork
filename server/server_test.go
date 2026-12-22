@@ -2,13 +2,51 @@ package main
 
 import (
 	"database/sql"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestBodyDeadline(t *testing.T) {
+	result := make(chan error, 1)
+	server := httpServer("127.0.0.1:0", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, err := io.ReadAll(r.Body)
+		result <- err
+	}))
+	if server.ReadTimeout < 5*time.Minute || server.ReadTimeout > 15*time.Minute {
+		t.Fatalf("expected a bounded upload window, got %v", server.ReadTimeout)
+	}
+	// Use a short version of the production timeout to test a client that stops mid-body.
+	server.ReadTimeout = 200 * time.Millisecond
+	listener, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	go server.Serve(listener)
+	conn, err := net.Dial("tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := io.WriteString(conn, "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\nx"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-result:
+		if !os.IsTimeout(err) {
+			t.Fatalf("expected a read timeout, got %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("body read did not end")
+	}
+}
 
 func TestImportKeepsProjects(t *testing.T) {
 	old, data := t.TempDir(), t.TempDir()

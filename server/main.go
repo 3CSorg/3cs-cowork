@@ -58,7 +58,7 @@ func run() error {
 	}
 	defer s.hubs.notifications.stop()
 
-	server := &http.Server{Addr: addr, Handler: s.handler(web), ReadHeaderTimeout: 10 * time.Second}
+	server := httpServer(addr, s.handler(web))
 	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	failed := make(chan error, 1)
@@ -75,6 +75,16 @@ func run() error {
 		return err
 	}
 	return nil
+}
+
+func httpServer(addr string, handler http.Handler) *http.Server {
+	// Allow slow uploads. net/http clears these deadlines when the WebSocket takes over the connection.
+	return &http.Server{
+		Addr: addr, Handler: handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       10 * time.Minute,
+		IdleTimeout:       time.Minute,
+	}
 }
 
 func env(name, otherwise string) string {
