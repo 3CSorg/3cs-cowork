@@ -5,10 +5,10 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { autoColor } from "./shared.ts";
-import type { Member } from "./shared.ts";
+import type { Member, Room } from "./shared.ts";
 import { ago, errorText, t } from "./i18n.ts";
 import type { TextKey } from "./i18n.ts";
-import { ApiError, attempt, nameOf, pictureUrl, projectPath, state } from "./store.ts";
+import { ApiError, attempt, memberById, nameOf, pictureUrl, projectPath, state } from "./store.ts";
 import { cameBack, parentOf, trail } from "./trail.ts";
 
 const ICONS = {
@@ -115,6 +115,17 @@ export function Avatar({ member, size = "" }: { member: Member | undefined; size
 	);
 }
 
+/** The two agents of a conversation, side by side. */
+export function AgentPair({ room }: { room: Room }) {
+	return (
+		<span className="agent-pair" aria-hidden="true">
+			{room.betweenIds.map((id) => (
+				<Avatar key={id} member={memberById(id)} size="small" />
+			))}
+		</span>
+	);
+}
+
 // ---------- phones ----------
 
 /** The phone layout, also for a phone on its side. globals.css asks the same thing. */
@@ -205,6 +216,20 @@ export function Top(props: {
 			{props.children}
 		</header>
 	);
+}
+
+/** How many messages someone missed, or a dot when none were meant for them. */
+export function Missed({ count, unread }: { count: number; unread: boolean }) {
+	if (count > 0) {
+		const label = count === 1 ? t("oneMissed") : t("missedCount", { n: count });
+		return (
+			<span className="count" title={label}>
+				<span aria-hidden="true">{count > 99 ? "99+" : count}</span>
+				<span className="sr-only"> {label}</span>
+			</span>
+		);
+	}
+	return unread && <span className="dot" role="img" aria-label={t("newMessages")} />;
 }
 
 /** A phone's screen for something that no longer exists. */

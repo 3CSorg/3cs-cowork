@@ -4,14 +4,17 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Member, Room } from "./shared.ts";
-import { Projects } from "./projects.tsx";
+import { elsewhereLabel, MissedElsewhere, Projects } from "./projects.tsx";
 import { AddAgent, Invite, NewChannel, Profile, Settings } from "./dialogs.tsx";
 import { BarEdge, FoldNav } from "./bars.tsx";
 import { t } from "./i18n.ts";
 import {
 	projectPath,
+	roomPictureUrl,
 	attempt,
 	iconUrl,
+	memberById,
+	nameOf,
 	openDm,
 	partner,
 	roomTitle,
@@ -19,7 +22,7 @@ import {
 	waitingCount,
 } from "./store.ts";
 import { usePlace } from "./place.ts";
-import { Avatar, Icon, useGo } from "./ui.tsx";
+import { AgentPair, Avatar, Icon, Missed, useGo } from "./ui.tsx";
 
 const unread = (room: Room | undefined) => room !== undefined && room.lastMessageId > room.lastReadId;
 
@@ -80,8 +83,8 @@ export function Sidebar() {
 			<button
 				type="button"
 				className="space-name row"
-				title={boot.space.name}
-				aria-label={t("projects") + " · " + boot.space.name}
+				title={boot.space.name + elsewhereLabel()}
+				aria-label={t("projects") + " · " + boot.space.name + elsewhereLabel()}
 				aria-haspopup="dialog"
 				onClick={() => setDialog("projects")}
 			>
@@ -90,6 +93,7 @@ export function Sidebar() {
 					{boot.space.name}
 					<small>{people.length === 1 ? t("onePerson") : t("projectCount", { n: people.length })}</small>
 				</span>
+				<MissedElsewhere />
 				<Icon name="chevron" />
 			</button>
 			{dialog === "projects" && <Projects onClose={close} />}
@@ -129,14 +133,21 @@ export function Sidebar() {
 							key={room.id}
 							to={`/room?id=${room.id}`}
 							new={unread(room)}
+							missed={room.missed.length}
 							title={roomTitle(room)}
 						>
-							<span className="hash" aria-hidden="true">
-								#
-							</span>
-							<span className="channel-tile only-compact" aria-hidden="true">
-								{Array.from(room.name)[0]}
-							</span>
+							{room.picture ? (
+								<img className="avatar small" src={roomPictureUrl(room)!} alt="" />
+							) : (
+								<>
+									<span className="hash" aria-hidden="true">
+										#
+									</span>
+									<span className="channel-tile only-compact" aria-hidden="true">
+										{Array.from(room.name)[0]}
+									</span>
+								</>
+							)}
 							<span className="grow">{room.name}</span>
 						</Item>
 					))}
@@ -154,7 +165,7 @@ export function Sidebar() {
 							{agents.map((agent) => (
 								<div key={agent.id} className="nav-agent">
 									<Person member={agent} current={path} onOpen={open} />
-									{agent.ownerId === boot.me.id && (
+									{agent.ownerId === boot.me.id ? (
 										<button
 											type="button"
 											className="quiet square"
@@ -163,6 +174,17 @@ export function Sidebar() {
 											onClick={() => setManaged(agent.id)}
 										>
 											<Icon name="gear" />
+										</button>
+									) : (
+										// Someone else's: their picture instead, which opens the agent's profile.
+										<button
+											type="button"
+											className="quiet square"
+											aria-label={`${agent.name} · ${t("agentOf", { owner: nameOf(agent.ownerId) })}`}
+											title={t("agentOf", { owner: nameOf(agent.ownerId) })}
+											onClick={() => setManaged(agent.id)}
+										>
+											<Avatar member={memberById(agent.ownerId)} size="small" />
 										</button>
 									)}
 								</div>
@@ -188,11 +210,10 @@ export function Sidebar() {
 								key={room.id}
 								to={`/room?id=${room.id}`}
 								new={unread(room)}
+								missed={room.missed.length}
 								title={roomTitle(room)}
 							>
-								<span className="hash only-compact" aria-hidden="true">
-									↔
-								</span>
+								<AgentPair room={room} />
 								<span className="grow">{roomTitle(room)}</span>
 							</Item>
 						))}
@@ -225,6 +246,7 @@ interface ItemProps {
 	title: string;
 	current: string;
 	new?: boolean;
+	missed?: number;
 	children: ReactNode;
 }
 
@@ -237,7 +259,7 @@ function Item(props: ItemProps) {
 			aria-current={props.current === props.to ? "page" : undefined}
 		>
 			{props.children}
-			{props.new && <span className="dot" role="img" aria-label={t("newMessages")} />}
+			<Missed count={props.missed ?? 0} unread={props.new ?? false} />
 		</Link>
 	);
 }
@@ -249,12 +271,15 @@ function Person(props: { member: Member; current: string; onOpen: (member: Membe
 	const isMe = member.id === boot?.me.id;
 	const room = boot?.rooms.find((r) => partner(r)?.id === member.id);
 	const isNew = unread(room);
+	const waits = member.waiting > 0 && (isMe || member.ownerId === boot?.me.id);
 	return (
 		<button
 			type="button"
 			className={`nav-item ${member.kind === "agent" ? "nested" : ""} ${isNew ? "unread" : ""}`}
 			aria-current={room && props.current === `/room?id=${room.id}` ? "page" : undefined}
-			title={member.name}
+			title={
+				member.ownerId ? `${member.name} · ${t("agentOf", { owner: nameOf(member.ownerId) })}` : member.name
+			}
 			onClick={() => props.onOpen(member)}
 		>
 			<Avatar member={member} size="small" />
@@ -263,13 +288,14 @@ function Person(props: { member: Member; current: string; onOpen: (member: Membe
 				{member.ownerId && " · " + boot?.members.find((m) => m.id === member.ownerId)?.name}
 			</span>
 			{isMe && <span className="muted">{t("you")}</span>}
-			{member.waiting > 0 && (isMe || member.ownerId === boot?.me.id) && (
+			{waits && (
 				<span className="count" title={t("waitingCount", { n: member.waiting })}>
 					{member.waiting}
 					<span className="sr-only"> {t("waitingCount", { n: member.waiting })}</span>
 				</span>
 			)}
-			{isNew && <span className="dot" role="img" aria-label={t("newMessages")} />}
+			{/* One number at most: what waits for them comes first. */}
+			<Missed count={waits ? 0 : (room?.missed.length ?? 0)} unread={isNew} />
 		</button>
 	);
 }

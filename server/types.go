@@ -45,6 +45,13 @@ type Room struct {
 	Kind  string `json:"kind"` // "channel" or "dm"
 	Name  string `json:"name"`
 	Topic string `json:"topic"`
+	// For channels: the versions of its picture and of the one behind its messages, if it has them.
+	Picture    *string `json:"picture"`
+	Background *string `json:"background"`
+	// How much of the background shows, in percent.
+	Opacity int64 `json:"opacity"`
+	// Unread messages meant for the viewer: tags, replies, and all those of their own private chats. The 100 latest.
+	Missed []int64 `json:"missed"`
 	// For DMs: everyone who can read it. An agent's owner is always included, and so are a person's
 	// agents in the chat they have with themselves.
 	MemberIDs []int64 `json:"memberIds"`
@@ -228,6 +235,9 @@ type Project struct {
 	IsAdmin bool     `json:"isAdmin"`
 	// The version of its picture, if it has one.
 	Icon *string `json:"icon"`
+	// How many unread messages are meant for the viewer, and whether there are any others.
+	Missed int  `json:"missed"`
+	Unread bool `json:"unread"`
 }
 
 type Space struct {

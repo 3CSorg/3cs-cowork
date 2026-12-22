@@ -72,6 +72,8 @@ interface State {
 	/** Copied elements and screens, shared between mockups in this session. */
 	clipboard: { shapes: Shape[]; screens: MockupScreen[]; from: string } | null;
 	pushes: Push[] | null;
+	/** All my projects, for what I missed in the others. */
+	projects: Project[] | null;
 	waiting: Waiting;
 	online: boolean;
 	toast: Toast | null;
@@ -98,6 +100,7 @@ export const state: State = {
 	mockupComments: new Map(),
 	clipboard: null,
 	pushes: null,
+	projects: null,
 	waiting: { questions: [], answers: [] },
 	online: true,
 	toast: null,
@@ -254,7 +257,29 @@ export function init(): void {
 			[...state.uploads.values()].some((files) => files.length > 0);
 		if (state.docDrafts.size > 0 || unsent) event.preventDefault();
 	});
+	// Other projects have their own connection, so this one asks from time to time.
+	const look = () => {
+		if (document.visibilityState === "visible" && (state.projects?.length ?? 0) > 1) void loadProjects();
+	};
+	setInterval(look, 30_000);
+	document.addEventListener("visibilitychange", look);
 	void start();
+}
+
+export async function loadProjects(): Promise<void> {
+	const projects = await api<Project[]>("GET", "/projects").catch(() => null);
+	// Not after signing out, and not when nothing changed.
+	if (projects && state.boot && JSON.stringify(projects) !== JSON.stringify(state.projects))
+		update({ projects });
+}
+
+/** What I missed in my other projects. */
+export function elsewhere(): { missed: number; unread: boolean } {
+	const others = (state.projects ?? []).filter((project) => project.id !== state.boot?.space.id);
+	return {
+		missed: others.reduce((sum, project) => sum + project.missed, 0),
+		unread: others.some((project) => project.unread),
+	};
 }
 
 export async function start(): Promise<void> {
@@ -274,6 +299,7 @@ export async function start(): Promise<void> {
 		}
 		update({ status: "ready", online: true });
 		listen();
+		void loadProjects();
 	} catch (error) {
 		if (error instanceof ApiError && error.code === "unauthorized") return signedOut();
 		update({ online: false });
@@ -288,7 +314,7 @@ async function loadBoot(): Promise<void> {
 	// It may have been asked before the server heard what was just read.
 	for (const room of boot.rooms) {
 		const known = state.boot?.rooms.find((r) => r.id === room.id);
-		room.lastReadId = Math.max(room.lastReadId, known?.lastReadId ?? 0);
+		readTo(room, known?.lastReadId ?? 0);
 	}
 	// The installed app opens on "/". A notification finds its window by the project in its address.
 	const url = new URL(location.href);
@@ -352,6 +378,7 @@ export function signedOut(): void {
 		mockupComments: new Map(),
 		clipboard: null,
 		pushes: null,
+		projects: null,
 		waiting: { questions: [], answers: [] },
 		drafts: new Map(),
 		replies: new Map(),
@@ -457,7 +484,13 @@ function apply(event: HubEvent): void {
 	if (!boot) return;
 	switch (event.type) {
 		case "message": {
-			addMessages(event.message.roomId, [event.message]);
+			const { id, roomId } = event.message;
+			const room = boot.rooms.find((r) => r.id === roomId);
+			if (room) {
+				room.missed = room.missed.filter((missed) => missed !== id);
+				if (event.missed && id > room.lastReadId) room.missed.push(id);
+			}
+			addMessages(roomId, [event.message]);
 			if (event.message.kind === "answer" || event.message.asks.length > 0) refreshWaiting();
 			break;
 		}
@@ -515,7 +548,16 @@ export function addRoom(room: Room): void {
 	const index = rooms.findIndex((r) => r.id === room.id);
 	if (index < 0) rooms.push(room);
 	// The server may not know yet what was just read.
-	else rooms[index] = { ...room, lastReadId: Math.max(room.lastReadId, rooms[index].lastReadId) };
+	else {
+		readTo(room, rooms[index].lastReadId);
+		rooms[index] = room;
+	}
+	update();
+}
+
+function readTo(room: Room, messageId: number): void {
+	room.lastReadId = Math.max(room.lastReadId, messageId);
+	room.missed = room.missed.filter((id) => id > room.lastReadId);
 }
 
 export function addMessages(roomId: number, messages: Message[], more?: boolean): void {
@@ -551,7 +593,7 @@ let readTimer = 0;
 export function markRead(room: Room, messageId: number): void {
 	if (room.lastReadId >= messageId) return;
 	void closeNotifications(state.boot?.space.id + ":" + room.id).catch(() => {});
-	room.lastReadId = messageId;
+	readTo(room, messageId);
 	unsavedReads.set(room.id, messageId);
 	update();
 	if (!readTimer) saveReads();
@@ -576,10 +618,11 @@ export async function openDm(member: Member): Promise<Room> {
 
 // ---------- profiles ----------
 
-/** Sizes in pixels, large enough for sharp screens. The server refuses pictures over 512 x 512 and 1200 x 480. */
+/** Sizes in pixels, large enough for sharp screens. The server refuses larger banners and backgrounds. */
 export const PICTURES = {
 	avatar: { width: 256, height: 256 },
 	banner: { width: 1200, height: 480 },
+	background: { width: 1600, height: 1000 },
 };
 
 export type PictureKind = keyof typeof PICTURES;
@@ -612,9 +655,14 @@ export async function setPicture(
 	await api("PUT", path, { image: canvasData(canvas) });
 }
 
-export function pictureUrl(member: Member | undefined, kind: PictureKind = "avatar"): string | null {
+export function pictureUrl(member: Member | undefined, kind: "avatar" | "banner" = "avatar"): string | null {
 	const version = member?.[kind];
 	return version ? projectPath(`/api/members/${member.id}/${kind}?v=${version}`) : null;
+}
+
+export function roomPictureUrl(room: Room, kind: "picture" | "background" = "picture"): string | null {
+	const version = room[kind];
+	return version ? projectPath(`/api/rooms/${room.id}/${kind}?v=${version}`) : null;
 }
 
 /** Each project's picture is asked from that project, so a list can show them all. */

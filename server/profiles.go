@@ -23,6 +23,9 @@ var (
 	avatars = pictureKind{"avatars", 300_000, 512, 512}
 	banners = pictureKind{"banners", 800_000, 1200, 480}
 	icons   = pictureKind{"icons", 300_000, 512, 512} // The project's own, as member 0.
+	// A channel's own, by the channel's ID.
+	roomPictures    = pictureKind{"room_pictures", 300_000, 512, 512}
+	roomBackgrounds = pictureKind{"room_backgrounds", 1_400_000, 1600, 1000}
 )
 
 type picture struct {

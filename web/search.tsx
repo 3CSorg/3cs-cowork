@@ -6,6 +6,7 @@ import type { SearchResults } from "./shared.ts";
 import { ago, fullDate, t } from "./i18n.ts";
 import { plain } from "./markdown.tsx";
 import { matches } from "./people.tsx";
+import { RoomIcon } from "./discussions.tsx";
 import { api, attempt, excerpt, nameOf, openDm, projectPath, roomLabel, useStore } from "./store.ts";
 import { Empty, Icon, MemberLine, Top, useGo, useKept, useKeptScroll, usePhone } from "./ui.tsx";
 
@@ -152,7 +153,7 @@ function Found({ query, results }: { query: string; results: SearchResults | nul
 						{channels.map((room) => (
 							<li key={room.id}>
 								<Link className="line tall" href={projectPath(`/room?id=${room.id}`)}>
-									<span className="avatar tile">#</span>
+									<RoomIcon room={room} />
 									<span className="grow">
 										<span className="line-name wrap">{room.name}</span>
 										{room.topic && <span className="line-text">{room.topic}</span>}

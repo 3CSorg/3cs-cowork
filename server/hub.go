@@ -81,6 +81,9 @@ func migrate(t *tx) error {
 			t.exec("ALTER TABLE exchanges ADD COLUMN " + column + " INTEGER NOT NULL DEFAULT 0")
 		}
 	}
+	if !has("rooms", "opacity") { // Channels from before they had a background.
+		t.exec("ALTER TABLE rooms ADD COLUMN opacity INTEGER NOT NULL DEFAULT 30")
+	}
 	// Spaces made before folders existed: keep their docs and history unclassified.
 	for _, table := range []string{"docs", "doc_revisions"} {
 		switch {

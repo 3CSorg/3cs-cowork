@@ -80,6 +80,8 @@ func (s *Server) handler(web http.Handler) http.Handler {
 	handle("POST /api/sources/{id}/refresh", s.refreshRepo)
 	handle("GET /api/members/{id}/avatar", s.picture(avatars))
 	handle("GET /api/members/{id}/banner", s.picture(banners))
+	handle("GET /api/rooms/{id}/picture", s.picture(roomPictures))
+	handle("GET /api/rooms/{id}/background", s.picture(roomBackgrounds))
 	handle("GET /api/icon", s.picture(icons)) // Without an ID, this is number 0.
 	handle("GET /api/favorites", s.favorites)
 	handle("PUT /api/favorites", s.favorites)
@@ -223,8 +225,23 @@ var api = map[string]func(*call) (any, error){
 		}
 		return map[string]any{"messages": c.search(c.me, q, nil, nil), "docs": docs}, nil
 	},
-	"POST /api/rooms": func(c *call) (any, error) { return c.createChannel(c.me, c.body) },
-	"POST /api/dms":   func(c *call) (any, error) { return c.openDM(c.me, c.body.number("memberId")) },
+	"POST /api/rooms":     func(c *call) (any, error) { return c.createChannel(c.me, c.body) },
+	"PUT /api/rooms/{id}": func(c *call) (any, error) { return c.editChannel(c.me, c.id(), c.body) },
+	"PUT /api/rooms/{id}/picture": func(c *call) (any, error) {
+		image, _ := c.body["image"].(string) // Never nil, which would remove it.
+		return done, c.setRoomPicture(c.id(), roomPictures, image)
+	},
+	"DELETE /api/rooms/{id}/picture": func(c *call) (any, error) {
+		return done, c.setRoomPicture(c.id(), roomPictures, nil)
+	},
+	"PUT /api/rooms/{id}/background": func(c *call) (any, error) {
+		image, _ := c.body["image"].(string)
+		return done, c.setRoomPicture(c.id(), roomBackgrounds, image)
+	},
+	"DELETE /api/rooms/{id}/background": func(c *call) (any, error) {
+		return done, c.setRoomPicture(c.id(), roomBackgrounds, nil)
+	},
+	"POST /api/dms": func(c *call) (any, error) { return c.openDM(c.me, c.body.number("memberId")) },
 
 	"POST /api/asks/{id}/cancel": func(c *call) (any, error) { return done, c.cancelAsk(c.me, c.id()) },
 	"POST /api/asks/{id}/reply": func(c *call) (any, error) {

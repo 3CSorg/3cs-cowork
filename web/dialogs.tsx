@@ -2,7 +2,7 @@
 
 import { NotifySettings } from "./notify-settings.tsx";
 import { useEffect, useRef, useState } from "react";
-import type { PointerEvent } from "react";
+import type { CSSProperties, PointerEvent } from "react";
 import { InstallApp } from "./pwa.tsx";
 import { COLORS, LIMITS, autoColor } from "./shared.ts";
 import type { Member, Room } from "./shared.ts";
@@ -24,6 +24,7 @@ import {
 	partner,
 	PICTURES,
 	pictureUrl,
+	roomPictureUrl,
 	setPicture,
 	signedOut,
 	state,
@@ -73,6 +74,79 @@ export function NewChannel({ onClose }: Props) {
 					maxLength={LIMITS.name}
 					autoFocus
 				/>
+				<Field
+					label="topic"
+					name="topic"
+					value={topic}
+					onInput={setTopic}
+					maxLength={LIMITS.title}
+					optional
+				/>
+			</Form>
+		</Dialog>
+	);
+}
+
+/** The picture behind a channel's messages, with a veil over it so they stay readable. */
+export function wallOf(room: Room, opacity: number): CSSProperties | undefined {
+	const url = roomPictureUrl(room, "background");
+	return url
+		? ({ "--wall": `url("${url}")`, "--wall-veil": `${100 - opacity}%` } as CSSProperties)
+		: undefined;
+}
+
+/** Pictures are saved as soon as they are cropped, the rest with the button. */
+export function EditChannel({ id, onClose }: Props & { id: number }) {
+	const { boot } = useStore(); // New pictures arrive as an event.
+	const room = boot?.rooms.find((r) => r.id === id);
+	const [name, setName] = useState(room?.name ?? "");
+	const [topic, setTopic] = useState(room?.topic ?? "");
+	const [opacity, setOpacity] = useState(room?.opacity ?? 30);
+	if (!room) return null;
+	return (
+		<Dialog title={t("editChannel")} onClose={onClose}>
+			<PicturePicker
+				label="channelPicture"
+				path={`/rooms/${id}/picture`}
+				kind="avatar"
+				has={room.picture !== null}
+			/>
+			<PicturePicker
+				label="background"
+				path={`/rooms/${id}/background`}
+				kind="background"
+				has={room.background !== null}
+			/>
+			<p className="hint">{t("picturesHint")}</p>
+			<Form
+				submit="save"
+				onCancel={onClose}
+				action={async () => {
+					addRoom(await api<Room>("PUT", `/rooms/${id}`, { name, topic, opacity }));
+					onClose();
+				}}
+			>
+				{room.background && (
+					<label className="field">
+						<span className="label">
+							{t("backgroundOpacity")} · {opacity} %
+						</span>
+						<span className="wall wall-preview" style={wallOf(room, opacity)} aria-hidden="true">
+							<span className="strong">#{name}</span>
+							<span>{t("backgroundSample")}</span>
+						</span>
+						<input
+							type="range"
+							min={5}
+							max={100}
+							step={5}
+							value={opacity}
+							onChange={(event) => setOpacity(event.currentTarget.valueAsNumber)}
+						/>
+						<span className="hint">{t("backgroundHint")}</span>
+					</label>
+				)}
+				<Field label="channelName" name="channel" value={name} onInput={setName} maxLength={LIMITS.name} />
 				<Field
 					label="topic"
 					name="topic"
@@ -305,7 +379,7 @@ function CropPicture(props: Props & { path: string; kind: PictureKind; source: I
 				}}
 			>
 				<div
-					className={`crop ${kind === "banner" ? "wide" : ""}`}
+					className={`crop ${kind !== "avatar" ? "wide" : ""}`}
 					role="group"
 					aria-label={t("cropHint")}
 					tabIndex={0}
@@ -349,7 +423,7 @@ function CropPicture(props: Props & { path: string; kind: PictureKind; source: I
 	);
 }
 
-/** Changes a picture: of your profile, of one of your agents', or of the project. */
+/** Changes a picture: of your profile, of one of your agents', of a channel or of the project. */
 export function PicturePicker(props: { label: TextKey; path: string; kind: PictureKind; has: boolean }) {
 	const { label, path, kind, has } = props;
 	const input = useRef<HTMLInputElement>(null);

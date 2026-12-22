@@ -7,7 +7,7 @@ import { LIMITS, channelRecipients } from "./shared.ts";
 import type { Answered, Ask, Exchange, Member, Message, Pull, Room, Source } from "./shared.ts";
 import { Aside } from "./aside.tsx";
 import { Changes } from "./changes.tsx";
-import { AddAgent, AskCheck, Profile } from "./dialogs.tsx";
+import { AddAgent, AskCheck, EditChannel, Profile, wallOf } from "./dialogs.tsx";
 import { ago, clock, currentLang, dayLabel, fullDate, t } from "./i18n.ts";
 import { Files, Uploads, addFiles } from "./files.tsx";
 import { Markdown, plain } from "./markdown.tsx";
@@ -27,6 +27,7 @@ import {
 	nameOf,
 	partner,
 	roomLabel,
+	roomPictureUrl,
 	roomTitle,
 	showToast,
 	state,
@@ -65,6 +66,7 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 	const [away, setAway] = useState<"up" | "down" | null>(null);
 	const phone = usePhone();
 	const [info, setInfo] = useState<number | null>(null);
+	const [editing, setEditing] = useState(false);
 	const [touched, setTouched] = useState<number | null>(null);
 	/** What was read when the room opened. The line above the new messages stays there. */
 	const [readBefore] = useState(room && room.lastReadId > 0 ? room.lastReadId : Number.MAX_SAFE_INTEGER);
@@ -171,6 +173,18 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 		});
 	};
 
+	const settings = room.kind === "channel" && (
+		<button
+			type="button"
+			className="quiet square"
+			title={t("editChannel")}
+			aria-label={t("editChannel")}
+			onClick={() => setEditing(true)}
+		>
+			<Icon name="gear" />
+		</button>
+	);
+
 	const page = (
 		<div className="page room">
 			{phone ? (
@@ -185,7 +199,9 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 								)}
 							</button>
 						) : (
-							roomLabel(room.id)
+							<button type="button" className="heading-button" onClick={() => setEditing(true)}>
+								{roomLabel(room.id)}
+							</button>
 						)
 					}
 					sub={
@@ -197,15 +213,18 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 					}
 				>
 					<RoomBell room={room} />
+					{settings}
 				</Top>
 			) : (
 				<header className="page-head">
-					<RoomHeading room={room} other={other} onInfo={setInfo} />
+					<RoomHeading room={room} other={other} onInfo={setInfo} onEdit={() => setEditing(true)} />
 					<RoomBell room={room} />
+					{settings}
 				</header>
 			)}
 			<div
-				className="scroll messages"
+				className={`scroll messages ${room.background ? "wall" : ""}`}
+				style={wallOf(room, room.opacity)}
 				ref={scroller}
 				// Pictures take their place once they load.
 				onLoadCapture={(event) => {
@@ -255,6 +274,7 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 				{canWrite && <Composer key={room.id} room={room} />}
 			</footer>
 			{info !== null && <Profile key={info} id={info} onClose={() => setInfo(null)} />}
+			{editing && <EditChannel id={room.id} onClose={() => setEditing(false)} />}
 		</div>
 	);
 	return room.kind === "channel" ? (
@@ -273,17 +293,30 @@ const agentStatus = (agent: Member) =>
 		agent.lastSeen ? t("lastSeen", { time: ago(agent.lastSeen) }) : t("neverSeen"),
 	].join(" · ");
 
-function RoomHeading(props: { room: Room; other: Member | undefined; onInfo: (id: number) => void }) {
+function RoomHeading(props: {
+	room: Room;
+	other: Member | undefined;
+	onInfo: (id: number) => void;
+	onEdit: () => void;
+}) {
 	const { room, other } = props;
 	const owner = other?.ownerId;
 	const mine = owner === state.boot?.me.id;
 	return (
 		<>
 			<h1>
-				{room.kind === "channel" && <span className="hash">#</span>}
+				{room.picture ? (
+					<img className="avatar small" src={roomPictureUrl(room)!} alt="" />
+				) : (
+					room.kind === "channel" && <span className="hash">#</span>
+				)}
 				{other ? (
 					<button type="button" className="heading-button" onClick={() => props.onInfo(other.id)}>
 						{other.name}
+					</button>
+				) : room.kind === "channel" ? (
+					<button type="button" className="heading-button" title={t("editChannel")} onClick={props.onEdit}>
+						{room.name}
 					</button>
 				) : (
 					roomTitle(room)

@@ -65,6 +65,13 @@ export interface Room {
 	kind: "channel" | "dm";
 	name: string;
 	topic: string;
+	/** For channels: the versions of its picture and of the one behind its messages, if it has them. */
+	picture: string | null;
+	background: string | null;
+	/** How much of the background shows, in percent. */
+	opacity: number;
+	/** Unread messages meant for me: tags, replies, and all those of my own private chats. The 100 latest. */
+	missed: Array<number>;
 	/** For DMs: everyone who can read it. An agent's owner is always included. Your agents are, in your chat with yourself. */
 	memberIds: Array<number>;
 	/** For DMs: the two people or agents it was opened between. The same person twice in their own chat. */
@@ -393,6 +400,9 @@ export interface Project {
 	isAdmin: boolean;
 	/** The version of its picture, if it has one. */
 	icon: string | null;
+	/** How many unread messages are meant for me, and whether there are any others. */
+	missed: number;
+	unread: boolean;
 }
 
 export interface Bootstrap {
@@ -419,7 +429,7 @@ export interface Work {
 }
 
 export type HubEvent =
-	| { type: "message"; message: Message }
+	| { type: "message"; message: Message; missed: boolean }
 	| { type: "asks"; roomId: number; messageId: number; asks: Array<Ask> }
 	| { type: "members"; members: Array<Member> }
 	| { type: "room"; room: Room }

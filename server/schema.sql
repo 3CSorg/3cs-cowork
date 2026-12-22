@@ -67,6 +67,19 @@ CREATE TABLE IF NOT EXISTS icons (
 	kind TEXT NOT NULL,
 	body BLOB NOT NULL
 );
+-- A channel's picture, and the one behind its messages. Here member_id is the channel's ID.
+CREATE TABLE IF NOT EXISTS room_pictures (
+	member_id INTEGER PRIMARY KEY,
+	version TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	body BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS room_backgrounds (
+	member_id INTEGER PRIMARY KEY,
+	version TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	body BLOB NOT NULL
+);
 -- Favorite emoji, a JSON list. They follow the account, so they are kept in its first project.
 CREATE TABLE IF NOT EXISTS favorites (member_id INTEGER PRIMARY KEY, emoji TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS bios (
@@ -89,7 +102,8 @@ CREATE TABLE IF NOT EXISTS rooms (
 	name TEXT NOT NULL,
 	topic TEXT NOT NULL DEFAULT '',
 	dm_key TEXT UNIQUE,
-	created_at INTEGER NOT NULL
+	created_at INTEGER NOT NULL,
+	opacity INTEGER NOT NULL DEFAULT 30
 );
 CREATE TABLE IF NOT EXISTS room_members (
 	room_id INTEGER NOT NULL,

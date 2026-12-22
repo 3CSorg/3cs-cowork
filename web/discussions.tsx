@@ -7,7 +7,7 @@ import { AddAgent, Invite, NewChannel } from "./dialogs.tsx";
 import { fullDate, shortTime, t } from "./i18n.ts";
 import { plain } from "./markdown.tsx";
 import { WriteTo } from "./people.tsx";
-import { Projects } from "./projects.tsx";
+import { elsewhereLabel, MissedElsewhere, Projects } from "./projects.tsx";
 import {
 	attempt,
 	iconUrl,
@@ -16,10 +16,11 @@ import {
 	openDm,
 	partner,
 	projectPath,
+	roomPictureUrl,
 	roomTitle,
 	useStore,
 } from "./store.ts";
-import { Avatar, Choices, Icon, Top, forget, useGo, useKeptScroll } from "./ui.tsx";
+import { AgentPair, Avatar, Choices, Icon, Missed, Top, forget, useGo, useKeptScroll } from "./ui.tsx";
 
 /** A phone's first screen: every conversation, the latest first. Seeing it marks nothing as read. */
 export function Discussions() {
@@ -46,11 +47,12 @@ export function Discussions() {
 						type="button"
 						className="heading-button project"
 						aria-haspopup="dialog"
-						aria-label={t("projects") + " · " + boot.space.name}
+						aria-label={t("projects") + " · " + boot.space.name + elsewhereLabel()}
 						onClick={() => setOpen("projects")}
 					>
 						{boot.space.icon && <img src={iconUrl(boot.space)} alt="" width="28" height="28" />}
 						<span className="clamp one">{boot.space.name}</span>
+						<MissedElsewhere />
 						<Icon name="chevron" />
 					</button>
 				}
@@ -110,11 +112,13 @@ export function Discussions() {
 	);
 }
 
-/** The picture of a conversation: its other side, or a # for a channel. */
+/** The picture of a conversation: its other side, its two agents, or a channel's own, or a #. */
 export function RoomIcon({ room }: { room: Room }) {
 	const other = partner(room);
 	if (other) return <Avatar member={other} />;
-	return <span className="avatar tile">{room.kind === "channel" ? "#" : "↔"}</span>;
+	if (room.picture) return <img className="avatar" src={roomPictureUrl(room)!} alt="" />;
+	if (room.kind === "channel") return <span className="avatar tile">#</span>;
+	return <AgentPair room={room} />;
 }
 
 const agentOwner = (member: Member | undefined) =>
@@ -152,7 +156,7 @@ function RoomLine({ room }: { room: Room }) {
 					<span className="line-text">
 						{last ? `${who} ${last.deleted ? t("messageDeleted") : plain(last.body)}` : t("noMessages")}
 					</span>
-					{unread && <span className="dot" role="img" aria-label={t("newMessages")} />}
+					<Missed count={room.missed.length} unread={unread} />
 				</span>
 			</span>
 		</Link>

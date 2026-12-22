@@ -39,7 +39,7 @@ func (t *tx) react(me Member, id int64, emoji string, on bool) (Message, error) 
 		t.exec("INSERT OR IGNORE INTO reactions (message_id, emoji, member_id, created_at) VALUES (?, ?, ?, ?)", id, emoji, me.ID, now())
 	}
 	m.Reactions = t.reactionsOf(id)
-	t.broadcastIn(m.RoomID, event{"type": "message", "message": m})
+	t.sendMessage(m)
 	return m, nil
 }
 

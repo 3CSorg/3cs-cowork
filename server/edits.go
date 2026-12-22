@@ -103,6 +103,6 @@ func (t *tx) relabel(id int64, label string) {
 		}
 		t.exec("UPDATE messages SET sources = ? WHERE id = ?", toJSON(m.Sources), m.ID)
 		// Some may be in rooms this person cannot see.
-		t.broadcastIn(m.RoomID, event{"type": "message", "message": m})
+		t.sendMessage(m)
 	}
 }

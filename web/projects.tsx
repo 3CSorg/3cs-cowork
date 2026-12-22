@@ -1,11 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LIMITS, type Project } from "./shared.ts";
+import { LIMITS } from "./shared.ts";
 import { t, currentLang } from "./i18n.ts";
 import { PicturePicker } from "./dialogs.tsx";
-import { api, ApiError, attempt, iconUrl, isLocal, openProject, useStore, state } from "./store.ts";
-import { Dialog, Field, Form, Icon } from "./ui.tsx";
+import {
+	api,
+	ApiError,
+	elsewhere,
+	iconUrl,
+	isLocal,
+	loadProjects,
+	openProject,
+	useStore,
+	state,
+} from "./store.ts";
+import { Dialog, Field, Form, Icon, Missed } from "./ui.tsx";
 
 function ProjectForm({ join, link, cancel }: { join: boolean; link?: string; cancel: () => void }) {
 	const [name, setName] = useState(state.boot?.me.name ?? "");
@@ -63,6 +73,21 @@ function ProjectForm({ join, link, cancel }: { join: boolean; link?: string; can
 	);
 }
 
+/** What I missed in my other projects, on the button that opens them. */
+export function MissedElsewhere() {
+	useStore();
+	const { missed, unread } = elsewhere();
+	return <Missed count={missed} unread={unread} />;
+}
+
+/** The same in words, for the name of that button. */
+export function elsewhereLabel(): string {
+	const { missed, unread } = elsewhere();
+	if (!missed && !unread) return "";
+	const what = !missed ? t("newMessages") : missed === 1 ? t("oneMissed") : t("missedCount", { n: missed });
+	return " · " + t("otherProjects", { what });
+}
+
 export function JoinProject() {
 	const cancel = () => location.replace("/");
 	return (
@@ -74,10 +99,9 @@ export function JoinProject() {
 
 export function Projects({ onClose }: { onClose: () => void }) {
 	const [view, setView] = useState<"projects" | "newProject" | "joinProject">("projects");
-	const [projects, setProjects] = useState<Project[] | null>(null);
-	const { boot } = useStore();
+	const { boot, projects } = useStore();
 	useEffect(() => {
-		void attempt(async () => setProjects(await api<Project[]>("GET", "/projects")));
+		void loadProjects();
 	}, []);
 	return (
 		<Dialog title={t(view)} onClose={onClose}>
@@ -86,7 +110,7 @@ export function Projects({ onClose }: { onClose: () => void }) {
 					<p className="muted">{t("createHint")}</p>
 					<ul className="project-list">
 						{!projects && <li>{t("loading")}</li>}
-						{projects?.map(({ id, name, people, icon }) => {
+						{projects?.map(({ id, name, people, icon, missed, unread }) => {
 							const active = id === boot?.space.id;
 							return (
 								<li key={id}>
@@ -98,7 +122,11 @@ export function Projects({ onClose }: { onClose: () => void }) {
 										<img src={iconUrl(active ? boot.space : { id, icon })} alt="" width="36" height="36" />
 										<span className="row">
 											<strong className="grow">{name}</strong>
-											{active && <small>{t("currentProject")}</small>}
+											{active ? (
+												<small>{t("currentProject")}</small>
+											) : (
+												<Missed count={missed} unread={unread} />
+											)}
 										</span>
 										<span className="muted">
 											{people.length === 1 ? t("onePerson") : t("projectCount", { n: people.length })} ·{" "}

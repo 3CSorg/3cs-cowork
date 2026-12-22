@@ -12,7 +12,7 @@ import (
 func readRoom(scan scanner) (r Room) {
 	var key *string
 	var last Preview
-	scan(&r.ID, &r.Kind, &r.Name, &r.Topic, &key, &r.LastReadID,
+	scan(&r.ID, &r.Kind, &r.Name, &r.Topic, &r.Opacity, &r.Picture, &r.Background, &key, &r.LastReadID,
 		&last.ID, &last.AuthorID, &last.Body, &last.CreatedAt, &last.Deleted)
 	if last.ID > 0 {
 		r.LastMessageID, r.Last = last.ID, &last
@@ -29,7 +29,9 @@ func readRoom(scan scanner) (r Room) {
 
 // visibleRooms finds the rooms a member can see. Channels are open to everyone here.
 func (t *tx) visibleRooms(viewerID int64, filter string, args ...any) []Room {
-	rooms := list(t, readRoom, `SELECT r.id, r.kind, r.name, r.topic, r.dm_key,
+	rooms := list(t, readRoom, `SELECT r.id, r.kind, r.name, r.topic, r.opacity,
+		(SELECT version FROM room_pictures WHERE member_id = r.id),
+		(SELECT version FROM room_backgrounds WHERE member_id = r.id), r.dm_key,
 		COALESCE((SELECT last_id FROM reads WHERE room_id = r.id AND member_id = ?1), 0),
 		COALESCE(m.id, 0), COALESCE(m.author_id, 0),
 		SUBSTR(COALESCE(NULLIF(m.body, ''), (SELECT GROUP_CONCAT(name, ', ') FROM files WHERE message_id = m.id), ''), 1, 300),
@@ -40,11 +42,26 @@ func (t *tx) visibleRooms(viewerID int64, filter string, args ...any) []Room {
 		append([]any{viewerID}, args...)...)
 	for i := range rooms {
 		rooms[i].MemberIDs = values[int64](t, "SELECT member_id FROM room_members WHERE room_id = ?", rooms[i].ID)
+		rooms[i].Missed = t.missed(viewerID, rooms[i])
 		if x, ok := t.exchangeIn(rooms[i].ID); ok {
 			rooms[i].Exchange = &x
 		}
 	}
 	return rooms
+}
+
+// missed finds the unread messages of a room that are meant for someone: those that tag them, reply to them or
+// answer them, and every one in a private chat they are part of. Chats of their agents with others are not.
+func (t *tx) missed(viewerID int64, room Room) []int64 {
+	if room.LastMessageID <= room.LastReadID {
+		return []int64{}
+	}
+	return values[int64](t, `SELECT m.id FROM messages m WHERE m.room_id = ?2 AND m.id > ?3 AND m.author_id <> ?1
+		AND m.deleted_at IS NULL AND (?4
+		OR EXISTS (SELECT 1 FROM asks WHERE message_id = m.id AND agent_id = ?1)
+		OR EXISTS (SELECT 1 FROM asks WHERE answer_id = m.id AND asker_id = ?1)
+		OR EXISTS (SELECT 1 FROM messages WHERE id = m.reply_to AND author_id = ?1))
+		ORDER BY m.id DESC LIMIT 100`, viewerID, room.ID, room.LastReadID, slices.Contains(room.BetweenIDs, viewerID))
 }
 
 func (t *tx) rooms(viewer Member) []Room { return t.visibleRooms(viewer.ID, "") }
@@ -69,21 +86,67 @@ func (t *tx) insertRoom(kind, name, topic string, dmKey *string) int64 {
 		kind, name, topic, dmKey, now())
 }
 
-func (t *tx) createChannel(me Member, body fields) (Room, error) {
-	name, err := singleLine(body["name"], maxName, true)
-	if err != nil {
-		return Room{}, err
+// channelText reads the name and topic of a channel, which is number 0 when it is new.
+func (t *tx) channelText(id int64, body fields) (name, topic string, err error) {
+	if name, err = singleLine(body["name"], maxName, true); err != nil {
+		return "", "", err
 	}
-	topic, err := singleLine(body["topic"], maxTitle, false)
-	if err != nil {
-		return Room{}, err
+	if topic, err = singleLine(body["topic"], maxTitle, false); err != nil {
+		return "", "", err
 	}
 	name = strings.Join(strings.Fields(strings.ToLower(strings.TrimPrefix(name, "#"))), "-")
 	if name == "" {
-		return Room{}, fail("name_required", 400)
+		return "", "", fail("name_required", 400)
 	}
-	if _, taken := value[int64](t, "SELECT 1 FROM rooms WHERE kind = 'channel' AND name = ?", name); taken {
-		return Room{}, fail("name_taken", 409)
+	if _, taken := value[int64](t, "SELECT 1 FROM rooms WHERE kind = 'channel' AND name = ? AND id <> ?", name, id); taken {
+		return "", "", fail("name_taken", 409)
+	}
+	return name, topic, nil
+}
+
+// channel checks that a room is one. Everyone in the project can change those, as everyone can create them.
+func (t *tx) channel(id int64) error {
+	if _, ok := value[int64](t, "SELECT 1 FROM rooms WHERE kind = 'channel' AND id = ?", id); !ok {
+		return fail("not_found", 404, "No such channel.")
+	}
+	return nil
+}
+
+func (t *tx) editChannel(me Member, id int64, body fields) (Room, error) {
+	if err := t.channel(id); err != nil {
+		return Room{}, err
+	}
+	name, topic, err := t.channelText(id, body)
+	if err != nil {
+		return Room{}, err
+	}
+	opacity := body.number("opacity")
+	if opacity < 5 || opacity > 100 {
+		return Room{}, fail("bad_request", 400, "The opacity goes from 5 to 100.")
+	}
+	t.exec("UPDATE rooms SET name = ?, topic = ?, opacity = ? WHERE id = ?", name, topic, opacity, id)
+	t.announceRoom(id)
+	return t.room(me, id)
+}
+
+// setRoomPicture changes a channel's picture or background, or removes it when v is nil.
+func (t *tx) setRoomPicture(id int64, k pictureKind, v any) error {
+	if err := t.channel(id); err != nil {
+		return err
+	}
+	if v == nil {
+		t.exec("DELETE FROM "+k.table+" WHERE member_id = ?", id)
+	} else if err := t.storePicture(id, k, v); err != nil {
+		return err
+	}
+	t.announceRoom(id)
+	return nil
+}
+
+func (t *tx) createChannel(me Member, body fields) (Room, error) {
+	name, topic, err := t.channelText(0, body)
+	if err != nil {
+		return Room{}, err
 	}
 	id := t.insertRoom("channel", name, topic, nil)
 	t.announceRoom(id)
@@ -224,12 +287,24 @@ func (t *tx) publish(viewer Member, messageID int64) (Message, error) {
 	return message, err
 }
 
+// sendMessage tells each person who can see a message whether they missed it.
+func (t *tx) sendMessage(message Message) {
+	for _, m := range t.members() {
+		if m.isAgent() || m.Removed {
+			continue
+		}
+		if room, err := t.room(m, message.RoomID); err == nil {
+			t.send(m.ID, event{"type": "message", "message": message, "missed": slices.Contains(room.Missed, message.ID)})
+		}
+	}
+}
+
 func (t *tx) republish(viewer Member, messageID int64) (Message, error) {
 	message, err := t.message(viewer, messageID)
 	if err != nil {
 		return message, err
 	}
-	t.broadcastIn(message.RoomID, event{"type": "message", "message": message})
+	t.sendMessage(message)
 	if len(message.Asks) > 0 {
 		t.announceMembers()
 	}

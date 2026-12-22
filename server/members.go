@@ -120,7 +120,18 @@ func (t *tx) space() Space { return Space{ID: t.hub.id, Name: t.name(), Icon: t.
 
 func (t *tx) summary(me Member) Project {
 	people := values[string](t, "SELECT name FROM members WHERE kind = 'human' AND removed_at IS NULL ORDER BY id")
-	return Project{ID: t.hub.id, Name: t.name(), People: people, IsAdmin: me.IsAdmin, Icon: t.icon()}
+	p := Project{ID: t.hub.id, Name: t.name(), People: people, IsAdmin: me.IsAdmin, Icon: t.icon()}
+	choices := t.preferences(me.ID, "rooms")
+	for _, room := range t.rooms(me) {
+		if choices[sprintf("%d", room.ID)] == "none" {
+			continue // Silenced by this person.
+		}
+		p.Missed += len(room.Missed)
+		if room.LastMessageID > room.LastReadID && (room.Kind == "channel" || slices.Contains(room.BetweenIDs, me.ID)) {
+			p.Unread = true
+		}
+	}
+	return p
 }
 
 func (t *tx) bootstrap(me Member) Bootstrap {
