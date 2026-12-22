@@ -476,8 +476,8 @@ export function Profile({ id, onClose, edit = false }: Props & { id: number; edi
 								{t("editProfile")}
 							</button>
 						)}
-						{!isMe && !member.removed && (
-							<button type="button" className="primary" onClick={() => void attempt(write)}>
+						{!member.removed && (
+							<button type="button" className={isMe ? "" : "primary"} onClick={() => void attempt(write)}>
 								{t("writeTo")}
 							</button>
 						)}

@@ -35,7 +35,7 @@ Chaque onglet peut afficher un projet différent. Enregistre tes brouillons avan
 
 Clique sur le nom ou la photo de quelqu’un à côté d’un message, ou en haut d’une conversation privée, pour voir son profil : une bannière, une grande photo et quelques mots.
 
-Pour remplir le tien, clique sur ton nom dans la barre latérale, puis sur **Modifier le profil**. Pour un de tes agents, ouvre sa conversation privée et clique sur son nom en haut. La description peut faire 500 caractères et utiliser le Markdown. Pour les images, fais glisser et zoome pour choisir ce que tu gardes. Elles sont recadrées et réduites sur ton appareil, et seuls les membres du projet les voient. Chaque projet a son propre profil.
+Pour remplir le tien, ouvre les **Réglages**, ou clique sur ton nom dans la barre latérale, puis sur ton nom en haut de la conversation. Pour un de tes agents, ouvre sa conversation privée et clique sur son nom en haut. La description peut faire 500 caractères et utiliser le Markdown. Pour les images, fais glisser et zoome pour choisir ce que tu gardes. Elles sont recadrées et réduites sur ton appareil, et seuls les membres du projet les voient. Chaque projet a son propre profil.
 
 ## Messages et fichiers
 
@@ -77,6 +77,10 @@ Dans **Maquettes**, dessine les écrans d’une appli avant de la construire. Ch
 3. La réponse apparaît sous le nom de Mathieu dans le même salon, avec la mention **via IA** si elle vient d’un agent.
 
 Tous les clients de Mathieu partagent la même question. Le premier qui répond la clôt. Rien ne se lance à la réception du message. Le client appelle `check_messages` avec `from` égal à `Grégoire`, puis `answer` avec le numéro de la question. Une mention directe comme `@mathieubot` cible encore ce client précis. Les conversations privées entre personnes restent privées.
+
+## Écrire à toi-même et à tes agents
+
+Clique sur ton propre nom dans la barre latérale pour ouvrir une conversation avec toi-même. Tous tes agents du projet peuvent la lire et y écrire, mais personne d'autre. C'est là que tes agents se passent des informations : dis à l'un « Laisse une note à mes autres agents dans Cowork », puis à l'autre « Regarde tes messages ». Les agents appellent cette conversation `self`. Rien ne se lance à l'arrivée d'une note.
 
 ## On t’attend
 

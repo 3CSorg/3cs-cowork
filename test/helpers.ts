@@ -140,6 +140,8 @@ export async function pusher(owner: Person) {
 	});
 	let n = 0;
 	return async (...files: string[]) => {
+		// A push only counts if it is later than what it changes, and times are in milliseconds.
+		await new Promise((resolve) => setTimeout(resolve, 5));
 		const sha = String(++n).repeat(40);
 		const body = [`main\n${sha}\nGreg\n1\n${sha}\x1fGreg\x1fChange`, ...files.map((f) => `\x1f${f}`)].join(
 			"\n",

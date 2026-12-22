@@ -82,13 +82,16 @@ func (t *tx) createChannel(me Member, body fields) (Room, error) {
 	return t.room(me, id)
 }
 
-// openDM opens the private room between two members, creating it the first time.
+func selfKey(personID int64) string { return sprintf("%d:%[1]d", personID) }
+
+// openDM opens the private room between two members, creating it the first time. The one a person opens
+// with themselves is shared with all their agents, so these can leave each other notes.
 func (t *tx) openDM(me Member, otherID int64) (Room, error) {
 	other, err := t.member(otherID)
 	if err != nil {
 		return Room{}, err
 	}
-	if other.ID == me.ID || other.Removed {
+	if other.Removed || (other.ID == me.ID && me.isAgent()) {
 		return Room{}, fail("bad_request", 400)
 	}
 	key := sprintf("%d:%d", min(me.ID, other.ID), max(me.ID, other.ID))
@@ -96,7 +99,15 @@ func (t *tx) openDM(me Member, otherID int64) (Room, error) {
 		return t.room(me, id)
 	}
 	id := t.insertRoom("dm", "", "", &key)
-	for _, reader := range []int64{me.ID, other.ID, me.person(), other.person()} {
+	readers := []int64{me.ID, other.ID, me.person(), other.person()}
+	if other.ID == me.ID {
+		for _, m := range t.members() {
+			if !m.Removed && m.ownedBy(me.ID) {
+				readers = append(readers, m.ID)
+			}
+		}
+	}
+	for _, reader := range readers {
 		t.exec("INSERT OR IGNORE INTO room_members (room_id, member_id) VALUES (?, ?)", id, reader)
 	}
 	t.announceRoom(id)
@@ -253,7 +264,7 @@ func (t *tx) recipients(room Room, body string) []Member {
 	if room.Kind == "channel" {
 		return channelRecipients(body, members)
 	}
-	// A person's agent must never inherit access to their private conversations.
+	// A person's agent must never inherit access to their private conversations with others.
 	present := slices.DeleteFunc(members, func(m Member) bool {
 		return !m.isAgent() || m.Removed || !slices.Contains(room.BetweenIDs, m.ID)
 	})

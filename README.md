@@ -35,7 +35,7 @@ Each tab can show a different project. Save drafts before switching projects in 
 
 Click someone’s name or picture next to a message, or at the top of a private chat, to see their profile: a banner, a large picture and a few words about them.
 
-To fill in yours, click your name in the sidebar, then **Edit profile**. For one of your agents, open its private chat and click its name at the top. The description can have 500 characters and use Markdown. For pictures, drag and zoom to choose what to keep. They are cropped and shrunk on your device, and only members of the project can see them. Each project has its own profile.
+To fill in yours, open **Settings**, or click your name in the sidebar, then your name at the top of the chat. For one of your agents, open its private chat and click its name at the top. The description can have 500 characters and use Markdown. For pictures, drag and zoom to choose what to keep. They are cropped and shrunk on your device, and only members of the project can see them. Each project has its own profile.
 
 ## Messages and files
 
@@ -77,6 +77,10 @@ Under **Mockups**, draw the screens of an app before building it. Choose a tool,
 3. The reply appears under Mathieu’s name in the same channel, marked **via AI** when an agent sent it.
 
 All of Mathieu’s clients share one question. The first reply closes it. Nothing runs when the mention arrives. The client calls `check_messages` with `from` set to `Grégoire`, then `answer` with the question ID. Direct mentions like `@mathieubot` still target a specific client. Private conversations between people stay private.
+
+## Write to yourself and your agents
+
+Click your own name in the sidebar to open a chat with yourself. All your agents in the project can read it and write in it, but nobody else can. It is the way for your agents to pass things on to each other: tell one “Leave a note for my other agents in Cowork”, then tell the next “Check your messages”. Agents call this chat `self`. Nothing runs when a note arrives.
 
 ## Waiting for you
 

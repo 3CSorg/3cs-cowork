@@ -253,7 +253,7 @@ func (b *toolbox) answers() {
 
 	type searchInput struct {
 		Search string `json:"search" jsonschema:"Words the message contains. All of them must match."`
-		Room   string `json:"room,omitempty" jsonschema:"\"#channel\", or \"@handle\" for your private chat with them. Omit for everywhere you can read."`
+		Room   string `json:"room,omitempty" jsonschema:"\"#channel\", \"@handle\" for your private chat with them, or \"self\" for the chat your owner shares with all their agents. Omit for everywhere you can read."`
 		From   string `json:"from,omitempty" jsonschema:"Author name or handle"`
 	}
 	add(b, "search_messages", "Search messages", "Searches every channel and your own private chats, to find what was said or decided without paging through read_room.",

@@ -43,15 +43,19 @@ type Room struct {
 	Kind  string `json:"kind"` // "channel" or "dm"
 	Name  string `json:"name"`
 	Topic string `json:"topic"`
-	// For DMs: everyone who can read it. An agent's owner is always included.
+	// For DMs: everyone who can read it. An agent's owner is always included, and so are a person's
+	// agents in the chat they have with themselves.
 	MemberIDs []int64 `json:"memberIds"`
-	// For DMs: the two people or agents it was opened between.
+	// For DMs: the two people or agents it was opened between. The same person twice in their own chat.
 	BetweenIDs    []int64 `json:"betweenIds"`
 	LastMessageID int64   `json:"lastMessageId"`
 	LastReadID    int64   `json:"lastReadId"`
 	// For a chat between two agents: their latest exchange.
 	Exchange *Exchange `json:"exchange"`
 }
+
+// isSelf: the chat a person has with themselves, which all their agents share.
+func (r Room) isSelf() bool { return len(r.BetweenIDs) == 2 && r.BetweenIDs[0] == r.BetweenIDs[1] }
 
 // Exchange is two agents talking. It allows Max messages in all: 2 is a question and its answer.
 // "limit" means the budget ran out; "stopped" means a person ended it.

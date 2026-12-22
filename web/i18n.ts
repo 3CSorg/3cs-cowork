@@ -156,6 +156,7 @@ const en = {
 	removed: "removed",
 	inboxNote: "{n} waiting for {name}. When you're ready, tell it: “check your messages and reply”.",
 	dmVisible: "{owner} can read this chat too.",
+	selfHint: "Only you and your agents read this chat. Leave notes here for yourself or for them.",
 
 	writeIn: "Message {name}",
 	send: "Send",
@@ -520,6 +521,7 @@ const fr: Record<TextKey, string> = {
 	removed: "retiré",
 	inboxNote: "{n} en attente pour {name}. Quand tu veux, dis-lui : « regarde tes messages et réponds ».",
 	dmVisible: "{owner} peut aussi lire ce tchat.",
+	selfHint: "Toi et tes agents êtes les seuls à lire ce tchat. Laisses-y des notes pour toi ou pour eux.",
 
 	writeIn: "Écrire à {name}",
 	send: "Envoyer",

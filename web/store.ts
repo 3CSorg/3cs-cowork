@@ -491,11 +491,11 @@ export function nameOf(id: number | null): string {
 	return memberById(id)?.name ?? "?";
 }
 
-/** The other side of a private chat I am one of the two people in. */
+/** The other side of a private chat I am one of the two people in. Me, in my chat with myself. */
 export function partner(room: Room): Member | undefined {
 	const me = state.boot?.me.id;
 	if (!me || !room.betweenIds.includes(me)) return undefined;
-	return memberById(room.betweenIds.find((id) => id !== me) ?? null);
+	return memberById(room.betweenIds.find((id) => id !== me) ?? me);
 }
 
 /** What a message says, where there is only room for a line or two. */

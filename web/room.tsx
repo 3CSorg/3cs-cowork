@@ -158,6 +158,7 @@ function RoomHeading(props: { room: Room; other: Member | undefined; onInfo: (id
 			</h1>
 			<p>
 				{room.topic}
+				{other?.id === state.boot?.me.id && other && t("selfHint")}
 				{other?.kind === "agent" && (
 					<>
 						{mine ? t("yourAgent") : t("agentOf", { owner: nameOf(owner ?? null) })}
