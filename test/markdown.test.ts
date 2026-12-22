@@ -24,3 +24,10 @@ it("falls back to plain text when Markdown nesting exceeds the parser stack", ()
 	);
 	assert.equal(renderMarkdown("**hello**", render), "<p><strong>hello</strong></p>\n");
 });
+
+it("keeps oversized paragraphs out of the synchronous Markdown parser", () => {
+	const parse = () => "parsed";
+	assert.equal(renderMarkdown("a!".repeat(100_000), parse), null);
+	assert.equal(renderMarkdown("a!\n".repeat(60_000), parse), null);
+	assert.equal(renderMarkdown("A normal paragraph.\n\n".repeat(4000), parse), "parsed");
+});

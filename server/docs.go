@@ -15,7 +15,7 @@ var word = regexp.MustCompile(`[\p{L}\p{N}]+`)
 
 // searchQuery matches every word, as a prefix. It is empty when there is nothing to look for.
 func searchQuery(query string) string {
-	words := word.FindAllString(query, -1)
+	words := word.FindAllString(clip(query, 1024), 32)
 	for i, w := range words {
 		words[i] = `"` + w + `"*`
 	}

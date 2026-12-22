@@ -19,6 +19,17 @@ var (
 	elementIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 )
 
+func (d *Design) checkElementCount() error {
+	total := 0
+	for _, s := range d.Screens {
+		total += len(s.Elements)
+		if total > maxElements {
+			return fail("too_long", 400, sprintf("A mockup has at most %d elements.", maxElements))
+		}
+	}
+	return nil
+}
+
 // check makes a design safe to store and draw. It fills in what may be left out.
 func (d *Design) check() error {
 	if len(d.Screens) > maxScreens {
@@ -27,7 +38,10 @@ func (d *Design) check() error {
 	if d.Screens == nil {
 		d.Screens = []Screen{}
 	}
-	used, total := map[string]bool{}, 0
+	if err := d.checkElementCount(); err != nil {
+		return err
+	}
+	used := map[string]bool{}
 	// Given IDs come first, so that a made up one never takes theirs.
 	for i := range d.Screens {
 		screen := &d.Screens[i]
@@ -38,9 +52,6 @@ func (d *Design) check() error {
 			if err := claimID(used, e.ID); err != nil {
 				return err
 			}
-		}
-		if total += len(screen.Elements); total > maxElements {
-			return fail("too_long", 400, sprintf("A mockup has at most %d elements.", maxElements))
 		}
 	}
 	for i := range d.Screens {
@@ -426,6 +437,9 @@ func (b *toolbox) mockups() {
 			}
 			for _, s := range in.Screens {
 				design.putScreen(s)
+			}
+			if err := design.checkElementCount(); err != nil {
+				return "", err
 			}
 			for _, e := range in.Elements {
 				if !design.putElement(e.Screen, e.Element) {

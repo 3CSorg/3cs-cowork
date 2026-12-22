@@ -305,29 +305,38 @@ function mergeList<T extends Item>(base: T[], mine: T[], theirs: T[]): T[] {
 
 type Pen = CanvasRenderingContext2D;
 
-function lines(pen: Pen, text: string, width: number): string[] {
+function lines(pen: Pen, text: string, width: number, limit: number): string[] {
 	const result: string[] = [];
 	for (const paragraph of text.split("\n")) {
 		let line = "";
 		for (const word of paragraph.split(/(?<=\s)/)) {
 			if (line && pen.measureText((line + word).trimEnd()).width > width) {
 				result.push(line.trimEnd());
+				if (result.length >= limit) return result;
 				line = "";
 			}
 			line += word;
-			while (line.length > 1 && pen.measureText(line.trimEnd()).width > width) {
-				let cut = line.length - 1;
-				while (cut > 1 && pen.measureText(line.slice(0, cut)).width > width) cut -= 1;
-				result.push(line.slice(0, cut));
-				line = line.slice(cut);
+			if (line.length > 1 && pen.measureText(line.trimEnd()).width > width) {
+				// Grow each fragment forward, keeping surrogate pairs together.
+				let part = "";
+				for (const char of line) {
+					if (part && pen.measureText((part + char).trimEnd()).width > width) {
+						result.push(part);
+						if (result.length >= limit) return result;
+						part = "";
+					}
+					part += char;
+				}
+				line = part;
 			}
 		}
 		result.push(line.trimEnd());
+		if (result.length >= limit) return result;
 	}
 	return result;
 }
 
-function paintShape(pen: Pen, shape: Shape): void {
+function paintShape(pen: Pen, shape: Shape, bottom: number): void {
 	const { x, y, w, h, type, text } = shape;
 	const style = look(shape);
 	const outline = (inset: number) => {
@@ -373,7 +382,8 @@ function paintShape(pen: Pen, shape: Shape): void {
 		pen.textAlign = style.align;
 		pen.textBaseline = "middle";
 		const step = style.size * LINE_HEIGHT;
-		const all = lines(pen, text, w - 2 * style.pad + 0.5);
+		const limit = type === "text" ? Math.max(1, Math.ceil((bottom - y) / step) + 1) : Infinity;
+		const all = lines(pen, text, w - 2 * style.pad + 0.5, limit);
 		const left = { left: x + style.pad, center: x + w / 2, right: x + w - style.pad }[style.align];
 		const top = type === "text" ? y : y + (h - all.length * step) / 2;
 		all.forEach((line, i) => pen.fillText(line, left, top + (i + 0.5) * step));
@@ -402,7 +412,7 @@ export function paint(screens: MockupScreen[]): HTMLCanvasElement {
 		pen.clip();
 		pen.fillStyle = screen.fill || "#ffffff";
 		pen.fillRect(0, 0, screen.w, screen.h);
-		for (const shape of screen.elements) paintShape(pen, shape);
+		for (const shape of screen.elements) paintShape(pen, shape, screen.h);
 		pen.restore();
 	}
 	return canvas;

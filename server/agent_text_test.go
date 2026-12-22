@@ -33,3 +33,12 @@ func TestAgentText(t *testing.T) {
 		})
 	}
 }
+
+func TestSearchLimits(t *testing.T) {
+	if len(strings.Fields(searchQuery(strings.Repeat("word ", 1000)))) > 32 {
+		t.Error("too many search terms")
+	}
+	if len(searchQuery(strings.Repeat("x", 100000))) > 4096 {
+		t.Error("unbounded search term")
+	}
+}

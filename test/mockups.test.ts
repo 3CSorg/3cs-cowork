@@ -1,6 +1,6 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
-import { find, merge, rehome, snap } from "../web/design.ts";
+import { find, merge, paint, rehome, snap } from "../web/design.ts";
 import type { Design, DocRevision, Mockup, MockupScreen, Shape } from "../web/shared.ts";
 import { invite, newSpace } from "./helpers.ts";
 
@@ -124,6 +124,17 @@ it("lets agents draw, read and edit mockups", async () => {
 		],
 		note: "Clearer button",
 	};
+	const tooMany = await claude.tool("edit_mockup", {
+		...edit,
+		screens: [
+			screen(
+				"home",
+				Array.from({ length: 3001 }, (_, i) => shape("a" + i)),
+			),
+		],
+		elements: [{ ...edit.elements[0], screen: "missing" }],
+	});
+	assert.match(tooMany.text, /at most 3000 elements/);
 	assert.match((await claude.tool("edit_mockup", edit)).text, /version 2/);
 	assert.equal((await claude.tool("edit_mockup", edit)).failed, true);
 	const { design } = await read();
@@ -171,4 +182,31 @@ it("lines things up, and moves them between screens", () => {
 	const after = rehome(design, new Set(["a"]));
 	assert.deepEqual(ids(after), ["one", "two b a"]);
 	assert.equal(find(after, "a")?.shape?.x, 30);
+});
+
+it("wraps narrow text without measuring every remaining suffix", () => {
+	let calls = 0;
+	const pen = new Proxy(
+		{
+			measureText(text: string) {
+				calls++;
+				return { width: text.length * 10 };
+			},
+		},
+		{ get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
+	);
+	const old = Object.getOwnPropertyDescriptor(globalThis, "document");
+	Object.defineProperty(globalThis, "document", {
+		configurable: true,
+		value: {
+			createElement: () => ({ getContext: () => pen }),
+		},
+	});
+	try {
+		paint([screen("home", [shape("text", { type: "text", w: 1, text: "a".repeat(2000) })])]);
+		assert.ok(calls < 1000, String(calls));
+	} finally {
+		if (old) Object.defineProperty(globalThis, "document", old);
+		else Reflect.deleteProperty(globalThis, "document");
+	}
 });
