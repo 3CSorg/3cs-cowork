@@ -8,19 +8,24 @@ import { Files } from "./files.tsx";
 import { Markdown } from "./markdown.tsx";
 import { AskLine, ExchangeBar } from "./room.tsx";
 import { excerpt, memberById, nameOf, projectPath, roomLabel, stuckRooms, useStore } from "./store.ts";
-import { Avatar, Empty } from "./ui.tsx";
+import { Avatar, Empty, Top, useKeptScroll, usePhone } from "./ui.tsx";
 
 /** Everything that waits for me, from every room. Opening the room settles answers and discussions. */
 export function WaitingView() {
 	const { boot, waiting } = useStore();
 	const { questions, answers } = waiting;
 	const stuck = stuckRooms();
+	const list = useKeptScroll("waiting");
 	return (
 		<div className="page">
-			<header className="page-head">
-				<h1>{t("forYou")}</h1>
-			</header>
-			<div className="scroll">
+			{usePhone() ? (
+				<Top title={t("forYou")} />
+			) : (
+				<header className="page-head">
+					<h1>{t("forYou")}</h1>
+				</header>
+			)}
+			<div className="scroll" {...list}>
 				<div className="column waiting">
 					{questions.length + answers.length + stuck.length === 0 && (
 						<Empty icon="inbox" title={t("nothingForYou")} hint={t("nothingForYouHint")} />

@@ -142,26 +142,34 @@ export const keptSpot = (room: number) =>
 	cameBack && isPhone() ? (kept.get("room " + room) as number | undefined) : undefined;
 export const keepSpot = (room: number, top: number) => void kept.set("room " + room, top);
 
-/** The bar at the top of a phone's screens. `back` is for those opened from another one. */
-export function Top(props: { title: ReactNode; sub?: ReactNode; back?: boolean; children?: ReactNode }) {
+/** Returns to where the person came from, or to the list the page belongs to. */
+export function useBack() {
 	const router = useRouter();
+	return () => {
+		if (trail().depth > 0) history.back();
+		else router.replace(projectPath(parentOf(location.href) ?? "/"));
+	};
+}
+
+/** The bar at the top of a phone's screens. `back` is for those opened from another one. */
+export function Top(props: {
+	title?: ReactNode;
+	sub?: ReactNode;
+	back?: boolean;
+	/** Takes the place of the title. */
+	field?: ReactNode;
+	children?: ReactNode;
+}) {
+	const back = useBack();
 	return (
 		<header className={`top ${props.back ? "" : "first"}`}>
 			{props.back && (
-				<button
-					type="button"
-					className="quiet square"
-					aria-label={t("back")}
-					onClick={() => {
-						if (trail().depth > 0) history.back();
-						else router.replace(projectPath(parentOf(location.href) ?? "/"));
-					}}
-				>
+				<button type="button" className="quiet square" aria-label={t("back")} onClick={back}>
 					<Icon name="back" />
 				</button>
 			)}
 			<div className="grow">
-				<h1>{props.title}</h1>
+				{props.field ?? <h1>{props.title}</h1>}
 				{props.sub && <p>{props.sub}</p>}
 			</div>
 			{props.children}
@@ -174,7 +182,7 @@ export function Gone() {
 	const router = useRouter();
 	return (
 		<div className="page">
-			<Top back title="" />
+			<Top back />
 			<Empty title={t("gone")}>
 				<button type="button" onClick={() => router.replace(projectPath(parentOf(location.href) ?? "/"))}>
 					{t("backToList")}
@@ -307,6 +315,15 @@ export function Dialog(props: {
 			</header>
 			{props.children}
 		</dialog>
+	);
+}
+
+/** The “+” of a phone's list, over its end. */
+export function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+	return (
+		<button type="button" className="primary square add" aria-label={label} onClick={onClick}>
+			<Icon name="plus" />
+		</button>
 	);
 }
 

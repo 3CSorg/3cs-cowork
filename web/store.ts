@@ -35,6 +35,12 @@ export interface DocDraft {
 	rev: number;
 }
 
+/** A notice, with at most one thing to do about it. */
+interface Toast {
+	text: string;
+	action?: { label: string; act: () => void };
+}
+
 interface State {
 	/** Bars someone resized or folded on this device. */
 	bars: Partial<Record<BarName, Bar>>;
@@ -50,7 +56,7 @@ interface State {
 	pushes: Push[] | null;
 	waiting: Waiting;
 	online: boolean;
-	toast: string | null;
+	toast: Toast | null;
 	/** Unsent text per room, kept while moving around the app. */
 	drafts: Map<number, string>;
 	/** The message each of those drafts replies to. */
@@ -146,10 +152,10 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 
 let toastTimer = 0;
 
-export function showToast(text: string): void {
+export function showToast(text: string, action?: Toast["action"]): void {
 	clearTimeout(toastTimer);
 	toastTimer = window.setTimeout(() => update({ toast: null }), 5000);
-	update({ toast: text });
+	update({ toast: { text, ...(action ? { action } : {}) } });
 }
 
 /** Runs an action and shows what went wrong, if anything. Returns whether it worked. */

@@ -41,6 +41,7 @@ import {
 	Top,
 	isPhone,
 	isTouch,
+	useGo,
 	keepSpot,
 	keptSpot,
 	usePhone,
@@ -644,6 +645,8 @@ function EditMessage({ message, onClose }: { message: Message; onClose: () => vo
 export function AskLine({ ask, message }: { ask: Ask; message: Message }) {
 	const [replying, setReplying] = useState(false);
 	const [body, setBody] = useState("");
+	const phone = usePhone();
+	const go = useGo();
 	const channel = state.boot?.rooms.find((r) => r.id === message.roomId)?.kind === "channel";
 	const target = memberById(ask.agentId);
 	const recipient = target?.ownerId ?? ask.agentId;
@@ -679,16 +682,20 @@ export function AskLine({ ask, message }: { ask: Ask; message: Message }) {
 				)}
 				{mine && open && (
 					<button type="button" className="primary small" onClick={() => setReplying(true)}>
-						{t("replyPersonally")}
+						{t(phone ? "reply" : "replyPersonally")}
 					</button>
 				)}
 				{mayCancel && (
 					<button
 						type="button"
 						className="link muted"
-						onClick={() => void attempt(() => api("POST", `/asks/${ask.id}/cancel`))}
+						onClick={() => {
+							// Under someone else's question, one touch would take it away from them.
+							if (phone && mine && !confirm(t("ignoreConfirm", { name: nameOf(message.authorId) }))) return;
+							void attempt(() => api("POST", `/asks/${ask.id}/cancel`));
+						}}
 					>
-						{t("withdraw")}
+						{t(phone && mine ? "ignore" : "withdraw")}
 					</button>
 				)}
 			</p>
@@ -699,8 +706,15 @@ export function AskLine({ ask, message }: { ask: Ask; message: Message }) {
 					<p className="hint tell">{t("askClient", { name: nameOf(message.authorId) })}</p>
 				)}
 			{replying && (
-				<Dialog title={t("replyPersonally")} onClose={close}>
-					<p className="muted">{excerpt(message)}</p>
+				<Dialog
+					title={
+						phone
+							? t("replyToIn", { name: nameOf(message.authorId), room: roomLabel(message.roomId) })
+							: t("replyPersonally")
+					}
+					onClose={close}
+				>
+					<p className={phone ? "quoted" : "muted"}>{quote(message)}</p>
 					{open ? (
 						<Form
 							submit="send"
@@ -709,6 +723,12 @@ export function AskLine({ ask, message }: { ask: Ask; message: Message }) {
 								const reply = await api<Message>("POST", `/asks/${ask.id}/reply`, { body });
 								addMessages(message.roomId, [reply]);
 								close();
+								// The card goes away, so this is what says it was sent.
+								if (phone && location.pathname === "/waiting")
+									showToast(t("replySent"), {
+										label: t("see"),
+										act: () => void go(`/room?id=${message.roomId}&m=${reply.id}`),
+									});
 							}}
 						>
 							<textarea

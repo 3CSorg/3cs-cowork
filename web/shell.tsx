@@ -10,7 +10,7 @@ import { t } from "./i18n.ts";
 import { useId } from "./place.ts";
 import { Pwa } from "./pwa.tsx";
 import { Sidebar } from "./sidebar.tsx";
-import { init, projectPath, waitingCount, useStore } from "./store.ts";
+import { init, projectPath, state, update, waitingCount, useStore } from "./store.ts";
 import { parentOf, trail } from "./trail.ts";
 import { Icon, isPhone, usePhone } from "./ui.tsx";
 
@@ -66,13 +66,13 @@ export function Shell({ children }: { children: ReactNode }) {
 				</div>
 			)}
 			{!online && <Notice role="status" text={t("offline")} />}
-			{toast && <Notice role="alert" text={toast} />}
+			{toast && <Notice role="alert" text={toast.text} action={toast.action} />}
 		</>
 	);
 }
 
 /** On a phone it goes over an open dialog, so what went wrong there can be read. */
-function Notice({ role, text }: { role: "status" | "alert"; text: string }) {
+function Notice({ role, text, action }: { role: "status" | "alert" } & NonNullable<typeof state.toast>) {
 	const notice = useRef<HTMLParagraphElement>(null);
 	useLayoutEffect(() => {
 		const shown = notice.current;
@@ -83,6 +83,18 @@ function Notice({ role, text }: { role: "status" | "alert"; text: string }) {
 	return (
 		<p key={text} ref={notice} className="toast" role={role}>
 			{text}
+			{action && (
+				<button
+					type="button"
+					className="link"
+					onClick={() => {
+						update({ toast: null });
+						action.act();
+					}}
+				>
+					{action.label}
+				</button>
+			)}
 		</p>
 	);
 }

@@ -220,7 +220,7 @@ export function NotifyPanel({ room, close }: { room?: Room; close: () => void })
 		<Dialog title={t("notifyTitle")} onClose={close} className="notify">
 			{toast && (
 				<p role="alert" className="toast">
-					{toast}
+					{toast.text}
 				</p>
 			)}
 			{(!room || off) && <Device />}

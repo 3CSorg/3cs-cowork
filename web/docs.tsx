@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { LIMITS } from "./shared.ts";
 import type { Doc, DocRevision, DocSummary } from "./shared.ts";
 import { BarEdge } from "./bars.tsx";
@@ -21,7 +21,20 @@ import {
 	update,
 	useStore,
 } from "./store.ts";
-import { Empty, Icon, Dialog, Field, useGo } from "./ui.tsx";
+import {
+	AddButton,
+	Choices,
+	Dialog,
+	Empty,
+	Field,
+	Gone,
+	Icon,
+	Top,
+	useBack,
+	useGo,
+	useKeptScroll,
+	usePhone,
+} from "./ui.tsx";
 
 function useFolders() {
 	const { docsVersion } = useStore();
@@ -58,6 +71,21 @@ function FolderField({ value, onChange }: { value: string; onChange: (s: string)
 					<option key={name} value={name} />
 				))}
 			</datalist>
+		</label>
+	);
+}
+
+function CoversField({ value, onChange }: { value: string; onChange: (s: string) => void }) {
+	return (
+		<label className="field">
+			<span className="label">{t("docCovers")}</span>
+			<textarea
+				rows={2}
+				value={value}
+				placeholder={"server/hub.go\nweb"}
+				onChange={(event) => onChange(event.currentTarget.value)}
+			/>
+			<span className="hint">{t("docCoversHint")}</span>
 		</label>
 	);
 }
@@ -200,9 +228,11 @@ function AddDocs({
 /** The list. On a wide screen it stays beside the open doc. */
 export function DocsView({ openId }: { openId: number | null }) {
 	const go = useGo();
-	const [dialog, setDialog] = useState<"new" | "import" | null>(null);
+	const [dialog, setDialog] = useState<"new" | "import" | "add" | "filter" | null>(null);
+	const phone = usePhone();
+	const list = useKeptScroll("docs", openId === null);
 	const folders = useFolders();
-	const { docsVersion, docFolder: folder } = useStore();
+	const { docsVersion, docFolder: folder, docDrafts } = useStore();
 
 	const [query, setQuery] = useState("");
 	const [archived, setArchived] = useState(false);
@@ -231,6 +261,138 @@ export function DocsView({ openId }: { openId: number | null }) {
 		};
 	}, [query, archived, docsVersion, folder]);
 
+	const add = (dialog === "new" || dialog === "import") && (
+		<AddDocs
+			importing={dialog === "import"}
+			close={() => setDialog(null)}
+			complete={async (folder, id) => {
+				if (id) await go("/docs?id=" + id);
+				setDialog(null);
+				// On a phone, going back returns to the list as it was.
+				if (phone) return update({ docsVersion: state.docsVersion + 1 });
+				setQuery("");
+				setArchived(false);
+				update({ docFolder: folder || null, docsVersion: state.docsVersion + 1 });
+			}}
+		/>
+	);
+	if (phone)
+		return (
+			<div className="page docs-index">
+				<Top title={t("docs")} />
+				<div className="scroll with-add" {...list}>
+					<div className="finder">
+						<label className="search">
+							<Icon name="search" />
+							<input
+								type="search"
+								value={query}
+								placeholder={t("searchDocs")}
+								aria-label={t("searchDocs")}
+								onChange={(event) => setQuery(event.currentTarget.value)}
+							/>
+						</label>
+						<button
+							type="button"
+							className="square"
+							aria-label={t("filter")}
+							aria-pressed={archived || folder !== null}
+							onClick={() => setDialog("filter")}
+						>
+							<Icon name="filter" />
+						</button>
+					</div>
+					{(archived || folder !== null) && (
+						<p className="filtered">
+							<span className="grow">
+								{[folder === null ? "" : folder || t("unassigned"), archived ? t("showArchived") : ""]
+									.filter(Boolean)
+									.join(" · ")}
+							</span>
+							<button
+								type="button"
+								className="link"
+								onClick={() => {
+									setArchived(false);
+									update({ docFolder: null });
+								}}
+							>
+								{t("showAll")}
+							</button>
+						</p>
+					)}
+					{docs?.length === 0 &&
+						(query || archived || folder !== null ? (
+							<Empty title={t("noResults")} />
+						) : (
+							<Empty title={t("noDocs")} hint={t("noDocsHint")} />
+						))}
+					<ul className="lines ruled">
+						{docs?.map((doc) => (
+							<li key={doc.id}>
+								<Link className="line" href={projectPath(`/docs?id=${doc.id}`)}>
+									<Icon name="doc" />
+									<span className="grow">
+										<span className="line-name wrap">{doc.title}</span>
+										<span className="line-text wrap">
+											{doc.folder && `${doc.folder} · `}
+											{t("editedBy", { name: nameOf(doc.updatedBy), time: ago(doc.updatedAt) })}
+										</span>
+										{docDrafts.has(doc.id) && <span className="line-text draft">{t("draft")}</span>}
+										{doc.outdated.length > 0 && <span className="line-text doubt">{t("outdated")}</span>}
+									</span>
+								</Link>
+							</li>
+						))}
+					</ul>
+				</div>
+				<AddButton label={t("add")} onClick={() => setDialog("add")} />
+				{dialog === "add" && (
+					<Choices
+						title={t("add")}
+						onClose={() => setDialog(null)}
+						items={[
+							{ icon: "doc", label: t("newDoc"), action: () => setDialog("new") },
+							{ icon: "up", label: t("importMarkdown"), action: () => setDialog("import") },
+						]}
+					/>
+				)}
+				{dialog === "filter" && (
+					<Dialog title={t("filter")} className="choices" onClose={() => setDialog(null)}>
+						<ul>
+							{[null, ...new Set([...folders, ...(folder ? [folder] : [])]), ""].map((name) => (
+								<li key={name ?? "*"}>
+									<button
+										type="button"
+										className="line"
+										aria-pressed={name === folder}
+										onClick={() => {
+											update({ docFolder: name });
+											setDialog(null);
+										}}
+									>
+										<span className="grow">{name === null ? t("allFolders") : name || t("unassigned")}</span>
+										{name === folder && <Icon name="check" />}
+									</button>
+								</li>
+							))}
+							<li className="apart">
+								<label className="line">
+									<span className="grow">{t("archivedDocs")}</span>
+									<input
+										type="checkbox"
+										className="switch"
+										checked={archived}
+										onChange={(event) => setArchived(event.currentTarget.checked)}
+									/>
+								</label>
+							</li>
+						</ul>
+					</Dialog>
+				)}
+				{add}
+			</div>
+		);
 	return (
 		<div className="page docs-index">
 			<header className="page-head row">
@@ -319,21 +481,17 @@ export function DocsView({ openId }: { openId: number | null }) {
 					</ul>
 				</div>
 			</div>
-			{dialog && (
-				<AddDocs
-					importing={dialog === "import"}
-					close={() => setDialog(null)}
-					complete={async (folder, id) => {
-						if (id) await go("/docs?id=" + id);
-						setDialog(null);
-						setQuery("");
-						setArchived(false);
-						update({ docFolder: folder || null, docsVersion: state.docsVersion + 1 });
-					}}
-				/>
-			)}
+			{add}
 		</div>
 	);
+}
+
+function download({ title, body }: { title: string; body: string }): void {
+	const a = document.createElement("a");
+	a.href = URL.createObjectURL(new Blob([body], { type: "text/markdown;charset=utf-8" }));
+	a.download = title.replace(/[\\/:*?"<>|]/g, "-") + ".md";
+	a.click();
+	setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 const draftOf = (doc: Doc): DocDraft => ({
@@ -353,6 +511,12 @@ const pathsIn = (covers: string) =>
 export function DocView({ id }: { id: number }) {
 	const { docsVersion, docDrafts } = useStore();
 	const router = useRouter();
+	const phone = usePhone();
+	const go = useGo();
+	const back = useBack();
+	/** On a phone, an old version has its own address, so going back leads to the current one. */
+	const version = Number(useSearchParams().get("v")) || null;
+	const [sheet, setSheet] = useState<"more" | "history" | null>(null);
 	const [doc, setDoc] = useState<Doc | null>(null);
 	const [missing, setMissing] = useState(false);
 	// Kept in the store, so leaving the page does not lose what you wrote.
@@ -382,6 +546,20 @@ export function DocView({ id }: { id: number }) {
 	};
 	useEffect(() => void attempt(load), [id, docsVersion]);
 
+	const openVersion = (rev: number) =>
+		attempt(async () => {
+			const found = await api<{ title: string; body: string; folder?: string }>(
+				"GET",
+				`/docs/${id}/history/${rev}`,
+			);
+			setOld({ rev, ...found, folder: found.folder ?? "" });
+		});
+	useEffect(() => {
+		setOld(null);
+		if (version) void openVersion(version);
+	}, [version]);
+	const openHistory = () => attempt(async () => setHistory(await api("GET", `/docs/${id}/history`)));
+
 	const changed =
 		draft !== null &&
 		doc !== null &&
@@ -390,10 +568,10 @@ export function DocView({ id }: { id: number }) {
 			draft.folder !== doc.folder ||
 			(draft.covers !== undefined && draft.covers !== doc.covers.join("\n")));
 	if (missing) {
-		return <Empty title={t("noResults")} />;
+		return phone ? <Gone /> : <Empty title={t("noResults")} />;
 	}
 	if (!doc) {
-		return <div className="page" />;
+		return <div className="page">{phone && <Top back />}</div>;
 	}
 
 	const save = async (next: DocDraft) => {
@@ -411,6 +589,224 @@ export function DocView({ id }: { id: number }) {
 	};
 	const conflict = draft !== null && draft.rev !== doc.rev;
 	const shown = old ?? doc;
+	const archive = async (archived: boolean) => {
+		await api("POST", `/docs/${id}/archive`, { archived });
+	};
+	const stillTrue = () => void attempt(async () => setDoc(await api<Doc>("POST", `/docs/${id}/check`)));
+
+	if (phone && draft) {
+		const covered = pathsIn(draft.covers ?? "").length;
+		const about = [
+			draft.folder || t("unassigned"),
+			covered > 0 && (covered === 1 ? t("oneCovered") : t("coveredCount", { n: covered })),
+		];
+		return (
+			<div className="page">
+				<Top back title={t("editDoc")} />
+				<div className="doc-edit">
+					{conflict && (
+						<div className="note">
+							<p>{t("docConflict")}</p>
+							<div className="actions start">
+								<button
+									type="button"
+									onClick={() =>
+										void attempt(async () => {
+											await navigator.clipboard.writeText(draft.body);
+											showToast(t("copied"));
+										})
+									}
+								>
+									{t("copyMine")}
+								</button>
+								<button type="button" onClick={() => confirm(t("discardEdit")) && setDraft(draftOf(doc))}>
+									{t("loadTheirs")}
+								</button>
+							</div>
+						</div>
+					)}
+					<input
+						className="doc-title"
+						value={draft.title}
+						maxLength={LIMITS.title}
+						placeholder={t("docTitle")}
+						aria-label={t("docTitle")}
+						onChange={(event) => setDraft({ ...draft, title: event.currentTarget.value })}
+					/>
+					<details>
+						<summary>
+							<span className="grow">{about.filter(Boolean).join(" · ")}</span>
+							<Icon name="chevron" />
+						</summary>
+						<FolderField value={draft.folder} onChange={(folder) => setDraft({ ...draft, folder })} />
+						<CoversField value={draft.covers ?? ""} onChange={(covers) => setDraft({ ...draft, covers })} />
+					</details>
+					<textarea
+						className="doc-text"
+						value={draft.body}
+						maxLength={LIMITS.doc}
+						placeholder={t("docBody")}
+						aria-label={t("docBody")}
+						onChange={(event) => setDraft({ ...draft, body: event.currentTarget.value })}
+					/>
+				</div>
+				<div className="bottom-bar">
+					<button type="button" onClick={() => (!changed || confirm(t("discardEdit"))) && setDraft(null)}>
+						{t("cancel")}
+					</button>
+					<button
+						type="button"
+						className="primary"
+						disabled={conflict || !draft.title.trim()}
+						onClick={() => void attempt(() => save(draft))}
+					>
+						{t("save")}
+					</button>
+				</div>
+			</div>
+		);
+	}
+	if (phone) {
+		// While it loads, the current text would pass for the old one.
+		const loading = version !== null && old === null;
+		return (
+			<div className="page">
+				<Top back title={shown.title} sub={version && t("version", { n: version })} />
+				<div className="scroll">
+					{!loading && (
+						<article className="doc-read">
+							{!version && (
+								<p className="muted">
+									{doc.folder && `${doc.folder} · `}
+									{t("editedBy", { name: nameOf(doc.updatedBy), time: ago(doc.updatedAt) })}
+								</p>
+							)}
+							{!version && doc.outdated.length > 0 && (
+								<div className="note doubt">
+									<Changes changes={doc.outdated} />
+									<button type="button" className="small" onClick={stillTrue}>
+										{t("stillTrue")}
+									</button>
+								</div>
+							)}
+							{shown.body ? <Markdown source={shown.body} /> : <p className="muted">{t("emptyDoc")}</p>}
+							{!version && doc.covers.length > 0 && (
+								<p className="muted covers">
+									{t("docCovers")} {doc.covers.join(", ")}
+								</p>
+							)}
+						</article>
+					)}
+				</div>
+				{version ? (
+					<div className="bottom-bar">
+						<button type="button" onClick={back}>
+							{t("currentVersion")}
+						</button>
+						<button
+							type="button"
+							className="primary"
+							disabled={!old}
+							onClick={() =>
+								void attempt(async () => {
+									await save({ ...old!, rev: doc.rev });
+									showToast(t("restoredVersion", { n: version }));
+									back();
+								})
+							}
+						>
+							{t("restoreShort")}
+						</button>
+					</div>
+				) : (
+					<div className="bottom-bar">
+						<button type="button" className="primary" onClick={() => setDraft(draftOf(doc))}>
+							{t("edit")}
+						</button>
+						<button
+							type="button"
+							className="square"
+							aria-label={t("moreActions")}
+							onClick={() => setSheet("more")}
+						>
+							<Icon name="dots" />
+						</button>
+					</div>
+				)}
+				{sheet === "more" && (
+					<Choices
+						title={doc.title}
+						onClose={() => setSheet(null)}
+						items={[
+							{
+								icon: "undo",
+								label: t("history"),
+								action: () => {
+									setSheet("history");
+									void openHistory();
+								},
+							},
+							{
+								icon: "down",
+								label: t("downloadDoc"),
+								action: () => {
+									setSheet(null);
+									download(doc);
+								},
+							},
+							{
+								icon: "box",
+								label: t(doc.archived ? "unarchive" : "archive"),
+								action: () => {
+									setSheet(null);
+									void attempt(async () => {
+										await archive(!doc.archived);
+										if (doc.archived) return;
+										showToast(t("docArchived"), {
+											label: t("undo"),
+											act: () => void attempt(() => archive(false)),
+										});
+										back();
+									});
+								},
+							},
+						]}
+					/>
+				)}
+				{sheet === "history" && (
+					<Dialog title={t("history")} className="choices" onClose={() => setSheet(null)}>
+						<ul className="lines ruled">
+							{history?.map((revision) => (
+								<li key={revision.rev}>
+									<button
+										type="button"
+										className="line"
+										aria-current={revision.rev === doc.rev}
+										onClick={() => {
+											if (revision.rev !== doc.rev) void go(`/docs?id=${id}&v=${revision.rev}`);
+											setSheet(null);
+										}}
+									>
+										<span className="grow">
+											<span className="line-name">
+												{t("version", { n: revision.rev })}
+												{revision.rev === doc.rev && <span className="muted"> {t("shownNow")}</span>}
+											</span>
+											<span className="line-text wrap">
+												{nameOf(revision.authorId)}, {ago(revision.createdAt)}
+												{revision.note && ` · ${revision.note}`}
+											</span>
+										</span>
+										{revision.rev === doc.rev && <Icon name="check" />}
+									</button>
+								</li>
+							))}
+						</ul>
+					</Dialog>
+				)}
+			</div>
+		);
+	}
 
 	return (
 		<div className="page">
@@ -452,7 +848,7 @@ export function DocView({ id }: { id: number }) {
 							className="quiet"
 							onClick={() =>
 								void attempt(async () => {
-									await api("POST", `/docs/${id}/archive`, { archived: !doc.archived });
+									await archive(!doc.archived);
 									if (!doc.archived) {
 										router.push(projectPath("/docs"));
 									}
@@ -470,7 +866,7 @@ export function DocView({ id }: { id: number }) {
 								if (history) {
 									setHistory(null);
 								} else {
-									void attempt(async () => setHistory(await api("GET", `/docs/${id}/history`)));
+									void openHistory();
 								}
 							}}
 						>
@@ -506,13 +902,7 @@ export function DocView({ id }: { id: number }) {
 									<Changes changes={doc.outdated} />
 								</p>
 								{!draft && (
-									<button
-										type="button"
-										title={t("docStillTrueHint")}
-										onClick={() =>
-											void attempt(async () => setDoc(await api<Doc>("POST", `/docs/${id}/check`)))
-										}
-									>
+									<button type="button" title={t("docStillTrueHint")} onClick={stillTrue}>
 										{t("stillTrue")}
 									</button>
 								)}
@@ -539,16 +929,10 @@ export function DocView({ id }: { id: number }) {
 									onChange={(event) => setDraft({ ...draft, title: event.currentTarget.value })}
 								/>
 								<FolderField value={draft.folder} onChange={(folder) => setDraft({ ...draft, folder })} />
-								<label className="field">
-									<span className="label">{t("docCovers")}</span>
-									<textarea
-										rows={2}
-										value={draft.covers ?? ""}
-										placeholder={"server/hub.go\nweb"}
-										onChange={(event) => setDraft({ ...draft, covers: event.currentTarget.value })}
-									/>
-									<span className="hint">{t("docCoversHint")}</span>
-								</label>
+								<CoversField
+									value={draft.covers ?? ""}
+									onChange={(covers) => setDraft({ ...draft, covers })}
+								/>
 								<textarea
 									className="doc-body"
 									value={draft.body}
@@ -563,19 +947,7 @@ export function DocView({ id }: { id: number }) {
 								<div className="row">
 									<h1 className="doc-title grow">{shown.title}</h1>
 									{shown.folder && <span className="folder-tag">{shown.folder}</span>}
-									<button
-										className="quiet doc-export"
-										type="button"
-										onClick={() => {
-											const a = document.createElement("a");
-											a.href = URL.createObjectURL(
-												new Blob([shown.body], { type: "text/markdown;charset=utf-8" }),
-											);
-											a.download = shown.title.replace(/[\\/:*?"<>|]/g, "-") + ".md";
-											a.click();
-											setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-										}}
-									>
+									<button className="quiet doc-export" type="button" onClick={() => download(shown)}>
 										{t("downloadDoc")}
 									</button>
 								</div>
@@ -600,16 +972,7 @@ export function DocView({ id }: { id: number }) {
 											type="button"
 											aria-current={(old?.rev ?? doc.rev) === revision.rev}
 											onClick={() =>
-												void attempt(async () => {
-													if (revision.rev === doc.rev) {
-														return setOld(null);
-													}
-													const found = await api<{ title: string; body: string; folder?: string }>(
-														"GET",
-														`/docs/${id}/history/${revision.rev}`,
-													);
-													setOld({ rev: revision.rev, ...found, folder: found.folder ?? "" });
-												})
+												revision.rev === doc.rev ? setOld(null) : void openVersion(revision.rev)
 											}
 										>
 											<span className="strong">{t("version", { n: revision.rev })}</span>

@@ -1,16 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import Link from "next/link";
 import type { SearchResults } from "./shared.ts";
 import { ago, fullDate, t } from "./i18n.ts";
-import { api, attempt, excerpt, nameOf, projectPath, roomLabel, useStore } from "./store.ts";
-import { Empty, Icon } from "./ui.tsx";
+import { plain } from "./markdown.tsx";
+import { MemberLine, matches } from "./people.tsx";
+import { api, attempt, excerpt, nameOf, openDm, projectPath, roomLabel, useStore } from "./store.ts";
+import { Empty, Icon, Top, useGo, useKept, useKeptScroll, usePhone } from "./ui.tsx";
 
 export function SearchView() {
 	useStore();
-	const [query, setQuery] = useState("");
-	const [results, setResults] = useState<SearchResults | null>(null);
+	const phone = usePhone();
+	const [query, setQuery] = useKept("search", "");
+	const [results, setResults] = useKept<SearchResults | null>("found", null);
+	const list = useKeptScroll("search");
 	const wanted = query.trim();
 
 	useEffect(() => {
@@ -30,6 +34,34 @@ export function SearchView() {
 		};
 	}, [wanted]);
 
+	if (phone)
+		return (
+			<div className="page">
+				<Top
+					back
+					field={
+						<div className="search">
+							<Icon name="search" />
+							<input
+								type="search"
+								// Coming back to the results, the keyboard would hide them.
+								autoFocus={!query}
+								value={query}
+								maxLength={200}
+								placeholder={t("searchShort")}
+								aria-label={t("searchShort")}
+								enterKeyHint="search"
+								onChange={(event) => setQuery(event.currentTarget.value)}
+								onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+							/>
+						</div>
+					}
+				/>
+				<div className="scroll" {...list}>
+					{wanted ? <Found query={wanted} results={results} /> : <Empty title={t("searchPhoneHint")} />}
+				</div>
+			</div>
+		);
 	return (
 		<div className="page">
 			<header className="page-head">
@@ -93,5 +125,89 @@ export function SearchView() {
 				</div>
 			</div>
 		</div>
+	);
+}
+
+/** A phone's results. Names come first, as they are known without asking the server. */
+function Found({ query, results }: { query: string; results: SearchResults | null }) {
+	const { boot } = useStore();
+	const go = useGo();
+	const channels = (boot?.rooms ?? []).filter(
+		(room) => room.kind === "channel" && matches({ name: room.name, handle: "" }, query),
+	);
+	const members = (boot?.members ?? []).filter(
+		(member) => !member.removed && member.id !== boot?.me.id && matches(member, query),
+	);
+	const { docs = [], messages = [] } = results ?? {};
+	if (results && channels.length + members.length + docs.length + messages.length === 0)
+		return <Empty title={t("noResults")} />;
+	return (
+		<>
+			{channels.length + members.length > 0 && (
+				<section aria-label={t("chatsTab")}>
+					<h2>{t("chatsTab")}</h2>
+					<ul className="lines">
+						{channels.map((room) => (
+							<li key={room.id}>
+								<Link className="line tall" href={projectPath(`/room?id=${room.id}`)}>
+									<span className="avatar tile">#</span>
+									<span className="grow">
+										<span className="line-name wrap">{room.name}</span>
+										{room.topic && <span className="line-text">{room.topic}</span>}
+									</span>
+								</Link>
+							</li>
+						))}
+						{members.map((member) => (
+							<li key={member.id}>
+								<MemberLine
+									member={member}
+									onPick={() => void attempt(async () => go(`/room?id=${(await openDm(member)).id}`))}
+								/>
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
+			{docs.length > 0 && (
+				<section aria-label={t("docs")}>
+					<h2>{t("docs")}</h2>
+					<ul className="lines">
+						{docs.map((doc) => (
+							<li key={doc.id}>
+								<Link className="line" href={projectPath(`/docs?id=${doc.id}`)}>
+									<Icon name="doc" />
+									<span className="grow">
+										<span className="line-name wrap">{doc.title}</span>
+										<span className="line-text">
+											{[doc.folder, ago(doc.updatedAt)].filter(Boolean).join(" · ")}
+										</span>
+									</span>
+								</Link>
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
+			{messages.length > 0 && (
+				<section aria-label={t("messages")}>
+					<h2>{t("messages")}</h2>
+					<ul className="lines ruled">
+						{messages.map((message) => (
+							<li key={message.id}>
+								<Link className="line" href={projectPath(`/room?id=${message.roomId}&m=${message.id}`)}>
+									<span className="grow">
+										<span className="line-text">
+											{nameOf(message.authorId)} · {roomLabel(message.roomId)} · {ago(message.createdAt)}
+										</span>
+										<span className="clamp">{plain(excerpt(message))}</span>
+									</span>
+								</Link>
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
+		</>
 	);
 }
