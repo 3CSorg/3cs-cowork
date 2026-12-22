@@ -188,6 +188,14 @@ var api = map[string]func(*call) (any, error){
 		return c.editMessage(c.me, c.id(), body)
 	},
 	"DELETE /api/messages/{id}": func(c *call) (any, error) { return c.deleteMessage(c.me, c.id()) },
+	"PUT /api/messages/{id}/reactions": func(c *call) (any, error) {
+		emoji, _ := c.body["emoji"].(string)
+		on, ok := c.body["on"].(bool)
+		if !ok {
+			return nil, fail("bad_request", 400)
+		}
+		return c.react(c.me, c.id(), emoji, on)
+	},
 	"POST /api/messages/{id}/check": func(c *call) (any, error) {
 		valid, ok := c.body["valid"].(bool)
 		if !ok {

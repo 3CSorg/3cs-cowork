@@ -118,9 +118,16 @@ type Message struct {
 	Deleted bool   `json:"deleted"`
 	Files   []File `json:"files"`
 	Asks    []Ask  `json:"asks"`
+	// Emoji people put on it.
+	Reactions []Reaction `json:"reactions"`
 	// For answers: what someone last said about it, and what changed since.
 	Check    *Check   `json:"check"`
 	Outdated []Change `json:"outdated"`
+}
+
+type Reaction struct {
+	Emoji     string  `json:"emoji"`
+	MemberIDs []int64 `json:"memberIds"`
 }
 
 // File is sent with a message. Its content is at /api/files/{id}.
@@ -310,6 +317,8 @@ const (
 	waitsInARow = 4
 	// Messages one person can send per hour. Nobody types that fast: it stops a script that runs away.
 	messagesPerHour = 500
+	// Different emoji on one message.
+	maxReactions = 20
 	// Leads and channel posts, each, per agent per 24 hours.
 	agentPostsPerDay = 40
 	// Items returned by one check of an agent's messages.

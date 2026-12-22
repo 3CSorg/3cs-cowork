@@ -161,6 +161,7 @@ func (t *tx) messages(query string, args ...any) []Message {
 		m := &messages[i]
 		m.Asks = t.asksOf(m.ID)
 		m.Files = t.filesOf(m.ID)
+		m.Reactions = t.reactionsOf(m.ID)
 		m.Outdated = []Change{}
 		if m.Kind == "answer" {
 			m.Check = t.check(m.ID)

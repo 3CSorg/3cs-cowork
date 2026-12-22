@@ -104,6 +104,13 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS messages_room ON messages (room_id, id);
 CREATE INDEX IF NOT EXISTS messages_author ON messages (author_id, created_at);
+CREATE TABLE IF NOT EXISTS reactions (
+	message_id INTEGER NOT NULL,
+	emoji TEXT NOT NULL,
+	member_id INTEGER NOT NULL,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (message_id, emoji, member_id)
+);
 -- Files sent with messages. Until the message is posted, message_id is empty.
 CREATE TABLE IF NOT EXISTS files (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -779,7 +779,7 @@ func (c *session) lines(messages []Message) string {
 		if m.ReplyTo != nil {
 			replies = sprintf(" (reply to message:%d)", *m.ReplyTo)
 		}
-		lines[i] = sprintf("[message:%d] %s %s%s: %s", m.ID, date(m.CreatedAt), c.who(m.AuthorID), replies, quote(body))
+		lines[i] = sprintf("[message:%d] %s %s%s%s: %s", m.ID, date(m.CreatedAt), c.who(m.AuthorID), replies, c.reactions(m), quote(body))
 	}
 	return strings.Join(lines, "\n")
 }

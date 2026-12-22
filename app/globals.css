@@ -1,3 +1,11 @@
+/* Windows has no flags. These are Twemoji's, and only load when a flag is on screen. */
+@font-face {
+	font-family: Flags;
+	src: url("./flags.woff2") format("woff2");
+	font-display: swap;
+	unicode-range:
+		U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F;
+}
 /* Theme by 3CatSpam © @3CatSpam. Cybercore: white and silver, with cobalt for what is selected, new or clickable. */
 :root {
 	color-scheme: light dark;
@@ -24,7 +32,8 @@
 	--radius: 6px;
 	--gap: 16px;
 	font:
-		14px/1.5 Inter,
+		14px/1.5 Flags,
+		Inter,
 		system-ui,
 		sans-serif;
 	color: var(--text);
@@ -1261,6 +1270,91 @@ textarea {
 	gap: 10px;
 	justify-content: flex-start;
 	text-align: start;
+}
+.quick-reactions {
+	display: flex;
+	margin-bottom: 5px;
+	padding-bottom: 5px;
+	border-bottom: 1px solid var(--border);
+}
+.quick-reactions button {
+	flex: 1;
+	justify-content: center;
+	padding: 4px 7px;
+	font-size: 19px;
+}
+.quick-reactions [aria-checked="true"] {
+	background: var(--accent-soft);
+}
+.emoji {
+	line-height: 1.3;
+}
+.reactions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin-top: 4px;
+}
+.reaction {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-height: 26px;
+	padding: 1px 8px;
+	border: 1px solid var(--border);
+	border-radius: 13px;
+	background: var(--panel);
+	color: var(--muted);
+	font-size: 12px;
+}
+.reaction .emoji {
+	font-size: 15px;
+}
+.reaction[aria-pressed="true"] {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+dialog.emoji-picker {
+	width: min(420px, calc(100vw - 32px));
+}
+.emoji-head input {
+	width: 100%;
+}
+.emoji-head nav {
+	display: flex;
+	justify-content: space-between;
+	margin-top: 6px;
+}
+.emoji-head nav button {
+	flex: 1;
+	justify-content: center;
+	padding: 4px 0;
+	font-size: 18px;
+}
+.emoji-list {
+	height: min(380px, 50dvh);
+	margin-top: 6px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+.emoji-list h3 {
+	margin: 10px 0 4px;
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+.emoji-list section {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 1200px;
+}
+.emoji-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+}
+.emoji-grid button {
+	min-height: 42px;
+	padding: 0;
+	font-size: 24px;
 }
 .suggestions {
 	position: absolute;

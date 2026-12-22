@@ -11,6 +11,7 @@ import { AddAgent, Profile } from "./dialogs.tsx";
 import { ago, clock, currentLang, dayLabel, fullDate, t } from "./i18n.ts";
 import { Files, Uploads, addFiles } from "./files.tsx";
 import { Markdown, plain } from "./markdown.tsx";
+import { EmojiPicker, QuickReactions, Reactions } from "./reactions.tsx";
 import { readUpTo } from "./reading.ts";
 import {
 	projectPath,
@@ -137,7 +138,7 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 			list.scrollTop = spot ?? list.scrollHeight;
 			pinned.current = fromEnd(list) < 80;
 		} else if (pinned.current && document.visibilityState === "visible") settle();
-	}, [last?.id, last?.asks.length]);
+	}, [last?.id, last?.asks.length, last?.reactions.length]);
 
 	useEffect(() => {
 		see();
@@ -414,6 +415,7 @@ function MessageItem(props: {
 	const isNew = previous && props.isNew;
 	const [editing, setEditing] = useState(false);
 	const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+	const [reacting, setReacting] = useState(false);
 	const author = memberById(message.authorId);
 	const channel = state.boot?.rooms.find((r) => r.id === message.roomId)?.kind === "channel";
 	const owner = channel && author?.ownerId ? memberById(author.ownerId) : undefined;
@@ -449,6 +451,7 @@ function MessageItem(props: {
 	const canReply = props.canReply && !message.deleted;
 	const actions: MenuItem[] = [];
 	if (canReply) actions.push({ icon: "reply", label: t("reply"), action: reply });
+	if (!message.deleted) actions.push({ icon: "smile", label: t("react"), action: () => setReacting(true) });
 	if (canDelete && mine)
 		actions.push({ icon: "edit", label: t("editMessage"), action: () => setEditing(true) });
 	if (canDelete)
@@ -567,6 +570,7 @@ function MessageItem(props: {
 							{grouped && edited}
 							{message.sources.length > 0 && <Sources sources={message.sources} />}
 							{message.kind === "answer" && <Trust message={message} />}
+							<Reactions message={message} onAdd={() => setReacting(true)} />
 							{message.asks.map((ask) => (
 								<AskLine key={ask.id} ask={ask} message={message} />
 							))}
@@ -588,12 +592,17 @@ function MessageItem(props: {
 								}}
 							>
 								<Icon name={icon} />
-								{phone && !danger && <span>{t(icon === "edit" ? "edit" : "reply")}</span>}
+								{phone && icon === "reply" && <span>{label}</span>}
 							</button>
 						))}
 					</div>
 				)}
-				{menu && <ContextMenu {...menu} items={actions} onClose={() => setMenu(null)} />}
+				{menu && (
+					<ContextMenu {...menu} items={actions} onClose={() => setMenu(null)}>
+						<QuickReactions message={message} onDone={() => setMenu(null)} />
+					</ContextMenu>
+				)}
+				{reacting && <EmojiPicker message={message} onClose={() => setReacting(false)} />}
 			</article>
 		</>
 	);
@@ -1133,6 +1142,7 @@ function Composer({ room }: { room: Room }) {
 				</button>
 				<textarea
 					ref={input}
+					data-kept
 					rows={1}
 					value={body}
 					maxLength={LIMITS.message}

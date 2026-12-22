@@ -118,6 +118,8 @@ export interface Message {
 	deleted: boolean;
 	files: Array<FileInfo>;
 	asks: Array<Ask>;
+	/** Emoji people put on it, in the order they were first used. */
+	reactions: Array<{ emoji: string; memberIds: number[] }>;
 	/** For answers: what someone last said about it. */
 	check: { valid: boolean; by: number; at: number } | null;
 	/** For answers: what it relied on that is different now. */
@@ -317,6 +319,7 @@ export type ErrorCode =
 	| "already_asked"
 	| "daily_limit"
 	| "message_limit"
+	| "reaction_limit"
 	| "bad_source"
 	| "bad_path"
 	| "bad_image"

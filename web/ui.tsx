@@ -14,6 +14,8 @@ const ICONS = {
 	chat: "M2 3h12v8H7l-4 3v-3H2z",
 	chevron: "M3 6l5 5 5-5",
 	plus: "M8 3v10M3 8h10",
+	smile:
+		"M8 2.5a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zM5.500 9.500c1.200 1.800 3.800 1.800 5 0M6 6.500v.01M10 6.500v.01",
 	doc: "M4 2.5h5L12.5 6v7.5h-8.500zM9 2.500V6h3.500M6 9h4M6 11h4",
 	push: "M8 13V4M4.500 7.500 8 4l3.500 3.500",
 	gear: "M3 5h6M12 5h1M3 11h1M7 11h6M10.500 3.500v3M5.500 9.500v3",
@@ -283,7 +285,7 @@ export function useGo() {
 	};
 }
 
-const WRITABLE = "textarea, input:is([type='text'], [type='password'], [type='search'])";
+const WRITABLE = "textarea, input:is([type='text'], [type='password'], [type='search']):not([data-later])";
 
 /** Clicking outside closes it, unless that would lose a long text or, with `keep`, a key shown only once. */
 export function Dialog(props: {
@@ -436,7 +438,14 @@ export interface MenuItem {
 }
 
 /** A menu where the pointer is. Anything done elsewhere closes it. */
-export function ContextMenu(props: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
+export function ContextMenu(props: {
+	x: number;
+	y: number;
+	/** Goes above the choices. */
+	children?: ReactNode;
+	items: MenuItem[];
+	onClose: () => void;
+}) {
 	const { x, y, items, onClose } = props;
 	const ref = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
@@ -464,7 +473,7 @@ export function ContextMenu(props: { x: number; y: number; items: MenuItem[]; on
 			role="menu"
 			onContextMenu={(event) => event.preventDefault()}
 			onKeyDown={(event) => {
-				const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+				const move = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
 				if (move) {
 					event.preventDefault();
 					const buttons = [...ref.current!.querySelectorAll("button")];
@@ -477,6 +486,7 @@ export function ContextMenu(props: { x: number; y: number; items: MenuItem[]; on
 				}
 			}}
 		>
+			{props.children}
 			{items.map(({ icon, label, action }) => (
 				<button
 					key={label}

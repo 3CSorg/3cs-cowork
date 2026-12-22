@@ -63,6 +63,7 @@ func (t *tx) deleteMessage(me Member, id int64) (Message, error) {
 	}
 	t.exec("UPDATE messages SET body = '', sources = '[]', is_guess = 0, deleted_at = ? WHERE id = ?", now(), id)
 	t.exec("DELETE FROM files WHERE message_id = ?", id)
+	t.exec("DELETE FROM reactions WHERE message_id = ?", id)
 	t.exec("DELETE FROM answer_checks WHERE message_id = ?", id)
 	t.relabel(id, sprintf("message:%d", id))
 	for _, a := range m.Asks {

@@ -10,3 +10,4 @@ next-env.d.ts
 todo.md
 server
 dist
+web/emoji.json

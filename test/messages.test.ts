@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { expect } from "./expect.ts";
 import type { Answered, FileInfo, Message, SearchResults, Waiting } from "../web/shared.ts";
@@ -243,5 +244,64 @@ describe("the list of conversations", () => {
 		const file = await uploaded(mathieu, room, "menu.png", png);
 		await mathieu.call("POST", `/rooms/${room}/messages`, { body: "", files: [file.id] });
 		expect((await shown())?.body).toBe("menu.png");
+	});
+});
+
+describe("reactions", () => {
+	it("adds and removes any emoji, once per person", async () => {
+		const greg = await newSpace();
+		const adam = await invite(greg, "Adam");
+		const { id: room } = await greg.channel();
+		const { id, reactions } = await greg.say(room, "Lunch?");
+		expect(reactions).toEqual([]);
+		const react = (who: Person, emoji: string, on = true) =>
+			who.call<Message>("PUT", `/messages/${id}/reactions`, { emoji, on });
+		const [me, other] = [(await greg.me()).me.id, (await adam.me()).me.id];
+		await react(adam, "👍");
+		await react(greg, "🇫🇷");
+		await react(greg, "👍");
+		await react(greg, "👍");
+		const all = [
+			{ emoji: "👍", memberIds: [other, me] },
+			{ emoji: "🇫🇷", memberIds: [me] },
+		];
+		expect((await adam.read(room)).at(-1)?.reactions).toEqual(all);
+		expect((await react(greg, "🇫🇷", false)).reactions).toEqual(all.slice(0, 1));
+		await greg.call("PATCH", `/messages/${id}`, { body: "Dinner?" });
+		expect((await adam.read(room)).at(-1)?.reactions).toEqual(all.slice(0, 1));
+
+		for (const emoji of ["", "ok", "👍👍", "<b>", "1", "🇫"])
+			expect((await greg.raw("PUT", `/messages/${id}/reactions`, { emoji, on: true })).status).toBe(400);
+		await greg.call("DELETE", `/messages/${id}`);
+		expect((await adam.read(room)).at(-1)?.reactions).toEqual([]);
+		expect((await greg.raw("PUT", `/messages/${id}/reactions`, { emoji: "👍", on: true })).status).toBe(404);
+	});
+
+	it("accepts every emoji the app offers, up to 20 on a message", async () => {
+		const greg = await newSpace();
+		const { id: room } = await greg.channel();
+		const file = await readFile(new URL("../web/emoji.json", import.meta.url), "utf8");
+		const offered = (JSON.parse(file) as string[][][]).flat().map(([emoji]) => emoji);
+		const { id } = await greg.say(room, "All of them");
+		const send = (emoji: string, on: boolean) => greg.raw("PUT", `/messages/${id}/reactions`, { emoji, on });
+		// Removing one that is not there still checks that it is an emoji.
+		const refused: string[] = [];
+		for (let i = 0; i < offered.length; i += 100)
+			await Promise.all(
+				offered.slice(i, i + 100).map(async (e) => (await send(e, false)).status === 200 || refused.push(e)),
+			);
+		expect(refused).toEqual([]);
+		for (const emoji of offered.slice(0, 20)) expect((await send(emoji, true)).status).toBe(200);
+		expect((await send(offered[20], true)).status).toBe(429);
+		expect((await send(offered[0], true)).status).toBe(200);
+	});
+
+	it("stays private to those who can read the message", async () => {
+		const greg = await newSpace();
+		const adam = await invite(greg, "Adam");
+		const zoe = await invite(greg, "Zoe");
+		const dm = await greg.call<{ id: number }>("POST", "/dms", { memberId: (await adam.me()).me.id });
+		const { id } = await greg.say(dm.id, "secret");
+		expect((await zoe.raw("PUT", `/messages/${id}/reactions`, { emoji: "👍", on: true })).status).toBe(404);
 	});
 });
