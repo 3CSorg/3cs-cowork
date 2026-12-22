@@ -159,7 +159,12 @@ CREATE TABLE IF NOT EXISTS exchanges (
 	used INTEGER NOT NULL DEFAULT 1,
 	waits INTEGER NOT NULL DEFAULT 0,
 	status TEXT NOT NULL DEFAULT 'open',
-	created_at INTEGER NOT NULL
+	created_at INTEGER NOT NULL,
+	-- Automatic mode: the last message each agent read, and whether it takes part.
+	opener_seen INTEGER NOT NULL DEFAULT 0,
+	other_seen INTEGER NOT NULL DEFAULT 0,
+	opener_joined INTEGER NOT NULL DEFAULT 0,
+	other_joined INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS exchanges_room ON exchanges (room_id, id);
 CREATE INDEX IF NOT EXISTS exchanges_opener ON exchanges (opener_id, created_at);

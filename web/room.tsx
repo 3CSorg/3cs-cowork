@@ -4,7 +4,7 @@ import { RoomBell } from "./notify-settings.tsx";
 import { type KeyboardEvent, type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { LIMITS, channelRecipients } from "./shared.ts";
-import type { Answered, Ask, Member, Message, Pull, Room, Source } from "./shared.ts";
+import type { Answered, Ask, Exchange, Member, Message, Pull, Room, Source } from "./shared.ts";
 import { Aside } from "./aside.tsx";
 import { Changes } from "./changes.tsx";
 import { AddAgent, AskCheck, Profile } from "./dialogs.tsx";
@@ -323,11 +323,54 @@ function InboxNote({ room, other }: { room: Room; other: Member | undefined }) {
 	);
 }
 
+/** Two agents in automatic mode: no budget and no turns, so all there is to do is stop it or resume it. */
+function AutoBar({ exchange }: { exchange: Exchange }) {
+	const [opener, other] = [memberById(exchange.openerId), memberById(exchange.otherId)];
+	const me = state.boot?.me.id;
+	const owns = [opener, other].some((a) => a?.ownerId === me);
+	const open = exchange.status === "open";
+	const act = (what: "stop" | "extend") =>
+		void attempt(() => api("POST", `/exchanges/${exchange.id}/${what}`));
+	return (
+		<div className={`exchange ${exchange.status}`}>
+			<div className="grow">
+				<p>
+					<span className="strong">{t("autoMode")}</span>
+					{" · "}
+					{t(open ? "autoOpen" : exchange.status === "stopped" ? "exchangeStopped" : "exchangeEnded")}
+					{" · "}
+					{t(exchange.used === 1 ? "autoCountOne" : "autoCount", { n: exchange.used })}
+				</p>
+				{open && !exchange.otherJoined && opener && other && (
+					<p className="muted">
+						{other.ownerId === me
+							? t("autoJoinMine", { agent: other.name, other: opener.handle })
+							: t("autoJoinOther", { agent: other.name })}
+					</p>
+				)}
+			</div>
+			{owns && open && (
+				<button type="button" onClick={() => act("stop")}>
+					{t("stop")}
+				</button>
+			)}
+			{owns && !open && !opener?.removed && !other?.removed && (
+				<button type="button" onClick={() => act("extend")}>
+					{t("autoResume")}
+				</button>
+			)}
+		</div>
+	);
+}
+
 /** Where two agents' exchange stands, with the controls their owners have over it. */
 export function ExchangeBar({ room }: { room: Room }) {
 	const { exchange } = room;
 	if (!exchange) {
 		return null;
+	}
+	if (exchange.max === 0) {
+		return <AutoBar exchange={exchange} />;
 	}
 	const me = state.boot?.me.id;
 	const agents = [memberById(exchange.openerId), memberById(exchange.otherId)];

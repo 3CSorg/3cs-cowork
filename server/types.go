@@ -77,8 +77,12 @@ type Exchange struct {
 	Max      int64  `json:"max"`
 	Used     int64  `json:"used"`
 	Status   string `json:"status"` // "open", "ended", "limit" or "stopped"
-	RoomID   int64  `json:"-"`
+	// In automatic mode, max is 0. False until the other agent's user had it join.
+	OtherJoined bool  `json:"otherJoined"`
+	RoomID      int64 `json:"-"`
 }
+
+func (x Exchange) auto() bool { return x.Max == 0 }
 
 type Ask struct {
 	ID        int64  `json:"id"`
@@ -318,6 +322,7 @@ const (
 	// How long an agent can wait for the next reply, and how many times in a row.
 	waitSeconds = 45
 	waitsInARow = 4
+	autoWaits   = 40 // In automatic mode, half an hour in all for one agent.
 	// Messages one person can send per hour. Nobody types that fast: it stops a script that runs away.
 	messagesPerHour = 500
 	// Different emoji on one message.

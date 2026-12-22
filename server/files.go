@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"mime"
@@ -50,23 +51,14 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
 		return fail("bad_request", 400)
 	}
 	// Reserve a slot before reading the file and keep it until the file is stored.
-	select {
-	case uploadSlots <- struct{}{}:
-		defer func() { <-uploadSlots }()
-	case <-r.Context().Done():
-		return nil
-	case <-time.After(uploadWait):
-		return fail("busy", 503)
-	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFile))
-	if tooBig := new(http.MaxBytesError); errors.As(err, &tooBig) {
-		return fail("file_too_big", 413)
-	}
+	free, err := uploadSlot(r.Context())
 	if err != nil {
-		return fail("bad_request", 400)
+		return err
 	}
-	if len(body) == 0 {
-		return fail("empty", 400, "The file is empty.")
+	defer free()
+	body, err := readUpload(w, r)
+	if err != nil {
+		return err
 	}
 	file := File{Name: fileName(r.URL.Query().Get("name")), Kind: http.DetectContentType(body), Size: int64(len(body))}
 	if !slices.Contains(shownTypes, file.Kind) {
@@ -77,20 +69,49 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return file, err
 		}
-		t.exec("DELETE FROM files WHERE message_id IS NULL AND created_at < ?", now()-day) // Never sent.
-		full, _ := value[bool](t, "SELECT count(*) >= ? OR coalesce(sum(size), 0) + ? > ? FROM files",
-			maxProjectFiles, file.Size, int64(maxUploadBytes))
-		if full {
-			return file, fail("upload_limit", 413, "This project has reached its upload limit (5 GiB or 100,000 files).")
-		}
-		file.ID = t.insert("INSERT INTO files (room_id, owner_id, name, kind, size, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-			pathNumber(r, "id"), me.ID, file.Name, file.Kind, file.Size, body, now())
-		return file, nil
+		return t.keepFile(me, pathNumber(r, "id"), file, body)
 	})
 	if err == nil {
 		reply(w, file, nil)
 	}
 	return err
+}
+
+func uploadSlot(ctx context.Context) (free func(), err error) {
+	select {
+	case uploadSlots <- struct{}{}:
+		return func() { <-uploadSlots }, nil
+	case <-ctx.Done():
+	case <-time.After(uploadWait):
+	}
+	return nil, fail("busy", 503)
+}
+
+func readUpload(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFile))
+	if tooBig := new(http.MaxBytesError); errors.As(err, &tooBig) {
+		return nil, fail("file_too_big", 413)
+	}
+	if err != nil {
+		return nil, fail("bad_request", 400)
+	}
+	if len(body) == 0 {
+		return nil, fail("empty", 400, "The file is empty.")
+	}
+	return body, nil
+}
+
+// keepFile stores a file its owner has not sent yet. Agents prepare theirs before choosing a room: that is room 0.
+func (t *tx) keepFile(me Member, roomID int64, file File, body []byte) (File, error) {
+	t.exec("DELETE FROM files WHERE message_id IS NULL AND created_at < ?", now()-day) // Never sent.
+	full, _ := value[bool](t, "SELECT count(*) >= ? OR coalesce(sum(size), 0) + ? > ? FROM files",
+		maxProjectFiles, file.Size, int64(maxUploadBytes))
+	if full {
+		return file, fail("upload_limit", 413, "This project has reached its upload limit (5 GiB or 100,000 files).")
+	}
+	file.ID = t.insert("INSERT INTO files (room_id, owner_id, name, kind, size, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		roomID, me.ID, file.Name, file.Kind, file.Size, body, now())
+	return file, nil
 }
 
 func fileName(raw string) string {
@@ -116,7 +137,7 @@ func (t *tx) attach(me Member, roomID, messageID int64, files []int64) error {
 		return fail("too_many_files", 400)
 	}
 	for position, id := range files {
-		if t.exec("UPDATE files SET message_id = ?, position = ? WHERE id = ? AND owner_id = ? AND room_id = ? AND message_id IS NULL",
+		if t.exec("UPDATE files SET message_id = ?1, position = ?2, room_id = ?5 WHERE id = ?3 AND owner_id = ?4 AND room_id IN (?5, 0) AND message_id IS NULL",
 			messageID, position, id, me.ID, roomID) == 0 {
 			return fail("not_found", 404, sprintf("There is no file %d to send.", id))
 		}

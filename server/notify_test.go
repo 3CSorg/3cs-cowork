@@ -262,7 +262,7 @@ func TestNotificationDelivery(t *testing.T) {
 	drain("question")
 	question := say(home, bob, 1, "@aa", "question")
 	drain()
-	must(home.do(func(x *tx) error { _, err := x.answer(aa, question.Asks[0].ID, "reply", nil, false); return err }))
+	must(home.do(func(x *tx) error { _, err := x.answer(aa, question.Asks[0].ID, "reply", nil, false, nil); return err }))
 	drain("answer")
 	room, err := ask(home, func(x *tx) (Room, error) { return x.openDM(alice, 2) })
 	must(err)
@@ -282,7 +282,7 @@ func TestNotificationDelivery(t *testing.T) {
 		t.Fatal("preview leaked")
 	}
 	for _, a := range []Member{aa, bb} {
-		must(home.do(func(x *tx) error { _, err := x.post(a, 1, "ordinary", nil); return err }))
+		must(home.do(func(x *tx) error { _, err := x.post(a, 1, "ordinary", nil, nil); return err }))
 	}
 	drain("agentMessage")
 	hidden, err := ask(home, func(x *tx) (Room, error) { return x.openDM(alice, 5) })
@@ -331,16 +331,16 @@ func TestNotificationDelivery(t *testing.T) {
 	self, err := ask(home, func(x *tx) (Room, error) { return x.openDM(alice, 1) })
 	must(err)
 	for _, author := range []Member{alice, aa} {
-		must(home.do(func(x *tx) error { _, err := x.post(author, self.ID, "note @bob @bb", nil); return err }))
+		must(home.do(func(x *tx) error { _, err := x.post(author, self.ID, "note @bob @bb", nil, nil); return err }))
 	}
 	drain()
 	first, err := ask(home, func(x *tx) (Message, error) { return x.askAgent(aa, "bb", "question", "discuss", 3) })
 	must(err)
 	drain("agentQuestion")
-	second, err := ask(home, func(x *tx) (Message, error) { return x.answer(bb, first.Asks[0].ID, "more", nil, false) })
+	second, err := ask(home, func(x *tx) (Message, error) { return x.answer(bb, first.Asks[0].ID, "more", nil, false, nil) })
 	must(err)
 	drain()
-	_, err = ask(home, func(x *tx) (Message, error) { return x.answer(aa, second.Asks[0].ID, "limit", nil, false) })
+	_, err = ask(home, func(x *tx) (Message, error) { return x.answer(aa, second.Asks[0].ID, "limit", nil, false, nil) })
 	must(err)
 	drain("stuck", "stuck")
 	for range 4 {

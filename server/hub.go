@@ -76,6 +76,11 @@ func migrate(t *tx) error {
 			t.exec("ALTER TABLE sources ADD COLUMN " + column + " INTEGER")
 		}
 	}
+	for _, column := range []string{"opener_seen", "other_seen", "opener_joined", "other_joined"} { // Before automatic mode.
+		if !has("exchanges", column) {
+			t.exec("ALTER TABLE exchanges ADD COLUMN " + column + " INTEGER NOT NULL DEFAULT 0")
+		}
+	}
 	// Spaces made before folders existed: keep their docs and history unclassified.
 	for _, table := range []string{"docs", "doc_revisions"} {
 		switch {

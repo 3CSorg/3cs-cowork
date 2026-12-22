@@ -45,7 +45,7 @@ func (k pictureKind) parse(v any) (picture, error) {
 		return picture{}, bad
 	}
 	_, format, err := image.Decode(bytes.NewReader(body))
-	if err != nil {
+	if err != nil || format == "gif" {
 		return picture{}, bad
 	}
 	return picture{"image/" + format, body}, nil

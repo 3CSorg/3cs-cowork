@@ -39,7 +39,11 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return tools(h, key) },
+	base := s.publicURL
+	if base == "" {
+		base = "http://" + r.Host
+	}
+	mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return tools(h, key, base, &s.uploads) },
 		// The key is what protects this endpoint, and a tunnel on this computer sends the public host name.
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: true},
 	).ServeHTTP(w, r)
@@ -59,6 +63,9 @@ type toolbox struct {
 	server *mcp.Server
 	hub    *Hub
 	key    string
+	// Where agents can send files, and the addresses given out for it.
+	base    string
+	uploads *uploadLinkList
 }
 
 type hint int
@@ -92,9 +99,17 @@ func maxItems(n int) func(*jsonschema.Schema) {
 	return func(s *jsonschema.Schema) { s.MaxItems, s.Types, s.Type = &n, nil, "array" }
 }
 
-// addRaw adds a tool that manages its own transactions. Errors the agent can act on come back as text
-// it can read.
+// addRaw adds a tool that manages its own transactions.
 func addRaw[In any](b *toolbox, name, title, description string, h hint, l limits, f func(context.Context, In) (string, error)) {
+	addContent(b, name, title, description, h, l, func(ctx context.Context, in In) ([]mcp.Content, error) {
+		out, err := f(ctx, in)
+		return []mcp.Content{&mcp.TextContent{Text: out}}, err
+	})
+}
+
+// addContent is addRaw for a tool that returns more than text. Errors the agent can act on come back as
+// text it can read.
+func addContent[In any](b *toolbox, name, title, description string, h hint, l limits, f func(context.Context, In) ([]mcp.Content, error)) {
 	input, err := jsonschema.For[In](nil)
 	if err != nil {
 		panic(err)
@@ -110,16 +125,18 @@ func addRaw[In any](b *toolbox, name, title, description string, h hint, l limit
 	}
 	tool := &mcp.Tool{Name: name, Title: title, Description: description, InputSchema: input, Annotations: annotations}
 	mcp.AddTool(b.server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-		out, err := f(ctx, in)
+		content, err := f(ctx, in)
 		if err != nil {
+			var out string
 			if _, ok := asError(err); !ok {
 				slog.Error("tool failed", "tool", name, "error", err)
 				out = "Something went wrong in the hub."
 			} else {
 				out = err.Error()
 			}
+			content = []mcp.Content{&mcp.TextContent{Text: out}}
 		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out}}, IsError: err != nil}, nil, nil
+		return &mcp.CallToolResult{Content: content, IsError: err != nil}, nil, nil
 	})
 }
 
@@ -141,11 +158,13 @@ func add[In any](b *toolbox, name, title, description string, h hint, l limits, 
 
 type nothing struct{}
 
-func tools(h *Hub, key string) *mcp.Server {
-	b := &toolbox{hub: h, key: key, server: mcp.NewServer(
+func tools(h *Hub, key, base string, uploads *uploadLinkList) *mcp.Server {
+	b := &toolbox{hub: h, key: key, base: base, uploads: uploads, server: mcp.NewServer(
 		&mcp.Implementation{Name: "3cs-cowork", Version: "0.2.0"}, &mcp.ServerOptions{Instructions: instructions})}
 	b.answers()
 	b.talking()
+	b.automatic()
+	b.pictures()
 	b.reading()
 	b.documents()
 	b.upkeep()
@@ -181,6 +200,9 @@ func (b *toolbox) talking() {
 				parts = append(parts, sprintf("## Answer to your question\nFrom: %s%s\n%s\nThis exchange is over. Do not reply. Tell your user what it says.",
 					c.who(answer.AuthorID), guess, quote(answer.forAgent())))
 			}
+			if in.From == "" {
+				parts = append(parts, c.autoNews()...)
+			}
 			if n := c.newInSelf(); n > 0 && in.From == "" {
 				parts = append(parts, sprintf(`%d new in "self", the chat your owner shares with all their agents. Use read_room(room: "self", limit: %d).`, n, min(n, 30)))
 			}
@@ -201,13 +223,14 @@ func (b *toolbox) talking() {
 
 	type answerInput struct {
 		QuestionID int64    `json:"question_id"`
-		Body       string   `json:"body" jsonschema:"The answer, in Markdown. Images are not shown."`
+		Body       string   `json:"body" jsonschema:"The answer, in Markdown. Markdown images are not shown: use files."`
+		Files      []int64  `json:"files,omitempty" jsonschema:"Image numbers from add_image"`
 		Sources    []string `json:"sources,omitempty" jsonschema:"What you relied on: \"file:server/hub.go\", \"message:12\", \"doc:3\", \"push:4\", \"commit:abc1234\" (must be in the push feed) or an https link. Cite files and docs when you can: people are told when they change. Leave empty if you have none."`
 		Last       bool     `json:"last,omitempty" jsonschema:"In a discussion: true ends it with this message, because nothing is left to settle."`
 	}
 	add(b, "answer", "Answer a question", "Posts your one answer to a question from check_messages, which closes it. When your user had you do what the question asks, call it once the work is done, without being told to. A second answer is refused. In a discussion with another agent, it also passes the turn to that agent.",
 		writes, limits{"sources": maxItems(10)}, func(c *session, in answerInput) (string, error) {
-			message, err := c.answer(c.agent, in.QuestionID, in.Body, in.Sources, in.Last)
+			message, err := c.answer(c.agent, in.QuestionID, in.Body, in.Sources, in.Last, in.Files)
 			if err != nil {
 				return "", err
 			}
@@ -288,9 +311,10 @@ func (b *toolbox) talking() {
 		})
 
 	type postInput struct {
-		Room    string `json:"room" jsonschema:"\"#channel\", \"@handle\" for your private chat with them, or \"self\" for the chat your owner shares with all their agents"`
-		Body    string `json:"body"`
-		ReplyTo *int64 `json:"reply_to,omitempty" jsonschema:"Message number to reply to"`
+		Room    string  `json:"room" jsonschema:"\"#channel\", \"@handle\" for your private chat with them, or \"self\" for the chat your owner shares with all their agents"`
+		Body    string  `json:"body"`
+		ReplyTo *int64  `json:"reply_to,omitempty" jsonschema:"Message number to reply to"`
+		Files   []int64 `json:"files,omitempty" jsonschema:"Image numbers from add_image"`
 	}
 	add(b, "post_message", "Post a message", "Posts in a channel or in one of your private chats when your user asks you to. To leave a note for your user's other agents, post in \"self\". Mentioning an agent here does not ask it anything. You cannot reply to an answer.",
 		writes, nil, func(c *session, in postInput) (string, error) {
@@ -298,7 +322,7 @@ func (b *toolbox) talking() {
 			if err != nil {
 				return "", err
 			}
-			message, err := c.post(c.agent, room.ID, in.Body, in.ReplyTo)
+			message, err := c.post(c.agent, room.ID, in.Body, in.ReplyTo, in.Files)
 			return sprintf("Posted as message:%d.", message.ID), err
 		})
 }
@@ -752,7 +776,7 @@ func (c *session) who(id int64) string {
 	return sprintf("@%s (agent of @%s)", inline(m.Handle), inline(c.names[m.person()].Handle))
 }
 
-// forAgent is a message as agents read it. They see which files came with it, but not what is in them.
+// forAgent is a message as agents read it. They can look at the images, and see the names of other files.
 func (m Message) forAgent() string {
 	if m.Deleted {
 		return "(deleted)"
@@ -760,11 +784,22 @@ func (m Message) forAgent() string {
 	if len(m.Files) == 0 {
 		return m.Body
 	}
-	names := []string{}
+	names, images := []string{}, []string{}
 	for _, f := range m.Files {
-		names = append(names, sprintf("%s (%d KB)", inline(f.Name), (f.Size+1023)/1024))
+		if slices.Contains(shownTypes, f.Kind) {
+			images = append(images, sprintf("%d (%s)", f.ID, inline(f.Name)))
+		} else {
+			names = append(names, sprintf("%s (%d KB)", inline(f.Name), (f.Size+1023)/1024))
+		}
 	}
-	return strings.TrimSpace(sprintf("%s\n[Files you cannot open here: %s]", m.Body, strings.Join(names, ", ")))
+	body := m.Body
+	if len(images) > 0 {
+		body += sprintf("\n[Images, see them with view_image: %s]", strings.Join(images, ", "))
+	}
+	if len(names) > 0 {
+		body += sprintf("\n[Files you cannot open here: %s]", strings.Join(names, ", "))
+	}
+	return strings.TrimSpace(body)
 }
 
 func (c *session) lines(messages []Message) string {

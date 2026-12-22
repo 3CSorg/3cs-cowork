@@ -28,6 +28,7 @@ type Server struct {
 	publicURL string // Where people open the app once it is online. Empty on a personal computer.
 	setupCode string // Needed to create a project once the app is online.
 	devOrigin string // `npm run dev` serves the web app from another port.
+	uploads   uploadLinkList
 }
 
 // fields is a JSON object somebody sent.
@@ -84,6 +85,7 @@ func (s *Server) handler(web http.Handler) http.Handler {
 	handle("PUT /api/favorites", s.favorites)
 	handle("POST /api/rooms/{id}/files", s.upload)
 	handle("GET /api/files/{id}", s.file)
+	handle("POST /api/agent-files/{link}", s.agentUpload)
 	handle("/mcp", s.mcp)
 	for pattern, f := range api {
 		handle(pattern, s.inProject(f))

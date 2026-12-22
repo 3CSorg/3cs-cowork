@@ -77,6 +77,8 @@ export interface Exchange {
 	max: number;
 	used: number;
 	status: "open" | "ended" | "limit" | "stopped";
+	/** In automatic mode, max is 0. False until the other agent's user had it join. */
+	otherJoined: boolean;
 }
 
 export type AskKind = "question" | "lead";

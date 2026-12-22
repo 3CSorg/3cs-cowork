@@ -182,7 +182,9 @@ describe("files", () => {
 		const download = await greg.raw("GET", `/files/${page.id}`);
 		expect(download.headers.get("content-disposition")).toContain("attachment");
 		expect(download.headers.get("content-security-policy")).toContain("sandbox");
-		expect((await bot.tool("read_room", { room: "#general", all: true })).text).toContain("photo.png (1 KB)");
+		expect((await bot.tool("read_room", { room: "#general", all: true })).text).toContain(
+			"see them with view_image: ",
+		);
 
 		// A file is sent once, and a message with files needs no text.
 		const again = await greg.raw("POST", `/rooms/${room}/messages`, { body: "x", files });

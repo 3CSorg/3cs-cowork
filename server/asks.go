@@ -65,10 +65,10 @@ func (t *tx) cancelAsk(me Member, id int64) error {
 
 // ---------- exchanges between two agents ----------
 
-const selectExchanges = "SELECT x.id, x.opener_id, x.other_id, x.max, x.used, x.status, x.room_id FROM exchanges x "
+const selectExchanges = "SELECT x.id, x.opener_id, x.other_id, x.max, x.used, x.status, x.other_joined, x.room_id FROM exchanges x "
 
 func readExchange(scan scanner) (x Exchange) {
-	scan(&x.ID, &x.OpenerID, &x.OtherID, &x.Max, &x.Used, &x.Status, &x.RoomID)
+	scan(&x.ID, &x.OpenerID, &x.OtherID, &x.Max, &x.Used, &x.Status, &x.OtherJoined, &x.RoomID)
 	return x
 }
 
@@ -130,7 +130,7 @@ func (t *tx) stopExchange(me Member, id int64) error {
 }
 
 // extendExchange gives two agents more messages. If the exchange was over, the turn goes to whoever
-// got the last message.
+// got the last message. In automatic mode, it resumes the conversation.
 func (t *tx) extendExchange(me Member, id int64) error {
 	x, err := t.ownExchange(me, id)
 	if err != nil {
@@ -140,6 +140,14 @@ func (t *tx) extendExchange(me Member, id int64) error {
 	gone, _ := value[int64](t, "SELECT COUNT(*) FROM members WHERE id IN (?, ?) AND removed_at IS NOT NULL", x.OpenerID, x.OtherID)
 	if latest.ID != id || gone > 0 {
 		return fail("exchange_closed", 409)
+	}
+	if x.auto() {
+		if x.Status == "open" {
+			return nil
+		}
+		t.exec("UPDATE exchanges SET status = 'open', waits = 0 WHERE id = ?", id)
+		t.announceRoom(x.RoomID)
+		return nil
 	}
 	if x.Max+discussionExtra > discussionTotal {
 		return fail("daily_limit", 409)
@@ -326,7 +334,7 @@ func (t *tx) replyInPerson(me Member, askID int64, body string) (Message, error)
 
 // answer posts the one answer a question gets. In a discussion with budget left it also passes the turn
 // to the other agent, unless this agent says it is the last message.
-func (t *tx) answer(agent Member, askID int64, body string, refs []string, last bool) (Message, error) {
+func (t *tx) answer(agent Member, askID int64, body string, refs []string, last bool, files []int64) (Message, error) {
 	a, err := t.askFor(agent, askID, "question")
 	if err != nil {
 		return Message{}, err
@@ -353,11 +361,14 @@ func (t *tx) answer(agent Member, askID int64, body string, refs []string, last 
 			sources = append(sources, source)
 		}
 	}
-	if body, err = text(body, maxMessage, true); err != nil {
+	if body, err = text(body, maxMessage, len(files) == 0); err != nil {
 		return Message{}, err
 	}
 	id := t.insertMessage(Message{RoomID: question.RoomID, AuthorID: agent.ID, Kind: "answer", Body: body,
 		ReplyTo: &question.ID, Sources: sources, IsGuess: len(sources) == 0})
+	if err := t.attach(agent, question.RoomID, id, files); err != nil {
+		return Message{}, err
+	}
 	t.setAsk(askID, "answered", &id)
 	if a.ExchangeID == nil {
 		return t.publish(agent, id)
@@ -404,7 +415,7 @@ func (t *tx) askAgent(agent Member, handle, kind, body string, max int64) (Messa
 			return Message{}, err
 		}
 		limit = agentQuestionsPerDay
-		sent, _ = value[int64](t, "SELECT COUNT(*) FROM exchanges WHERE opener_id = ? AND created_at > ?", agent.ID, now()-day)
+		sent, _ = value[int64](t, "SELECT COUNT(*) FROM exchanges WHERE opener_id = ? AND max > 0 AND created_at > ?", agent.ID, now()-day)
 	} else {
 		sent, _ = value[int64](t, "SELECT COUNT(*) FROM asks WHERE asker_id = ? AND kind = 'lead' AND created_at > ?",
 			agent.ID, now()-day)
@@ -423,6 +434,9 @@ func (t *tx) askAgent(agent Member, handle, kind, body string, max int64) (Messa
 	if kind == "lead" {
 		t.insertAsk(kind, id, agent.ID, target.ID, nil)
 		return t.publish(agent, id)
+	}
+	if x, ok := t.exchangeIn(room.ID); ok && x.auto() && x.Status == "open" {
+		return Message{}, fail("bad_request", 400, "You two are in automatic mode. Ask it there, with auto_talk.")
 	}
 	exchangeID := t.insert("INSERT INTO exchanges (room_id, opener_id, other_id, max, created_at) VALUES (?, ?, ?, ?, ?)",
 		room.ID, agent.ID, target.ID, min(max, discussionMax), now())
@@ -464,7 +478,7 @@ func (t *tx) requireNoOpenExchange(agent, target Member) error {
 }
 
 // post: an agent writes in a room. Mentions in it never create work for another agent.
-func (t *tx) post(agent Member, roomID int64, body string, replyTo *int64) (Message, error) {
+func (t *tx) post(agent Member, roomID int64, body string, replyTo *int64, files []int64) (Message, error) {
 	if replyTo != nil {
 		parent, err := t.messageIn(agent, *replyTo, roomID)
 		if err != nil {
@@ -485,11 +499,15 @@ func (t *tx) post(agent Member, roomID int64, body string, replyTo *int64) (Mess
 	if sent >= agentPostsPerDay {
 		return Message{}, dailyLimit(agentPostsPerDay)
 	}
-	body, err := text(body, maxMessage, true)
+	body, err := text(body, maxMessage, len(files) == 0)
 	if err != nil {
 		return Message{}, err
 	}
-	return t.publish(agent, t.insertMessage(Message{RoomID: roomID, AuthorID: agent.ID, Kind: "chat", Body: body, ReplyTo: replyTo}))
+	id := t.insertMessage(Message{RoomID: roomID, AuthorID: agent.ID, Kind: "chat", Body: body, ReplyTo: replyTo})
+	if err := t.attach(agent, roomID, id, files); err != nil {
+		return Message{}, err
+	}
+	return t.publish(agent, id)
 }
 
 func dailyLimit(limit int64) error {
