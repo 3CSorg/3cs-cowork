@@ -192,9 +192,15 @@ func (t *tx) endDiscussion(agent Member, askID int64) error {
 }
 
 // waitForReply waits a short while for the other agent's reply. Only works while a reply is due.
-func (h *Hub) waitForReply(ctx context.Context, agent Member) (replied bool, err error) {
+func (h *Hub) waitForReply(ctx context.Context, key string) (replied bool, err error) {
 	var reply chan struct{}
+	var agentID int64
 	err = h.do(func(t *tx) error {
+		agent, err := t.authenticate(key, "agent")
+		if err != nil {
+			return err
+		}
+		agentID = agent.ID
 		x, due := first(t, func(scan scanner) (x struct{ id, waits int64 }) {
 			scan(&x.id, &x.waits)
 			return x
@@ -220,14 +226,15 @@ func (h *Hub) waitForReply(ctx context.Context, agent Member) (replied bool, err
 	defer timeout.Stop()
 	select {
 	case <-reply:
-		return true, nil
+		err = h.do(func(t *tx) error { _, err := t.authenticate(key, "agent"); return err })
+		return err == nil, err
 	case <-timeout.C:
 	case <-ctx.Done():
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.waiters[agent.ID] == reply {
-		delete(h.waiters, agent.ID)
+	if h.waiters[agentID] == reply {
+		delete(h.waiters, agentID)
 	}
 	return false, nil
 }

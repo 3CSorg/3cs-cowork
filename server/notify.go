@@ -330,7 +330,7 @@ func (n *notifications) deliver(j notification) {
 				return
 			}
 			active, err := ask(home, func(t *tx) (bool, error) {
-				_, ok := value[int64](t, "SELECT 1 FROM notifications n JOIN tokens t ON t.hash=n.session AND t.member_id=n.member_id WHERE n.endpoint=? AND n.version=? AND t.kind='session'", d.endpoint, d.version)
+				_, ok := value[int64](t, "SELECT 1 FROM notifications n JOIN tokens t ON t.hash=n.session AND t.member_id=n.member_id WHERE n.endpoint=? AND n.version=? AND t.kind='session' AND t.created_at>?", d.endpoint, d.version, now()-sessionLifetime)
 				return ok, nil
 			})
 			if err != nil || !active {

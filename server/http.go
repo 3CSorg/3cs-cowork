@@ -549,7 +549,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request, k keys, err erro
 			}
 		}
 	}
-	s.setCookie(w, r, k.Session, 180*24*60*60)
+	s.setCookie(w, r, k.Session, sessionLifetime/1000)
 	body := map[string]any{"ok": true}
 	if k.Key != "" {
 		body["key"] = k.Key
@@ -831,12 +831,24 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer h.drop(tab)
-	// A linked project's registration can race with revocation in the home project.
-	if h.id != spaceOf(sessionKey(r)) {
-		if _, _, err := s.account(r); err != nil {
-			return err
-		}
+	// Recheck after registration, including in a linked project, and end this
+	// connection when the session expires even if the tab stays open.
+	home, _, err := s.account(r)
+	if err != nil {
+		return err
 	}
+	expires, err := ask(home, func(t *tx) (int64, error) {
+		created, ok := value[int64](t, "SELECT created_at FROM tokens WHERE hash=? AND kind='session'", tab.session)
+		if !ok {
+			return 0, badKey("session")
+		}
+		return created + sessionLifetime, nil
+	})
+	if err != nil {
+		return err
+	}
+	expiry := time.NewTimer(time.Until(time.UnixMilli(expires)))
+	defer expiry.Stop()
 	// checkOrigin has already run, and it knows about the dev server.
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
@@ -853,6 +865,8 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) error {
 	}
 	for err == nil {
 		select {
+		case <-expiry.C:
+			return nil
 		case data := <-tab.events:
 			err = soon(func(ctx context.Context) error { return conn.Write(ctx, websocket.MessageText, []byte(data)) })
 		case <-ping.C:

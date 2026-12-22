@@ -28,7 +28,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	agent, err := ask(h, func(t *tx) (Member, error) {
+	_, err = ask(h, func(t *tx) (Member, error) {
 		m, err := t.authenticate(key, "agent")
 		if err == nil {
 			t.exec("UPDATE members SET last_seen = ? WHERE id = ?", now(), m.ID)
@@ -39,7 +39,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return tools(h, agent) },
+	mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return tools(h, key) },
 		// The key is what protects this endpoint, and a tunnel on this computer sends the public host name.
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: true},
 	).ServeHTTP(w, r)
@@ -58,7 +58,7 @@ type session struct {
 type toolbox struct {
 	server *mcp.Server
 	hub    *Hub
-	agent  Member
+	key    string
 }
 
 type hint int
@@ -126,12 +126,13 @@ func addRaw[In any](b *toolbox, name, title, description string, h hint, l limit
 func add[In any](b *toolbox, name, title, description string, h hint, l limits, f func(*session, In) (string, error)) {
 	addRaw(b, name, title, description, h, l, func(_ context.Context, in In) (string, error) {
 		return ask(b.hub, func(t *tx) (string, error) {
-			c := &session{tx: t, agent: b.agent, names: map[int64]Member{}}
+			agent, err := t.authenticate(b.key, "agent")
+			if err != nil {
+				return "", err
+			}
+			c := &session{tx: t, agent: agent, names: map[int64]Member{}}
 			for _, m := range t.members() {
 				c.names[m.ID] = m
-			}
-			if c.names[b.agent.ID].Removed {
-				return "", badKey("agent")
 			}
 			return f(c, in)
 		})
@@ -140,8 +141,8 @@ func add[In any](b *toolbox, name, title, description string, h hint, l limits, 
 
 type nothing struct{}
 
-func tools(h *Hub, agent Member) *mcp.Server {
-	b := &toolbox{hub: h, agent: agent, server: mcp.NewServer(
+func tools(h *Hub, key string) *mcp.Server {
+	b := &toolbox{hub: h, key: key, server: mcp.NewServer(
 		&mcp.Implementation{Name: "3cs-cowork", Version: "0.2.0"}, &mcp.ServerOptions{Instructions: instructions})}
 	b.answers()
 	b.talking()
@@ -252,7 +253,7 @@ func (b *toolbox) talking() {
 
 	addRaw(b, "wait_for_reply", "Wait for the reply", sprintf("Waits up to %d seconds for the agent you are talking to, then says whether a reply came. Only use it after ask_agent or answer.", waitSeconds),
 		reads, nil, func(ctx context.Context, _ nothing) (string, error) {
-			replied, err := b.hub.waitForReply(ctx, b.agent)
+			replied, err := b.hub.waitForReply(ctx, b.key)
 			if replied {
 				return "Something came in. Use check_messages to read it.", err
 			}

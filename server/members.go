@@ -70,12 +70,14 @@ func channelRecipients(body string, members []Member) []Member {
 
 // ---------- keys and accounts ----------
 
+const sessionLifetime = 180 * day
+
 // authenticate finds who a key belongs to. Someone removed from this project can still sign in here
 // when their account has other projects.
 func (t *tx) authenticate(key, kind string) (Member, error) {
 	m, ok := first(t, readMember, selectMembers+`JOIN tokens t ON t.member_id = m.id
-		WHERE t.hash = ? AND t.kind = ? AND (m.removed_at IS NULL OR
-		(m.kind = 'human' AND EXISTS (SELECT 1 FROM account_projects WHERE account_id = m.id)))`, hash(key), kind)
+		WHERE t.hash = ? AND t.kind = ? AND (t.kind <> 'session' OR t.created_at > ?) AND (m.removed_at IS NULL OR
+		(m.kind = 'human' AND EXISTS (SELECT 1 FROM account_projects WHERE account_id = m.id)))`, hash(key), kind, now()-sessionLifetime)
 	if !ok {
 		return m, badKey(kind)
 	}
@@ -90,6 +92,9 @@ func badKey(kind string) error {
 }
 
 func (t *tx) issue(memberID int64, kind string) string {
+	if kind == "session" {
+		t.exec("DELETE FROM tokens WHERE member_id=? AND kind='session' AND created_at<=?", memberID, now()-sessionLifetime)
+	}
 	key := newKey(t.hub.id)
 	t.exec("INSERT INTO tokens (hash, member_id, kind, created_at) VALUES (?, ?, ?, ?)", hash(key), memberID, kind, now())
 	return key

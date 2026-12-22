@@ -351,7 +351,33 @@ func TestNotificationDelivery(t *testing.T) {
 		t.Errorf("one account took %d worker slots", len(n.queue))
 	}
 	drain("dm", "question", "dm", "question", "dm", "question", "dm", "question")
+	must(home.do(func(x *tx) error {
+		x.exec("UPDATE tokens SET created_at=? WHERE hash=?", now()-181*day, hash(session))
+		return nil
+	}))
+	say(home, alice, room.ID, "expired", "question")
+	drain()
+	must(home.do(func(x *tx) error {
+		x.exec("UPDATE tokens SET created_at=? WHERE hash=?", now(), hash(session))
+		return nil
+	}))
 	say(project, alice, 1, "@bob", "question")
 	must(project.do(func(x *tx) error { x.exec("UPDATE members SET removed_at=1 WHERE id=2"); return nil }))
 	drain()
+}
+
+func TestNotificationQueue(t *testing.T) {
+	n := &notifications{queue: make(chan notification, 512)}
+	for range 512 {
+		n.enqueue(notification{account: "one"})
+	}
+	n.enqueue(notification{account: "two"})
+	if len(n.queue) != 2 || n.outstanding != 33 {
+		t.Fatalf("ready %d, outstanding %d", len(n.queue), n.outstanding)
+	}
+	first := <-n.queue
+	n.finished(first.account)
+	if (<-n.queue).account != "two" {
+		t.Error("another account had to wait for the full backlog")
+	}
 }

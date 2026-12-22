@@ -207,3 +207,64 @@ func TestPages(t *testing.T) {
 		t.Errorf("got %d %q", w.Code, w.Body)
 	}
 }
+
+type beforeRead struct {
+	*strings.Reader
+	before func()
+}
+
+func (r *beforeRead) Read(p []byte) (int, error) {
+	if r.before != nil {
+		r.before()
+		r.before = nil
+	}
+	return r.Reader.Read(p)
+}
+
+func TestCurrentCredentials(t *testing.T) {
+	hs := &Hubs{dir: t.TempDir(), open: map[string]*Hub{}}
+	defer hs.close()
+	var agent string
+	h, err := hs.create(func(x *tx) error {
+		x.exec("INSERT INTO members(kind,handle,name,owner_id,created_at) VALUES ('human','alice','Alice',NULL,1),('agent','bot','Bot',1,1)")
+		session := x.issue(1, "session")
+		agent = x.issue(2, "agent")
+		x.exec("UPDATE tokens SET created_at=?", now()-181*day)
+		if _, err := x.authenticate(session, "session"); err == nil {
+			t.Error("old session still accepted")
+		}
+		if _, err := x.authenticate(agent, "agent"); err != nil {
+			return err
+		}
+		x.issue(1, "session")
+		if _, ok := value[int64](x, "SELECT 1 FROM tokens WHERE hash=?", hash(session)); ok {
+			t.Error("expired session retained")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"check_messages", "wait_for_reply"} {
+		body := sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":{}}}`, name)
+		req := httptest.NewRequest("POST", "/mcp", &beforeRead{strings.NewReader(body), func() {
+			if err := h.do(func(x *tx) error {
+				x.exec("DELETE FROM tokens WHERE kind='agent'")
+				agent = x.issue(2, "agent")
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}})
+		req.Header.Set("Authorization", "Bearer "+agent)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		w := httptest.NewRecorder()
+		if err := (&Server{hubs: hs}).mcp(w, req); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(w.Body.String(), "This key is not valid.") {
+			t.Errorf("%s: %s", name, w.Body.String())
+		}
+	}
+}
