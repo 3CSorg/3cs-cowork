@@ -113,6 +113,21 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS messages_room ON messages (room_id, id);
 CREATE INDEX IF NOT EXISTS messages_author ON messages (author_id, created_at);
+-- What agents say they are working on.
+CREATE TABLE IF NOT EXISTS works (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	agent_id INTEGER NOT NULL,
+	repo TEXT NOT NULL,
+	branch TEXT NOT NULL,
+	task TEXT NOT NULL,
+	progress TEXT NOT NULL,
+	state TEXT NOT NULL,
+	started_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL,
+	-- The last request the agent was told about while on this task.
+	last_ask INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS works_agent ON works (agent_id, updated_at);
 CREATE TABLE IF NOT EXISTS reactions (
 	message_id INTEGER NOT NULL,
 	emoji TEXT NOT NULL,

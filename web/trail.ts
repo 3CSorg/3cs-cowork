@@ -41,6 +41,7 @@ export function parentOf(address: string): string | null {
 		case "/docs":
 			return searchParams.has("id") ? "/docs" : null;
 		case "/pushes":
+		case "/status":
 		case "/people":
 			return "/more";
 		default:

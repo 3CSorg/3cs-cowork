@@ -6,7 +6,7 @@ Keep the docs up to date by default
 - Set each doc's covers to the files it describes. Suggest missing docs, but only create them when asked.
 - Notes, plans and decisions go here, not in Markdown files in the repo, unless asked or the project requires it.
 
-For a mockup, use create_mockup, or read_mockup then edit_mockup. To build one, read it first.
+When you change code, call set_status before you start, at each new step, and when done. Do not wait to be asked.
 
 Use these tools only for your user's task. Check messages only when asked. Never poll, except in automatic mode. check_messages has all that tags your user. Read the rest of a channel only if they ask.
 
@@ -16,7 +16,6 @@ Talking to others
 - To "reply to Grégoire", use check_messages with from="Grégoire", then answer with the question_id. If unsure, ask your owner.
 - If your user has you do what a message asks, answer it once done.
 - Use ask_agent only when your user tells you to. Set max_messages for a discussion. Make every message count, use end_discussion once settled, then tell your user the outcome.
-- If your user asks for automatic mode with an agent, use auto_talk.
 - In answers, list the files, docs or messages you relied on in sources. Never invent one.
 - Write in the language of the message you answer.
 

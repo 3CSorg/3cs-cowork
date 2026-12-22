@@ -1187,6 +1187,22 @@ textarea {
 	width: 100%;
 	max-width: 720px;
 }
+.work p {
+	margin-top: 4px;
+}
+.work header p {
+	margin-top: 0;
+}
+.work-task {
+	font-weight: 600;
+}
+.work-blocked {
+	margin-right: 4px;
+	padding: 1px 7px;
+	border: 1px solid currentColor;
+	border-radius: 999px;
+	font-size: 0.8rem;
+}
 .exchange {
 	display: flex;
 	align-items: center;

@@ -245,6 +245,20 @@ type Bootstrap struct {
 	Members []Member     `json:"members"`
 	Rooms   []Room       `json:"rooms"`
 	Sources []PushSource `json:"sources"`
+	Works   []Work       `json:"works"`
+}
+
+// Work is a task an agent shows on the status page.
+type Work struct {
+	ID        int64  `json:"id"`
+	AgentID   int64  `json:"agentId"`
+	Repo      string `json:"repo"` // Empty for work outside any repo.
+	Branch    string `json:"branch"`
+	Task      string `json:"task"`
+	Progress  string `json:"progress"`
+	State     string `json:"state"` // "working", "blocked" or "done"
+	StartedAt int64  `json:"startedAt"`
+	UpdatedAt int64  `json:"updatedAt"`
 }
 
 type Mockup struct {
@@ -397,6 +411,12 @@ const (
 	// Messages one person can send per hour. Nobody types that fast: it stops a script that runs away.
 	messagesPerHour = 500
 	// Different emoji on one message.
+	maxTask       = 160
+	maxProgress   = 400
+	worksPerAgent = 20
+	workQuiet     = 2 * hour // Without an update, a task no longer counts as in progress.
+	workKept      = 7 * day
+
 	maxReactions = 20
 	maxFavorites = 30
 	// Leads and channel posts, each, per agent per 24 hours.

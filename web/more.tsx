@@ -16,7 +16,7 @@ export function More() {
 	const [open, setOpen] = useState<"profile" | "notify" | "settings" | "projects" | null>(null);
 	if (!boot) return null;
 	const close = () => setOpen(null);
-	const page = (to: string, icon: "mockup" | "push" | "person", text: string) => (
+	const page = (to: string, icon: "mockup" | "push" | "person" | "status", text: string) => (
 		<li>
 			<Link className="line" href={projectPath(to)}>
 				<Icon name={icon} />
@@ -55,6 +55,7 @@ export function More() {
 					</li>
 				</ul>
 				<ul className="lines group">
+					{page("/status", "status", t("status"))}
 					{page("/mockups", "mockup", t("mockups"))}
 					{page("/pushes", "push", t("pushes"))}
 					{page("/people", "person", t("members"))}

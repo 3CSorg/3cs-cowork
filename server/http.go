@@ -250,7 +250,8 @@ var api = map[string]func(*call) (any, error){
 		image, _ := c.body["image"].(string) // Never nil, which would remove it.
 		return done, c.setIcon(c.me, image)
 	},
-	"DELETE /api/icon": func(c *call) (any, error) { return done, c.setIcon(c.me, nil) },
+	"DELETE /api/works/{id}": func(c *call) (any, error) { return done, c.removeWork(c.me, c.id()) },
+	"DELETE /api/icon":       func(c *call) (any, error) { return done, c.setIcon(c.me, nil) },
 	"PUT /api/members/{id}/avatar": func(c *call) (any, error) {
 		return done, c.setPicture(c.me, c.id(), avatars, c.body["image"])
 	},

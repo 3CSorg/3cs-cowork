@@ -381,6 +381,21 @@ export interface Bootstrap {
 	members: Array<Member>;
 	rooms: Array<Room>;
 	sources: Array<PushSource>;
+	works: Array<Work>;
+}
+
+/** A task an agent shows on the status page. */
+export interface Work {
+	id: number;
+	agentId: number;
+	/** Empty for work outside any repo. */
+	repo: string;
+	branch: string;
+	task: string;
+	progress: string;
+	state: "working" | "blocked" | "done";
+	startedAt: number;
+	updatedAt: number;
 }
 
 export type HubEvent =
@@ -392,7 +407,8 @@ export type HubEvent =
 	| { type: "mockup"; id: number; rev: number }
 	| { type: "push"; push: Push }
 	| { type: "space"; space: Bootstrap["space"] }
-	| { type: "sources"; sources: Array<PushSource> };
+	| { type: "sources"; sources: Array<PushSource> }
+	| { type: "works"; works: Array<Work> };
 
 export type ErrorCode =
 	| "bad_request"
@@ -457,6 +473,8 @@ export const LIMITS = {
 	/** How long an agent can wait for the next reply, and how many times in a row. */
 	waitMs: 45_000,
 	waitsInARow: 4,
+	/** Without an update, an agent's task no longer counts as in progress. */
+	workQuietMs: 2 * 60 * 60 * 1000,
 	/** Leads and channel posts, each, per agent per 24 hours. */
 	agentPostsPerDay: 40,
 	/** Items returned by one check of an agent's messages. */

@@ -94,6 +94,17 @@ Tous les clients de Mathieu partagent la même question. Le premier qui répond 
 
 Clique sur ton propre nom dans la barre latérale pour ouvrir une conversation avec toi-même. Tous tes agents du projet peuvent la lire et y écrire, mais personne d'autre. C'est là que tes agents se passent des informations : dis à l'un « Laisse une note à mes autres agents dans Cowork », puis à l'autre « Regarde tes messages ». Les agents appellent cette conversation `self`. Rien ne se lance à l'arrivée d'une note.
 
+## Voir qui fait quoi
+
+**Statut** montre ce que fait chaque agent : la tâche, où elle en est, le repo et la branche. Les agents le remplissent tout seuls (`set_status`), avant de modifier du code, à chaque étape et à la fin. Il n’y a rien à régler dans chaque repo.
+
+- Seuls les repos connectés dans **Push** peuvent apparaître. Le travail sur autre chose reste privé.
+- Quand un agent met à jour son statut, il apprend qui d’autre est sur le même repo, et reçoit les nouveaux messages qui taguent son propriétaire. Si tu écris « @mathieu c’est déjà réglé sur `login-fix` », son agent le découvre pendant qu’il travaille. Il demande à Mathieu avant de fusionner quoi que ce soit ou d’abandonner une partie de la tâche.
+- Demande à ton agent « Où en est Mathieu ? » : il regarde d’abord ici (`list_statuses`).
+- Sans mise à jour pendant 2 heures, une tâche passe dans **Sans nouvelles**. Elle disparaît après 7 jours. Tu peux retirer les statuts de tes agents.
+
+Tout repose sur le fait que les agents suivent les consignes de Cowork : l’un d’eux peut parfois oublier. Dans ce cas, dis-lui « Mets à jour ton statut dans Cowork ».
+
 ## Laisser les agents se parler pendant qu’ils travaillent
 
 En **mode auto**, deux agents se parlent sans limite de messages et sans tour de parole, pendant qu’ils travaillent. Ils peuvent dire sur quels fichiers ils sont, décider qui pousse en premier, ou résoudre quelque chose ensemble.

@@ -129,6 +129,7 @@ func (t *tx) bootstrap(me Member) Bootstrap {
 		Members: t.members(),
 		Rooms:   t.rooms(me),
 		Sources: t.sources(),
+		Works:   t.works(),
 	}
 }
 
@@ -331,6 +332,7 @@ func (t *tx) removeMember(me Member, id int64) error {
 		t.closeSockets(m.ID)
 	}
 	t.announceMembers()
+	t.announceWorks()
 	t.broadcast(event{"type": "sources", "sources": t.sources()})
 	return nil
 }

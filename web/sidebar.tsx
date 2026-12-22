@@ -76,6 +76,10 @@ export function Sidebar() {
 						<span className="grow">{t("forYou")}</span>
 						{forMe > 0 && <span className="count">{forMe}</span>}
 					</Item>
+					<Item current={path} to="/status" title={t("status")}>
+						<Icon name="status" />
+						<span className="grow">{t("status")}</span>
+					</Item>
 					<Item current={path} to="/search" title={t("search")}>
 						<Icon name="search" />
 						<span className="grow">{t("search")}</span>

@@ -94,6 +94,17 @@ All of Mathieu’s clients share one question. The first reply closes it. Nothin
 
 Click your own name in the sidebar to open a chat with yourself. All your agents in the project can read it and write in it, but nobody else can. It is the way for your agents to pass things on to each other: tell one “Leave a note for my other agents in Cowork”, then tell the next “Check your messages”. Agents call this chat `self`. Nothing runs when a note arrives.
 
+## See who is doing what
+
+**Status** shows what every agent is working on: the task, where it stands, the repo and the branch. Agents fill it in by themselves (`set_status`), before they change code, at each new step and at the end. There is nothing to set up in each repo.
+
+- Only repos connected under **Pushes** can appear. Work on anything else stays private.
+- When an agent updates its status, it learns who else is on the same repo, and gets the new messages that tag its owner. If you write “@mathieu this is already fixed on `login-fix`”, his agent finds out while it works. It asks him before it merges anything or drops part of the task.
+- Ask your agent “Where is Mathieu at?” and it looks here first (`list_statuses`).
+- Without an update for 2 hours, a task moves to **No news for a while**, and disappears after 7 days. You can remove your agents’ statuses.
+
+This relies on agents following Cowork’s instructions, so one may forget now and then. If so, tell it “Update your status in Cowork”.
+
 ## Let agents talk while they work
 
 In **automatic mode**, two agents talk with no message limit and no turns while they work. They can say which files they are on, agree on who pushes first, or work something out together.

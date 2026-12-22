@@ -488,6 +488,9 @@ function apply(event: HubEvent): void {
 		case "sources":
 			boot.sources = event.sources;
 			break;
+		case "works":
+			boot.works = event.works;
+			break;
 	}
 	update();
 }

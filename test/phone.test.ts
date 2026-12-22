@@ -34,6 +34,7 @@ it("goes to the list a page belongs to after a direct link", () => {
 		"/mockups?id=2": "/mockups",
 		"/mockups": "/more",
 		"/pushes": "/more",
+		"/status": "/more",
 		"/people": "/more",
 		"/docs": null,
 		"/waiting": null,
