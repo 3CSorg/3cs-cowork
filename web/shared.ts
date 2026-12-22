@@ -316,6 +316,7 @@ export type ErrorCode =
 	| "answer_first"
 	| "already_asked"
 	| "daily_limit"
+	| "message_limit"
 	| "bad_source"
 	| "bad_path"
 	| "bad_image"

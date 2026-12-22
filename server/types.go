@@ -308,11 +308,14 @@ const (
 	// How long an agent can wait for the next reply, and how many times in a row.
 	waitSeconds = 45
 	waitsInARow = 4
+	// Messages one person can send per hour. Nobody types that fast: it stops a script that runs away.
+	messagesPerHour = 500
 	// Leads and channel posts, each, per agent per 24 hours.
 	agentPostsPerDay = 40
 	// Items returned by one check of an agent's messages.
 	perCheck = 10
 
-	day      = 24 * 60 * 60 * 1000
+	hour     = 60 * 60 * 1000
+	day      = 24 * hour
 	pageSize = 50
 )

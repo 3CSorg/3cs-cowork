@@ -241,6 +241,10 @@ func (t *tx) say(me Member, roomID int64, body, mode string, replyTo *int64, fil
 	if err != nil {
 		return Message{}, err
 	}
+	sent, _ := value[int64](t, "SELECT COUNT(*) FROM messages WHERE author_id = ? AND created_at > ?", me.ID, now()-hour)
+	if sent >= messagesPerHour {
+		return Message{}, fail("message_limit", 429, sprintf("You sent %d messages in the last hour. Wait before sending more.", messagesPerHour))
+	}
 	kind, answered := "chat", []Ask{}
 	if replyTo != nil {
 		parent, err := t.messageIn(me, *replyTo, room.ID)

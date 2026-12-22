@@ -166,3 +166,40 @@ func TestSourceRemovedDuringDelivery(t *testing.T) {
 	})
 	wantLimit(t, err, "bad_signature")
 }
+
+func TestMessageLimit(t *testing.T) {
+	h, err := openHub(t.TempDir(), "abcdefghjkmn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.db.Close()
+	say := func(id int64) error {
+		return h.do(func(x *tx) error {
+			_, err := x.say(Member{ID: id, Kind: "human"}, 1, "hello", "question", nil, nil)
+			return err
+		})
+	}
+	if err := h.do(func(x *tx) error {
+		if _, err := x.createSpace(fields{"name": "Alice", "spaceName": "Project"}); err != nil {
+			return err
+		}
+		if _, err := x.addMember(Member{Kind: "human", Name: "Bob"}); err != nil {
+			return err
+		}
+		// A busy hour that ended just over an hour ago does not count, and one message is left in this one.
+		for i, at := range []int64{now() - hour - 1000, now()} {
+			x.exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<?)
+				INSERT INTO messages(room_id,author_id,kind,body,created_at) SELECT 1,1,'chat','x',? FROM n`, messagesPerHour-i, at)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := say(1); err != nil {
+		t.Fatal(err)
+	}
+	wantLimit(t, say(1), "message_limit")
+	if err := say(2); err != nil {
+		t.Errorf("someone else: %v", err)
+	}
+}
