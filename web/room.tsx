@@ -176,7 +176,9 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 						other ? (
 							<button type="button" className="heading-button" onClick={() => setInfo(other.id)}>
 								{other.name}
-								{other.id === me && <span className="muted"> {t("you")}</span>}
+								{(other.id === me || other.removed) && (
+									<span className="muted"> {t(other.removed ? "removed" : "you")}</span>
+								)}
 							</button>
 						) : (
 							roomLabel(room.id)

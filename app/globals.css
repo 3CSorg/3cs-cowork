@@ -2503,8 +2503,7 @@ dialog.profile {
 	}
 	.segmented button {
 		min-height: 38px;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		padding-inline: 4px;
 	}
 	.segmented.clients {
 		grid-auto-flow: row;
@@ -2560,20 +2559,32 @@ dialog.profile {
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	/* Its touch area is the whole title, with what is written under it. */
+	.top > .grow {
+		position: relative;
+		display: grid;
+		align-self: stretch;
+		align-content: center;
+	}
 	.top .heading-button {
+		position: static;
 		max-width: 100%;
 		text-align: start;
 		white-space: normal;
 	}
 	.top .heading-button::after {
 		position: absolute;
-		inset: -12px 0;
+		inset: 0;
 		content: "";
 	}
 	.project {
 		display: flex;
 		align-items: center;
 		gap: 6px;
+	}
+	/* Cut a long name at the last letter that fits, not at the last word. */
+	.project .clamp {
+		word-break: break-all;
 	}
 	.project .icon {
 		width: 18px;
@@ -2961,6 +2972,14 @@ dialog.profile {
 		font-size: 14px;
 		text-decoration: none;
 	}
+	.card > .row {
+		position: relative;
+	}
+	.card > .row a::after {
+		position: absolute;
+		inset: -8px 0 -4px;
+		content: "";
+	}
 	.card > .row .strong {
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -3119,7 +3138,8 @@ dialog.profile {
 	}
 	.mockup-title {
 		width: 100% !important;
-		height: 24px;
+		height: 40px;
+		margin-block: -8px;
 		padding: 0 !important;
 		border: 0 !important;
 		border-radius: 3px;
@@ -3472,6 +3492,9 @@ dialog.profile {
 	dialog:has(dialog[open]) {
 		visibility: hidden;
 	}
+	dialog:has(dialog[open])::backdrop {
+		visibility: visible;
+	}
 	dialog:has(dialog[open]) dialog[open]:not(:has(dialog[open])) {
 		visibility: visible;
 	}
@@ -3481,6 +3504,9 @@ dialog.profile {
 	}
 	:is(.choices, .picker) .dialog-head {
 		margin-inline: 0;
+	}
+	.entry .segmented {
+		min-width: 200px;
 	}
 	.entry .actions .primary {
 		min-height: 44px;
@@ -3503,6 +3529,7 @@ dialog.profile {
 		margin-top: 12px;
 	}
 	dialog .actions button {
+		justify-content: center;
 		min-height: 44px;
 		font-size: 16px;
 	}
@@ -3517,6 +3544,10 @@ dialog.profile {
 	}
 	.dialog-head + p {
 		margin-top: 0;
+	}
+
+	.crop-zoom input {
+		height: 44px;
 	}
 
 	/* Someone. */
@@ -3628,6 +3659,12 @@ dialog.profile {
 		right: auto;
 		bottom: calc(58px + var(--bottom) + 16px);
 		left: calc(var(--left) + var(--edge));
+	}
+	.pwa-update:has(~ .shell .add) {
+		bottom: calc(58px + var(--bottom) + 80px);
+	}
+	.pwa-update ~ .shell:has(.tabs) .scroll {
+		padding-bottom: 150px;
 	}
 	.pwa-update:has(~ .shell):not(:has(~ .shell .tabs)) {
 		display: none;
