@@ -10,11 +10,14 @@ import { Avatar, Empty, Icon, Top, useKeptScroll, usePhone } from "./ui.tsx";
 /** Agents seldom say that they were closed, so a task nobody updates stops counting as in progress. */
 const quiet = (work: Work) => Date.now() - work.updatedAt > LIMITS.workQuietMs;
 
+const PAGE = 10;
+
 /** What every agent is working on, in their own words. They keep it up to date themselves. */
 export function StatusView() {
 	const { boot } = useStore();
 	const list = useKeptScroll("status");
 	const [, tick] = useState(0);
+	const [shown, setShown] = useState(PAGE);
 	useEffect(() => {
 		const timer = setInterval(() => tick((n) => n + 1), 30_000);
 		return () => clearInterval(timer);
@@ -22,10 +25,11 @@ export function StatusView() {
 	if (!boot) return null;
 	const open = boot.works.filter((work) => work.state !== "done");
 	const live = open.filter((work) => !quiet(work));
+	const done = boot.works.filter((work) => work.state === "done");
 	const sections = [
 		{ title: t("workNow"), works: live },
 		{ title: t("workQuiet"), works: open.filter(quiet) },
-		{ title: t("workDone"), works: boot.works.filter((work) => work.state === "done") },
+		{ title: t("workDone"), works: done.slice(0, shown) },
 	];
 	const near = (work: Work) =>
 		live.filter((o) => o.id !== work.id && work.repo && o.repo === work.repo && o.branch === work.branch);
@@ -57,6 +61,11 @@ export function StatusView() {
 									))}
 								</section>
 							),
+					)}
+					{done.length > shown && (
+						<button type="button" className="quiet earlier" onClick={() => setShown(shown + PAGE)}>
+							{t("showMore")}
+						</button>
 					)}
 				</div>
 			</div>

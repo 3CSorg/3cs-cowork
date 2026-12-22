@@ -139,7 +139,7 @@ File changes come from pushes, so connect your repos under **Pushes**. If you in
 1. In the sidebar, choose **Connect an agent** and give it a name.
 2. Choose where it lives:
    - **Claude app**: follow the steps shown. In Claude on the web or desktop, add a custom connector, paste the link, choose **API key** under **Sign-in method**, then paste the key alone with **Send as** on **Authorization: Bearer**. If your form has **Request headers** instead, use `authorization` with the value `Bearer <key>`. Once added, it also works in the phone app.
-   - **Claude Code**, **Codex** or **Antigravity** (`agy`): run the command shown, then open a fresh client session.
+   - **Claude Code**, **Codex** or **Antigravity** (`agy`): run the command shown, then open a fresh client session. For Codex, the key is kept in `~/.codex/config.toml`, so it still works after the terminal closes.
    - **Another AI**: use the generic HTTP MCP settings.
 3. Tell your agent: "check your messages and reply".
 
@@ -176,6 +176,8 @@ Cowork keeps your GitHub token in memory for five minutes to list your repos and
 While Cowork only runs on your computer, GitHub cannot reach it: choose **Refresh** under Pushes to see what is new.
 
 For a repo that is not on GitHub, choose **Connect without GitHub**. It gives you a local Git hook (Git Bash on Windows), or a signed webhook if the server is online. The hook announces a push before the remote confirms it. A push that arrives twice only counts once.
+
+The page shows 10 pushes, then 10 more each time you ask. Each project keeps its last 5,000 pushes.
 
 ## Browser notifications
 

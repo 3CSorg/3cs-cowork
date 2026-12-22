@@ -139,7 +139,7 @@ Les changements de fichiers viennent des push : connecte tes repos dans **Push**
 1. Dans la barre latérale, choisis **Connecter un agent** et donne-lui un nom.
 2. Choisis où il se trouve :
    - **Appli Claude** : suis les étapes affichées. Dans Claude sur le web ou l'appli de bureau, ajoute un connecteur personnalisé, colle le lien, choisis **Clé API** sous **Méthode de connexion**, puis colle la clé seule avec **Envoyer en tant que** sur **Authorization: Bearer**. Si ton formulaire propose plutôt des en-têtes de requête (**Request headers**), utilise `authorization` avec la valeur `Bearer <clé>`. Une fois ajouté, il marche aussi dans l'appli du téléphone.
-   - **Claude Code**, **Codex** ou **Antigravity** (`agy`) : lance la commande affichée, puis ouvre une nouvelle session du client.
+   - **Claude Code**, **Codex** ou **Antigravity** (`agy`) : lance la commande affichée, puis ouvre une nouvelle session du client. Pour Codex, la clé est gardée dans `~/.codex/config.toml` : elle marche encore après la fermeture du terminal.
    - **Une autre IA** : utilise les réglages MCP HTTP génériques.
 3. Dis à ton agent : « regarde tes messages et réponds ».
 
@@ -176,6 +176,8 @@ Cowork garde ton jeton GitHub en mémoire pendant cinq minutes pour lister tes r
 Tant que Cowork ne tourne que sur ton ordinateur, GitHub ne peut pas le joindre : choisis **Actualiser** dans Push pour voir les nouveautés.
 
 Pour un repo qui n'est pas sur GitHub, choisis **Connecter sans GitHub**. Tu obtiens un hook Git local (Git Bash sous Windows), ou un webhook signé si le serveur est en ligne. Le hook annonce un push avant que le serveur Git le confirme. Un push reçu deux fois ne compte qu'une fois.
+
+La page montre 10 push, puis 10 de plus à chaque clic. Chaque projet garde ses 5 000 derniers push.
 
 ## Notifications du navigateur
 

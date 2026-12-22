@@ -424,7 +424,9 @@ const (
 	// Items returned by one check of an agent's messages.
 	perCheck = 10
 
-	hour     = 60 * 60 * 1000
-	day      = 24 * hour
-	pageSize = 50
+	hour      = 60 * 60 * 1000
+	day       = 24 * hour
+	pageSize  = 50
+	pushPage  = 10   // People load older ones by hand.
+	maxPushes = 5000 // Per project. The oldest leave first.
 )

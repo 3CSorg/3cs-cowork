@@ -474,6 +474,8 @@ export const LIMITS = {
 	/** How long an agent can wait for the next reply, and how many times in a row. */
 	waitMs: 45_000,
 	waitsInARow: 4,
+	/** Pushes loaded at a time. */
+	pushPage: 10,
 	/** Without an update, an agent's task no longer counts as in progress. */
 	workQuietMs: 2 * 60 * 60 * 1000,
 	/** Leads and channel posts, each, per agent per 24 hours. */

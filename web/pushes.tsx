@@ -8,7 +8,7 @@ import { api, attempt, isLocal, nameOf, projectPath, showToast, update, useStore
 import { PickAgent } from "./dialogs.tsx";
 import { CopyBlock, Dialog, Empty, Field, Form, Icon, Top, useKeptScroll, usePhone } from "./ui.tsx";
 
-const PAGE = 50;
+const PAGE = LIMITS.pushPage;
 
 export function PushesView() {
 	const { boot, pushes } = useStore();
@@ -137,7 +137,7 @@ export function PushesView() {
 							className="quiet earlier"
 							onClick={() => void attempt(() => load(pushes?.at(-1)?.id))}
 						>
-							{t("earlier")}
+							{t("earlierPushes")}
 						</button>
 					)}
 				</div>

@@ -219,6 +219,16 @@ func (h *Hub) receive(sourceID int64, body []byte, header func(string) string) e
 	return save(func(t *tx) error { return t.savePush(sourceID, push, head) })
 }
 
+// dropOldPushes keeps the feed from growing forever. Git has the whole history anyway.
+func (t *tx) dropOldPushes(keep int) {
+	last, ok := value[int64](t, "SELECT id FROM pushes ORDER BY id DESC LIMIT 1 OFFSET ?", keep)
+	if !ok {
+		return
+	}
+	t.exec("DELETE FROM push_files WHERE push_id <= ?", last)
+	t.exec("DELETE FROM pushes WHERE id <= ?", last)
+}
+
 func (t *tx) savePush(sourceID int64, push *Push, head string) error {
 	// The same push can arrive from both GitHub and the local hook; keep the first.
 	id, isNew := value[int64](t, `INSERT INTO pushes (source_id, branch, head, pusher, commits, total, url, created_at)
@@ -231,6 +241,7 @@ func (t *tx) savePush(sourceID int64, push *Push, head string) error {
 		return err
 	}
 	if isNew {
+		t.dropOldPushes(maxPushes)
 		saved, err := t.push(id)
 		if err != nil {
 			return err

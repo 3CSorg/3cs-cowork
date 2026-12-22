@@ -155,6 +155,8 @@ function ConnectSteps({ agentKey }: { agentKey: string }) {
 		mcpServers: { cowork: { type: "http", url, headers: { Authorization: `Bearer ${agentKey}` } } },
 	};
 	const next = <p>{t("thenSay")}</p>;
+	// Codex reads this file wherever it runs. A variable set in a terminal would be gone with that terminal.
+	const codex = `[mcp_servers.cowork]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${agentKey}" }`;
 	const shown = (id: typeof client) => (id === client ? "" : "unseen");
 	return (
 		<>
@@ -181,11 +183,11 @@ function ConnectSteps({ agentKey }: { agentKey: string }) {
 					<p>{t("codexHint")}</p>
 					<CopyBlock
 						label="PowerShell"
-						value={`$env:COWORK_CODEX_KEY = '${agentKey}'\ncodex mcp add cowork --url ${url} --bearer-token-env-var COWORK_CODEX_KEY`}
+						value={`codex mcp remove cowork\nAdd-Content "$HOME\\.codex\\config.toml" @'\n\n${codex}\n'@`}
 					/>
 					<CopyBlock
 						label="Bash / Zsh"
-						value={`export COWORK_CODEX_KEY='${agentKey}'\ncodex mcp add cowork --url ${url} --bearer-token-env-var COWORK_CODEX_KEY`}
+						value={`codex mcp remove cowork\ncat >> ~/.codex/config.toml <<'END'\n\n${codex}\nEND`}
 					/>
 					{next}
 				</div>

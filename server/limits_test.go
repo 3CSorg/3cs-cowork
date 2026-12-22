@@ -127,6 +127,23 @@ func TestPushLimits(t *testing.T) {
 		if n, _ := value[int](x, "SELECT count(*) FROM push_files WHERE push_id=2"); n != 1000 {
 			t.Errorf("stored %d paths", n)
 		}
+		x.exec("DELETE FROM push_files")
+		x.exec("INSERT INTO sources (id, repo, secret, owner_id) VALUES (1, 'a/b', '', 1)")
+		for i := range 5 {
+			if err := x.savePush(1, &Push{Branch: "main", files: []string{"a"}}, sprintf("%d", i)); err != nil {
+				return err
+			}
+		}
+		x.dropOldPushes(5) // Nothing to drop yet.
+		x.dropOldPushes(3)
+		for _, table := range []string{"pushes", "push_files"} {
+			if n, _ := value[int](x, "SELECT count(*) FROM "+table); n != 3 {
+				t.Errorf("%s: %d left", table, n)
+			}
+		}
+		if newest, _ := value[string](x, "SELECT head FROM pushes ORDER BY id DESC LIMIT 1"); newest != "4" {
+			t.Errorf("newest push: %s", newest)
+		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
