@@ -694,8 +694,8 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 					label={t("describeChange")}
 					draft={(what) =>
 						current && picked.size > 0
-							? t("changeScreenDraft", { id, title: draft.title, screen: current.name, what })
-							: t("changeDraft", { id, title: draft.title, what })
+							? t("changeScreenDraft", { id, screen: current.id, what })
+							: t("changeDraft", { id, what })
 					}
 					onClose={() => setAsking(false)}
 				/>

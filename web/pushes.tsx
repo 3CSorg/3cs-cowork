@@ -410,11 +410,7 @@ function ConnectByHand({ onClose }: { onClose: () => void }) {
 function AskSummary({ push, onClose }: { push: Push; onClose: () => void }) {
 	return (
 		<Dialog title={t("askSummary")} onClose={onClose}>
-			<PickAgent
-				hint="askSummaryHint"
-				draft={t("summaryDraft", { id: push.id, repo: push.repo, branch: push.branch })}
-				onClose={onClose}
-			/>
+			<PickAgent hint="askSummaryHint" draft={t("summaryDraft", { id: push.id })} onClose={onClose} />
 		</Dialog>
 	);
 }
