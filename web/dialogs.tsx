@@ -512,7 +512,9 @@ export function Profile({ id, onClose, edit = false }: Props & { id: number; edi
 export function Settings({ onClose }: Props) {
 	const { boot } = useStore();
 	const [profile, setProfile] = useState(false);
+	const [agent, setAgent] = useState<number | null>(null);
 	const [key, setKey] = useState("");
+	const agents = boot?.members.filter((m) => m.ownerId === boot.me.id && !m.removed) ?? [];
 	return (
 		<Dialog title={t("settings")} onClose={onClose} keep={key !== ""}>
 			{boot && (
@@ -526,6 +528,26 @@ export function Settings({ onClose }: Props) {
 					</div>
 					<p className="hint">{t("profileHint")}</p>
 					{profile && <Profile id={boot.me.id} edit onClose={() => setProfile(false)} />}
+					{agents.length > 0 && (
+						<>
+							<h3>{t("yourAgents")}</h3>
+							<p className="hint">{t("yourAgentsHint")}</p>
+							<ul className="pick">
+								{agents.map((m) => (
+									<li key={m.id}>
+										<button type="button" className="nav-item" onClick={() => setAgent(m.id)}>
+											<Avatar member={m} size="small" />
+											<span className="grow">{m.name}</span>
+											<span className="muted">
+												{m.lastSeen ? t("lastSeen", { time: ago(m.lastSeen) }) : t("neverSeen")}
+											</span>
+										</button>
+									</li>
+								))}
+							</ul>
+						</>
+					)}
+					{agent !== null && <Profile key={agent} id={agent} onClose={() => setAgent(null)} />}
 				</>
 			)}
 			<h3>{t("language")}</h3>
