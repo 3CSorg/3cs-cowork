@@ -11,6 +11,7 @@ import { AddAgent, Profile } from "./dialogs.tsx";
 import { ago, clock, currentLang, dayLabel, fullDate, t } from "./i18n.ts";
 import { Files, Uploads, addFiles } from "./files.tsx";
 import { Markdown, plain } from "./markdown.tsx";
+import { readUpTo } from "./reading.ts";
 import {
 	projectPath,
 	addMessages,
@@ -97,17 +98,16 @@ export function RoomView({ id, target }: { id: number; target: number | null }) 
 			return markRead(room, Math.max(room.lastMessageId, thread.list.at(-1)?.id ?? 0));
 		}
 		const { top, bottom } = list.getBoundingClientRect();
-		const place = (message: Message) => {
-			const box = document.getElementById(`m-${message.id}`)?.getBoundingClientRect();
+		const placeOf = (message: number) => {
+			const box = document.getElementById(`m-${message}`)?.getBoundingClientRect();
 			if (!box) return null;
 			if (box.top + Math.min(box.height, 60) > bottom) return "down";
 			return box.bottom < top ? "up" : "here";
 		};
-		const first = unread[0] ? place(unread[0]) : null;
-		if (first === "here") reading.current = true;
-		setAway(first === "up" && !reading.current ? "up" : "down");
-		const last = reading.current && unread.findLast((message) => place(message) !== "down");
-		if (last) markRead(room, last.id);
+		const read = readUpTo(unread, placeOf, reading.current);
+		reading.current = read.started;
+		setAway(read.away);
+		if (read.id) markRead(room, read.id);
 	};
 
 	const loaded = thread !== undefined;

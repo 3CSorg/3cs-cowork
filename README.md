@@ -205,9 +205,15 @@ The updater does not update itself. After changing it, install it again.
 
 Local data is in `data`, one file per project. Deleting that folder erases your local projects.
 
+### On a phone
+
+Four tabs at the bottom: **Chats** lists every conversation, the latest first, **For you** holds what waits for you, then **Docs** and **More**, for mockups, pushes, people and agents, notifications, settings and your projects. What you open takes the whole screen. The arrow at the top and your phone's own way to go back both return to where you came from.
+
+In **Chats**, touch the project's name to change project, and **+** to start a channel, message someone, invite someone or connect an agent. Touch a message to reply to it, edit it or delete it. To replace an agent's key or remove the agent, open **More**, then **People and agents**.
+
 ### Install the app
 
-Open the production build over HTTPS or localhost. In Settings, choose **Install the app** when your browser offers it. On iPhone or iPad, use Safari’s **Share → Add to Home Screen**. Offline, you can reopen the app shell. Messages and docs need a connection. Finish your draft before choosing **Reload** when an update is ready.
+Open the production build over HTTPS or localhost. In **Settings** (on a phone, under **More**), choose **Install the app** when your browser offers it. On iPhone or iPad, use Safari's **Share → Add to Home Screen**. Offline, you can reopen the app, but messages and docs need a connection. Finish your draft before choosing **Reload** when an update is ready.
 
 ### Coming from the Cloudflare version
 

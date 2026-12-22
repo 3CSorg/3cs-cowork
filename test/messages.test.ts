@@ -226,3 +226,22 @@ describe("files", () => {
 		expect((await greg.raw("POST", `/rooms/${room}/messages`, { body: "", files })).status).toBe(400);
 	});
 });
+
+describe("the list of conversations", () => {
+	it("shows the last message of each one", async () => {
+		const greg = await newSpace("Greg");
+		const mathieu = await invite(greg, "Mathieu");
+		const { id: room, last } = await greg.channel();
+		expect(last).toBe(null);
+		const shown = async () => (await greg.channel()).last;
+		await mathieu.say(room, "x".repeat(400));
+		expect((await shown())?.body.length).toBe(300);
+		const { id, authorId, createdAt } = await mathieu.say(room, "Lunch?");
+		expect(await shown()).toEqual({ id, authorId, createdAt, body: "Lunch?", deleted: false });
+		await mathieu.call("DELETE", `/messages/${id}`);
+		expect(await shown()).toEqual({ id, authorId, createdAt, body: "", deleted: true });
+		const file = await uploaded(mathieu, room, "menu.png", png);
+		await mathieu.call("POST", `/rooms/${room}/messages`, { body: "", files: [file.id] });
+		expect((await shown())?.body).toBe("menu.png");
+	});
+});

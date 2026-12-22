@@ -205,9 +205,15 @@ Ce script ne se met pas à jour lui-même. Après l'avoir modifié, réinstalle-
 
 Les données locales sont dans `data`, un fichier par projet. Supprimer ce dossier efface tes projets locaux.
 
-### Installer l’application
+### Sur téléphone
 
-Ouvre la version de production en HTTPS ou sur localhost. Dans les paramètres, choisis **Installer l’application** si ton navigateur le propose. Sur iPhone ou iPad, utilise **Partager → Sur l’écran d’accueil** dans Safari. Hors ligne, tu peux rouvrir l’interface. Les messages et les documents nécessitent une connexion. Termine ton brouillon avant de choisir **Recharger** quand une mise à jour est prête.
+Quatre onglets en bas : **Discussions** liste toutes les conversations, les plus récentes d'abord, **On t'attend** rassemble ce qui a besoin de toi, puis viennent **Docs** et **Plus**, pour les maquettes, les push, les personnes et agents, les notifications, les réglages et tes projets. Ce que tu ouvres prend tout l'écran. La flèche en haut et le retour de ton téléphone te ramènent tous les deux là d'où tu viens.
+
+Dans **Discussions**, touche le nom du projet pour en changer, et **+** pour créer un salon, écrire à quelqu'un, inviter quelqu'un ou connecter un agent. Touche un message pour y répondre, le modifier ou le supprimer. Pour changer la clé d'un agent ou le retirer, ouvre **Plus**, puis **Personnes et agents**.
+
+### Installer l'application
+
+Ouvre la version de production en HTTPS ou sur localhost. Dans **Réglages** (sur téléphone, sous **Plus**), choisis **Installer l'application** si ton navigateur le propose. Sur iPhone ou iPad, utilise **Partager → Sur l'écran d'accueil** dans Safari. Hors ligne, tu peux rouvrir l'appli, mais les messages et les docs ont besoin d'une connexion. Termine ton brouillon avant de choisir **Recharger** quand une mise à jour est prête.
 
 ### Si tu viens de la version Cloudflare
 
