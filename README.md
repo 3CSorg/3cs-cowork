@@ -171,15 +171,28 @@ To back up, stop the server and copy the `data` folder.
 
 Every push to `main` is tested and built by GitHub Actions, then published as a release. The server looks for a new release every 5 seconds with `deploy/update.sh`:
 
-1. It tries the new version on a copy of the data. If that fails, the site is not touched.
-2. It backs up the data (the last 10 backups stay in `/var/backups/cowork`) and switches. The site is down for a moment.
-3. If the new version does not work, the previous one comes back. A refused version is not tried again: push a fix.
+1. It checks that the **Deploy** workflow built the release from that commit of `main`. If it cannot, the site is not touched and it tries again a minute later.
+2. It tries the new version on a copy of the data. If that fails, the site is not touched.
+3. It backs up the data (the last 10 backups stay in `/var/backups/cowork`) and switches. The site is down for a moment.
+4. If the new version does not work, the previous one comes back. A refused version is not tried again: push a fix.
 
 A push that only changes guides (`*.md` at the root) or `deploy/` is not deployed. A newer push replaces the one still running.
 
 Pushes run on our own runner, labelled `pve2`. If it is off, deploys wait for it: put `ubuntu-latest` in `.github/workflows/deploy.yml` to go back to GitHub's machines. Pull requests always run on GitHub's machines, and those from outside need approval first.
 
 The **Deploy** run on GitHub turns red when a version did not go live, if the `SITE_URL` secret holds the address of the site. On the server, `journalctl -u cowork-update` says why.
+
+The check uses GitHub's [artifact attestations](https://docs.github.com/en/actions/concepts/security/artifact-attestations) and the GitHub CLI, without an account. It stops a release that was made by hand or from another branch. It does not stop someone who can push to `main` or who controls the runner, so protect both.
+
+The server needs the GitHub CLI for it. Those in Debian and Ubuntu can be too old. Run as root, on an x86-64 server:
+
+```bash
+v=2.108.0 sum=09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
+curl -fsSLO https://github.com/cli/cli/releases/download/v$v/gh_${v}_linux_amd64.tar.gz
+echo "$sum  gh_${v}_linux_amd64.tar.gz" | sha256sum -c &&
+  tar -xzf gh_${v}_linux_amd64.tar.gz --no-same-owner &&
+  install -m 755 gh_${v}_linux_amd64/bin/gh /usr/local/bin/gh
+```
 
 To set it up on a Linux server where the `cowork` service runs from `/opt/cowork` as `cowork-app`, with its data in `/var/lib/cowork/data`, run as root:
 
@@ -189,7 +202,7 @@ install -m 644 deploy/cowork-update.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now cowork-update
 ```
 
-The updater does not update itself. After changing it, install it again.
+The updater does not update itself. After changing it, install it again. Install the GitHub CLI first: without it, nothing new goes live.
 
 ## Work on the code
 

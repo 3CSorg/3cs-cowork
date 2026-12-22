@@ -171,15 +171,28 @@ Pour sauvegarder, arrête le serveur et copie le dossier `data`.
 
 Chaque push sur `main` est testé et compilé par GitHub Actions, puis publié comme release. Le serveur cherche une nouvelle release toutes les 5 secondes avec `deploy/update.sh` :
 
-1. Il essaie la nouvelle version sur une copie des données. Si ça échoue, le site n'est pas touché.
-2. Il sauvegarde les données (les 10 dernières sauvegardes restent dans `/var/backups/cowork`) puis change de version. Le site est coupé un instant.
-3. Si la nouvelle version ne marche pas, la précédente revient. Une version refusée n'est pas réessayée : pousse un correctif.
+1. Il vérifie que le workflow **Deploy** a compilé la release à partir de ce commit de `main`. S'il ne peut pas, le site n'est pas touché et il réessaie une minute plus tard.
+2. Il essaie la nouvelle version sur une copie des données. Si ça échoue, le site n'est pas touché.
+3. Il sauvegarde les données (les 10 dernières sauvegardes restent dans `/var/backups/cowork`) puis change de version. Le site est coupé un instant.
+4. Si la nouvelle version ne marche pas, la précédente revient. Une version refusée n'est pas réessayée : pousse un correctif.
 
 Un push qui ne change que les guides (`*.md` à la racine) ou `deploy/` n'est pas déployé. Un push plus récent remplace celui qui est encore en cours.
 
 Les push tournent sur notre propre runner, étiqueté `pve2`. S'il est éteint, les déploiements l'attendent : mets `ubuntu-latest` dans `.github/workflows/deploy.yml` pour revenir aux machines de GitHub. Les pull requests tournent toujours sur les machines de GitHub, et celles de l'extérieur doivent d'abord être approuvées.
 
 Sur GitHub, **Deploy** passe au rouge quand une version n'a pas pu être mise en ligne, si le secret `SITE_URL` contient l'adresse du site. Sur le serveur, `journalctl -u cowork-update` dit pourquoi.
+
+La vérification utilise les [attestations d'artefacts](https://docs.github.com/en/actions/concepts/security/artifact-attestations) de GitHub et GitHub CLI, sans compte. Elle bloque une release faite à la main ou depuis une autre branche. Elle ne bloque pas quelqu'un qui peut pousser sur `main` ou qui contrôle le runner : protège les deux.
+
+Le serveur a besoin de GitHub CLI pour ça. Les versions de Debian et d'Ubuntu peuvent être trop anciennes. En root, sur un serveur x86-64 :
+
+```bash
+v=2.108.0 sum=09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
+curl -fsSLO https://github.com/cli/cli/releases/download/v$v/gh_${v}_linux_amd64.tar.gz
+echo "$sum  gh_${v}_linux_amd64.tar.gz" | sha256sum -c &&
+  tar -xzf gh_${v}_linux_amd64.tar.gz --no-same-owner &&
+  install -m 755 gh_${v}_linux_amd64/bin/gh /usr/local/bin/gh
+```
 
 Pour l'installer sur un serveur Linux où le service `cowork` tourne depuis `/opt/cowork` avec l'utilisateur `cowork-app` et ses données dans `/var/lib/cowork/data`, lance en root :
 
@@ -189,7 +202,7 @@ install -m 644 deploy/cowork-update.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now cowork-update
 ```
 
-Ce script ne se met pas à jour lui-même. Après l'avoir modifié, réinstalle-le.
+Ce script ne se met pas à jour lui-même. Après l'avoir modifié, réinstalle-le. Installe d'abord GitHub CLI : sans lui, rien de nouveau n'est mis en ligne.
 
 ## Modifier le code
 

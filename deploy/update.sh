@@ -110,8 +110,16 @@ refuse() {
 }
 
 say "Installing $version ($tag)."
+get "$files/cowork.sigstore.json" 20 "$work/cowork.sigstore.json" ||
+	{ say "Could not get the proof of where $tag was built. Trying again later."; exit 1; }
 get "$files/release.txt" 20 "$work/release.txt" && get "$files/cowork.tgz" 300 "$work/cowork.tgz" ||
 	{ say "The download failed. Trying again later."; exit 1; }
+# Only install what the Deploy workflow built from this commit of main. The GitHub CLI checks the signatures.
+# It fails the same way when it cannot reach Sigstore, so the version is not marked as failed.
+HOME=$state timeout 60 gh attestation verify "$work/cowork.tgz" --bundle "$work/cowork.sigstore.json" \
+	--repo "${repo#https://github.com/}" --cert-identity "$repo/.github/workflows/deploy.yml@refs/heads/main" \
+	--source-ref refs/heads/main --source-digest "$version" ||
+	{ say "Could not confirm that Deploy built $tag from main. Trying again later."; exit 1; }
 read -r released sum <"$work/release.txt"
 [ "$released" = "$version" ] && [[ $sum =~ ^[0-9a-f]{64}$ ]] || refuse "its release.txt is wrong"
 echo "$sum  $work/cowork.tgz" | sha256sum -c --quiet || { say "The download does not match. Trying again later."; exit 1; }

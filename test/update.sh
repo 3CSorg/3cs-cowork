@@ -13,6 +13,26 @@ echo COWORK_URL=https://test.invalid >"$live/.env"
 chmod 640 "$live/.env"
 echo "$build" >"$root/pack/out/version.txt"
 echo "$build refs/tags/build-1" >"$root/refs"
+export proof="https://github.com/3CSorg/3cs-cowork refs/heads/main $build"
+
+# Stands in for the GitHub CLI. A proof here is "repo branch commit", and the hash of the archive.
+mkdir "$root/bin"
+export PATH=$root/bin:$PATH
+cat >"$root/bin/gh" <<'GH'
+#!/usr/bin/env bash
+[ "$1 $2" = "attestation verify" ] && [ -n "$HOME" ] && [ "$scenario" != unreachable ] || exit 1
+file=$3
+shift 3
+while [ $# -gt 0 ]; do
+	declare "$(tr - _ <<<"${1#--}")=$2"
+	shift 2
+done
+read -r from branch commit sum <"$bundle"
+[ "https://github.com/$repo" = "$from" ] && [ "$source_ref" = "$branch" ] && [ "$source_digest" = "$commit" ] &&
+	[ "$cert_identity" = "$from/.github/workflows/deploy.yml@$branch" ] &&
+	[ "$sum" = "$(sha256sum "$file" | cut -d' ' -f1)" ]
+GH
+chmod +x "$root/bin/gh"
 sed -E "s@=/(opt|var)/@=$root/\\1/@g" deploy/update.sh >"$root/update"
 ! grep -Eq '^\w+=/(opt|var)/' "$root/update" || exit 1
 
@@ -21,6 +41,12 @@ curl() {
 		*/info/refs*) cp "$root/refs" "$7" ;;
 		*/release.txt) cp "$root/release.txt" "$7" ;;
 		*/cowork.tgz) cp "$root/cowork.tgz" "$7" ;;
+		*/cowork.sigstore.json)
+			case "$scenario" in
+				missing) return 22 ;;
+				down) return 28 ;;
+				*) cp "$root/proof" "$7" ;;
+			esac ;;
 		*:4000/version.txt) echo "$build" ;;
 		*:3000/version.txt) cat "$live/out/version.txt" ;;
 		*:3000/api/login)
@@ -59,9 +85,11 @@ update() {
 	rm -f "$root/var/lib/cowork-deploy/failed" "$root/tried"
 	tar -C "$root/pack" -czf "$root/cowork.tgz" cowork out "$@"
 	echo "$build $(sha256sum "$root/cowork.tgz" | cut -d' ' -f1)" >"$root/release.txt"
+	echo "$proof $(sha256sum "$root/cowork.tgz" | cut -d' ' -f1)" >"$root/proof"
 	bash "$root/update"
 }
 
+export scenario=
 cd "$root/pack"
 ln -s ../cowork link
 ln cowork hard
@@ -77,7 +105,19 @@ for path in ../outside /outside; do
 	update extra --transform="s@^extra\$@$path@" && exit 1
 	[ ! -e "$root/tried" ]
 done
-export scenario
+# Without a valid proof, nothing is installed. The version is tried again later, as GitHub may just be down.
+good=$proof
+for scenario in missing down unreachable wrong-repo wrong-branch wrong-commit; do
+	case "$scenario" in
+		wrong-repo) proof=${good/3CSorg/someone} ;;
+		wrong-branch) proof=${good/main/other} ;;
+		wrong-commit) proof=${good/aaaa/bbbb} ;;
+	esac
+	update && exit 1
+	[ ! -e "$root/tried" ] && [ ! -e "$root/var/lib/cowork-deploy/failed" ] || exit 1
+	grep -qx old "$live/out/version.txt"
+	proof=$good
+done
 for scenario in busy retry offline timeout broken; do
 	rm -f "$root/first" "$db/new-write"
 	echo old >"$live/out/version.txt"
