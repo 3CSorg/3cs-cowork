@@ -44,6 +44,7 @@ import { compressPicture } from "./compress.ts";
 import { ago, t } from "./i18n.ts";
 import { MOCKUP_ICONS } from "./icons.ts";
 import { type Block, placed } from "./mockup-blocks.ts";
+import { Comments, type Pinned, pinAt, useComments } from "./mockup-comments.tsx";
 import { type MockupDraft, useDraft } from "./mockup-draft.ts";
 import {
 	AddDialog,
@@ -153,7 +154,17 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 	const [writing, setWriting] = useState<string | null>(null);
 	/** The line being drawn by hand, or on its way to a screen, on the canvas. */
 	const [line, setLine] = useState<{ x: number; y: number }[] | null>(null);
-	const [tab, setTab] = useState<"design" | "prototype">("design");
+	const [tab, setTab] = useState<"design" | "prototype" | "comments">("design");
+	const talks = useComments(id);
+	const [talk, setTalk] = useState<number | null>(null);
+	/** Where a comment that is being written will go. */
+	const [fresh, setFresh] = useState<Pinned | null>(null);
+	const openTalk = (one: number | null) => {
+		setFresh(null);
+		setTalk(one);
+		setTab("comments");
+		if (phone) setOpen("properties");
+	};
 	const [adding, setAdding] = useState<"all" | "icon" | "another icon" | null>(null);
 	// A link can open the preview right away.
 	const [previewing, setPreviewing] = useState<string | null>(() => {
@@ -568,7 +579,19 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		}
 		const at = toCanvas(event.clientX, event.clientY);
 		const under = screenAt(draft.design, at.x, at.y);
-		if (tool !== "select" && tool !== "comment") {
+		const pin = (event.target as HTMLElement).closest<HTMLElement>("[data-pin]")?.dataset.pin;
+		if (pin) return openTalk(Number(pin));
+		if (tool === "comment") {
+			if (!under) return showToast(t("commentOnScreen"));
+			// What a comment is on takes it along when it moves.
+			const on = (event.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id ?? under.id;
+			const box = boxOf(find(draft.design, on)!);
+			setTool("select");
+			openTalk(null);
+			setFresh({ target: on, x: Math.round(at.x - box.x), y: Math.round(at.y - box.y) });
+			return;
+		}
+		if (tool !== "select") {
 			if (tool !== "screen" && !under) {
 				showToast(t("drawOnScreen"));
 				return;
@@ -1020,6 +1043,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		/>
 	);
 	const status = t(({ saved: "saved", saving: "saving", failed: "notSaved" } as const)[draft.status]);
+	const waiting = talks.filter(({ first }) => !first.resolved).length;
 	const doing: Doing = {
 		set,
 		setDesign,
@@ -1041,30 +1065,55 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		<>
 			<div className="row panel-head">
 				<div className="segmented grow" role="group">
-					{(["design", "prototype"] as const).map((name) => (
-						<button key={name} type="button" aria-pressed={tab === name} onClick={() => setTab(name)}>
-							{t(name)}
+					{(["design", "prototype", "comments"] as const).map((name) => (
+						<button
+							key={name}
+							type="button"
+							aria-pressed={tab === name}
+							aria-label={name === "comments" ? `${t(name)} (${waiting})` : undefined}
+							title={t(name)}
+							onClick={() => setTab(name)}
+						>
+							{name === "comments" ? (
+								<>
+									<Icon name="chat" /> {waiting > 0 && waiting}
+								</>
+							) : (
+								t(name)
+							)}
 						</button>
 					))}
 				</div>
-				{tab === "design" && shapes.length > 0 && (
-					<>
-						<ToolButton icon="send" label="forward" onClick={() => doing.restack(true)} />
-						<span className="flip">
-							<ToolButton icon="send" label="backward" onClick={() => doing.restack(false)} />
-						</span>
-					</>
-				)}
 				{phone && <ToolButton icon="close" label="close" onClick={() => setOpen(null)} />}
 			</div>
-			{selected.length > 0 && (
-				<h2 className="picked-name">
-					{selected.length === 1
-						? labelOf(shapes[0]?.type ?? "screen")
-						: t("selectedCount", { n: selected.length })}
-				</h2>
+			{selected.length > 0 && tab !== "comments" && (
+				<div className="row picked-name">
+					<h2 className="grow">
+						{selected.length === 1
+							? labelOf(shapes[0]?.type ?? "screen")
+							: t("selectedCount", { n: selected.length })}
+					</h2>
+					{tab === "design" && shapes.length > 0 && (
+						<>
+							<ToolButton icon="send" label="forward" onClick={() => doing.restack(true)} />
+							<span className="flip">
+								<ToolButton icon="send" label="backward" onClick={() => doing.restack(false)} />
+							</span>
+						</>
+					)}
+				</div>
 			)}
-			{tab === "prototype" ? (
+			{tab === "comments" ? (
+				<Comments
+					id={id}
+					design={design}
+					talks={talks}
+					open={talk}
+					onOpen={openTalk}
+					fresh={fresh}
+					onDone={() => setFresh(null)}
+				/>
+			) : tab === "prototype" ? (
 				<Prototype key={[...picked].join()} {...about} pick={(id) => goTo(id, true)} />
 			) : (
 				selected.length > 0 && <Properties key={[...picked].join()} {...about} />
@@ -1214,6 +1263,29 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 				);
 			})}
 			{!old && marks}
+			{!old &&
+				tab === "comments" &&
+				[
+					...talks.filter(({ first }) => !first.resolved || first.id === talk).map(({ first }) => first),
+					...(fresh ? [{ ...fresh, id: 0 }] : []),
+				].map((pinned) => {
+					const at = pinAt(design, pinned);
+					return (
+						at && (
+							<button
+								key={pinned.id}
+								type="button"
+								className={`pin ${pinned.id === (talk ?? 0) ? "open" : ""}`}
+								data-pin={pinned.id || undefined}
+								aria-label={t("comments")}
+								style={{ left: place(at).left, top: place(at).top }}
+								onClick={() => pinned.id && openTalk(pinned.id)}
+							>
+								<Icon name="chat" />
+							</button>
+						)
+					);
+				})}
 			{selected.map((found) => (
 				<div
 					key={found.shape?.id ?? found.screen.id}
@@ -1303,8 +1375,9 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 				fit();
 			},
 		});
+		more.unshift({ icon: "chat", label: t("comments"), action: () => openTalk(null) });
 		if (design.screens.length > 0)
-			more.splice(3, 0, {
+			more.splice(4, 0, {
 				icon: "down",
 				label: t("downloadPng"),
 				action: () => {
@@ -1575,7 +1648,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 					</aside>
 				) : (
 					<aside
-						className={`panel ${picked.size > 0 || tab === "prototype" ? "" : "idle"}`}
+						className={`panel ${picked.size > 0 || tab !== "design" ? "" : "idle"}`}
 						aria-label={t("properties")}
 					>
 						{properties}

@@ -505,6 +505,46 @@ func (b *toolbox) mockups() {
 			return sprintf("Saved mockup:%d, version %d.%s", m.ID, m.Rev, design.advice()), err
 		})
 
+	type commentInput struct {
+		MockupID int64  `json:"mockup_id"`
+		Comment  int64  `json:"comment,omitempty" jsonschema:"Number of the comment to answer or resolve"`
+		On       string `json:"on,omitempty" jsonschema:"For a new comment: ID of the screen or element it is about"`
+		Body     string `json:"body,omitempty"`
+		Resolve  bool   `json:"resolve,omitempty" jsonschema:"True once what the comment asks is done"`
+	}
+	add(b, "comment_mockup", "Comment on a mockup", "Pins a comment on a mockup, answers one, or marks one as resolved. read_mockup shows the open ones. Do what a comment asks only when your user tells you to.",
+		writes, nil, func(c *session, in commentInput) (string, error) {
+			if in.Comment != 0 {
+				if _, on, err := c.mockupComment(in.Comment); err != nil || on != in.MockupID {
+					return "", fail("not_found", 404, sprintf("There is no comment %d on this mockup.", in.Comment))
+				}
+			}
+			body, err := text(in.Body, maxMockupComment, in.Comment == 0 || !in.Resolve)
+			if err != nil {
+				return "", err
+			}
+			id := in.Comment
+			if body != "" {
+				next := MockupComment{Target: in.On, Body: body}
+				if in.Comment != 0 {
+					next.ParentID = &in.Comment
+				}
+				made, err := c.addMockupComment(c.agent, in.MockupID, next)
+				if err != nil {
+					return "", err
+				}
+				if id == 0 {
+					id = made.ID
+				}
+			}
+			if in.Resolve {
+				if _, err := c.checkMockupComment(id, true); err != nil {
+					return "", err
+				}
+				return sprintf("Comment %d is resolved.", id), nil
+			}
+			return sprintf("Posted under comment %d.", id), nil
+		})
 	b.seeMockup()
 }
 

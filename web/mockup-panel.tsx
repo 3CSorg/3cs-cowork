@@ -36,6 +36,7 @@ export const TOOLS: { tool: Tool; icon: IconName; label: TextKey; key: string }[
 	{ tool: "input", icon: "input", label: "toolInput", key: "i" },
 	{ tool: "image", icon: "image", label: "toolImage", key: "m" },
 	{ tool: "path", icon: "pencil", label: "toolPath", key: "p" },
+	{ tool: "comment", icon: "chat", label: "toolComment", key: "c" },
 ];
 const LABELS = { icon: "toolIcon", instance: "toolInstance" } as const;
 export const labelOf = (type: Tool) =>
@@ -1097,7 +1098,13 @@ export function Layers(props: {
 	const [over, setOver] = useState<string | null>(null);
 	const [last] = [...picked].slice(-1);
 	useEffect(() => {
-		list.current?.querySelector(`[aria-pressed="true"]`)?.scrollIntoView({ block: "nearest" });
+		// Only the list scrolls. scrollIntoView would also scroll the properties out of view.
+		const box = list.current;
+		const row = box?.querySelector(`[aria-pressed="true"]`)?.getBoundingClientRect();
+		if (!box || !row) return;
+		const { top, bottom } = box.getBoundingClientRect();
+		if (row.top < top) box.scrollTop -= top - row.top;
+		else if (row.bottom > bottom) box.scrollTop += row.bottom - bottom;
 	}, [last]);
 	const row = (item: Shape | MockupScreen, icon: IconName, name: string, shape?: Shape) => (
 		<li

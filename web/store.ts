@@ -67,6 +67,8 @@ interface State {
 	/** Bumped when any mockup changes, and the latest version heard of for each. */
 	mockupsVersion: number;
 	mockupRevs: Map<number, number>;
+	/** Bumped when the comments on a mockup change. */
+	mockupComments: Map<number, number>;
 	/** Copied elements and screens, shared between mockups in this session. */
 	clipboard: { shapes: Shape[]; screens: MockupScreen[]; from: string } | null;
 	pushes: Push[] | null;
@@ -93,6 +95,7 @@ export const state: State = {
 	docsVersion: 0,
 	mockupsVersion: 0,
 	mockupRevs: new Map(),
+	mockupComments: new Map(),
 	clipboard: null,
 	pushes: null,
 	waiting: { questions: [], answers: [] },
@@ -346,6 +349,7 @@ export function signedOut(): void {
 		boot: null,
 		threads: new Map(),
 		mockupRevs: new Map(),
+		mockupComments: new Map(),
 		clipboard: null,
 		pushes: null,
 		waiting: { questions: [], answers: [] },
@@ -476,6 +480,9 @@ function apply(event: HubEvent): void {
 		case "mockup":
 			state.mockupsVersion += 1;
 			state.mockupRevs.set(event.id, event.rev);
+			break;
+		case "mockupComments":
+			state.mockupComments.set(event.id, (state.mockupComments.get(event.id) ?? 0) + 1);
 			break;
 		case "push":
 			state.docsVersion += 1; // It can put docs in doubt.

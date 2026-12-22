@@ -405,6 +405,7 @@ export type HubEvent =
 	| { type: "room"; room: Room }
 	| { type: "doc"; doc: DocSummary }
 	| { type: "mockup"; id: number; rev: number }
+	| { type: "mockupComments"; id: number }
 	| { type: "push"; push: Push }
 	| { type: "space"; space: Bootstrap["space"] }
 	| { type: "sources"; sources: Array<PushSource> }

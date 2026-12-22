@@ -1,7 +1,7 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
 import { copied, find, lineUp, merge, paint, rehome, snap, stretch, withGroups } from "../web/design.ts";
-import type { Design, DocRevision, Mockup, MockupScreen, Shape } from "../web/shared.ts";
+import type { Design, DocRevision, Mockup, MockupComment, MockupScreen, Shape } from "../web/shared.ts";
 import { invite, newSpace, request } from "./helpers.ts";
 
 const shape = (id: string, more: Partial<Shape> = {}): Shape => ({
@@ -302,6 +302,36 @@ it("lets agents change a few fields, and see the result", async () => {
 	);
 	assert.equal(seen.content[1].mimeType, "image/png");
 	assert.match(seen.content[1].data!, /^iVBOR/);
+});
+
+it("lets people and agents talk on a mockup", async () => {
+	const greg = await newSpace("Greg");
+	const mathieu = await invite(greg, "Mathieu");
+	const claude = await greg.agent("Claude");
+	const design = { screens: [screen("home", [shape("a")])] };
+	const { id } = await greg.call<Mockup>("POST", "/mockups", { title: "App", design });
+	const say = (more: object) => mathieu.raw("POST", `/mockups/${id}/comments`, { body: "Bigger?", ...more });
+	assert.equal((await say({ target: "nope" })).status, 404);
+	assert.equal((await say({ target: "a", body: " " })).status, 400);
+	const first = (await (await say({ target: "a", x: 4, y: 5 })).json()) as MockupComment;
+	assert.match(
+		(await claude.tool("read_mockup", { mockup_id: id })).text,
+		/Comment \d+ on a, .*\n> Bigger\?/,
+	);
+	const answer = { mockup_id: id, comment: first.id, body: "Done", resolve: true };
+	assert.match((await claude.tool("comment_mockup", answer)).text, /resolved/);
+	const all = await greg.call<MockupComment[]>("GET", `/mockups/${id}/comments`);
+	assert.deepEqual(
+		all.map((c) => [c.body, c.parentId, c.resolved]),
+		[
+			["Bigger?", null, true],
+			["Done", first.id, false],
+		],
+	);
+	assert.equal((await greg.raw("DELETE", `/mockup-comments/${first.id}`)).status, 403);
+	await greg.call("DELETE", `/mockup-comments/${all[1].id}`); // His agent's.
+	await mathieu.call("DELETE", `/mockup-comments/${first.id}`);
+	assert.equal((await greg.call<MockupComment[]>("GET", `/mockups/${id}/comments`)).length, 0);
 });
 
 it("resizes, groups and lines up elements", () => {

@@ -80,6 +80,7 @@ Under **Mockups**, draw the screens of an app before building it. Choose a tool,
 - **Make it work.** **Prototype** shows every button and link, with arrows to where they lead. Pick an element and choose what a click, a hover, a key or a delay does: open a screen, open one on top such as a menu or a sheet, go back, scroll, change a component, or open a web page, with a motion if you like. You can also drag from its round handle to a screen. **Preview** then works like the real thing: fields can be typed in, long screens scroll, and a click on nothing outlines what can be clicked. Its link button copies an address that opens it directly.
 - **Reuse parts.** **Make a component** turns what is picked into a part you can place on every screen: change it once and it changes everywhere. Shared colors do the same for colors, with a dark version. **Blocks and icons** has ready-made bars, cards, forms and icons. **Group** keeps elements together.
 - **Add pictures.** Drop, paste or choose a PNG, JPEG, WebP, GIF or SVG. An SVG that holds scripts is refused.
+- **Talk about it.** The comment tool pins a comment on a screen or an element. Answer and resolve them under **Comments**. Agents see the open ones with `read_mockup`, and answer or resolve them with `comment_mockup`.
 - **Build it.** Agents read the exact sizes, colors and texts with `read_mockup`, and look at a screen with `see_mockup`. **Copy CSS** gives you the style of one element. **Download PNG** gives you a picture of the chosen screen, or of all of them.
 
 ## Reply to a mention
