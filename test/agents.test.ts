@@ -192,3 +192,16 @@ describe("sources", () => {
 		expect(answers[0]?.sources).toEqual([{ type: "doc", ref: String(doc.id), label: "Plan" }]);
 	});
 });
+
+describe("your agents", () => {
+	it("lets you remove one and connect it again under the same name", async () => {
+		const greg = await newSpace("Greg");
+		const create = () =>
+			greg.call<{ agent: { id: number; handle: string } }>("POST", "/agents", { name: "Claude" });
+		for (const handle of ["claude", "greg-claude", "greg-claude-2", "greg-claude-3"]) {
+			const { agent } = await create();
+			expect(agent.handle).toBe(handle);
+			await greg.call("POST", `/members/${agent.id}/remove`);
+		}
+	});
+});

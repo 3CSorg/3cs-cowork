@@ -150,6 +150,10 @@ func (t *tx) addMember(m Member) (int64, error) {
 			return 0, err
 		}
 		handle = owner.Handle + "-" + handle
+		// Removed agents keep theirs, and connecting one again under the same name must work.
+		for n, base := 2, handle; taken(handle); n++ {
+			handle = sprintf("%s-%d", base, n)
+		}
 	}
 	if taken(handle) {
 		return 0, fail("name_taken", 409, sprintf("The name @%s is taken.", handle))

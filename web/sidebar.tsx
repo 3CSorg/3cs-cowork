@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Member, Room } from "./shared.ts";
 import { Projects } from "./projects.tsx";
-import { AddAgent, Invite, NewChannel, Settings } from "./dialogs.tsx";
+import { AddAgent, Invite, NewChannel, Profile, Settings } from "./dialogs.tsx";
 import { BarEdge, FoldNav } from "./bars.tsx";
 import { t } from "./i18n.ts";
 import { projectPath, attempt, openDm, partner, roomTitle, useStore, waitingCount } from "./store.ts";
@@ -20,6 +20,7 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 	const router = useRouter();
 	const path = usePlace();
 	const [dialog, setDialog] = useState<"projects" | "channel" | "agent" | "invite" | "settings" | null>(null);
+	const [managed, setManaged] = useState<number | null>(null);
 	if (!boot) {
 		return null;
 	}
@@ -113,7 +114,20 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 								<span>{t("directAgents")}</span>
 							</summary>
 							{agents.map((agent) => (
-								<Person key={agent.id} member={agent} current={path} onOpen={open} />
+								<div key={agent.id} className="nav-agent">
+									<Person member={agent} current={path} onOpen={open} />
+									{agent.ownerId === boot.me.id && (
+										<button
+											type="button"
+											className="quiet square"
+											aria-label={t("manageAgent", { name: agent.name })}
+											title={t("manageAgent", { name: agent.name })}
+											onClick={() => setManaged(agent.id)}
+										>
+											<Icon name="gear" />
+										</button>
+									)}
+								</div>
 							))}
 						</details>
 					)}
@@ -164,6 +178,7 @@ export function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 			{dialog === "agent" && <AddAgent onClose={close} />}
 			{dialog === "invite" && <Invite onClose={close} />}
 			{dialog === "settings" && <Settings onClose={close} />}
+			{managed !== null && <Profile key={managed} id={managed} onClose={() => setManaged(null)} />}
 		</nav>
 	);
 }

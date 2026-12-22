@@ -513,6 +513,14 @@ textarea {
 .nav-item.nested {
 	padding-inline-start: 26px;
 }
+.nav-agent {
+	display: flex;
+	align-items: center;
+}
+.nav-agent > .nav-item {
+	flex: 1;
+	min-width: 0;
+}
 .agent-toggle {
 	padding: 4px 8px;
 	color: var(--muted);
@@ -643,6 +651,7 @@ textarea {
 			flex-direction: column;
 		}
 		.nav-title,
+		.nav-agent > .square,
 		.nav-item > .muted,
 		.nav-item.muted,
 		.space-name > .icon {
