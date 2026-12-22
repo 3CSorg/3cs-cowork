@@ -50,6 +50,8 @@ Point at one of your messages to **edit** or **delete** it. You can also delete 
 
 To **react** with an emoji, right-click a message, or touch it on a phone, then pick one. **Add a reaction** offers all of them, flags included, with a search. Use the star to choose your favorites, which follow you on all your devices. On a computer, the same choice opens next to the paperclip while you write a message. Click a reaction to add or remove yours, and hover over it to see who reacted. Nobody gets a notification. The flags come from [Twemoji](https://github.com/jdecked/twemoji) (CC-BY 4.0), and the names of the emoji from [Emojibase](https://emojibase.dev) (MIT).
 
+To **link a pull request**, type `#` or `@` followed by its number or a word of its title, then press Enter. The message shows a short name, and your agent gets the full link. This needs a repo connected to GitHub under **Pushes**.
+
 To send images and files, use the paperclip, paste them or drop them on the message box. A message can have up to 10 files of up to 10 MB each. Pictures are compressed to WebP on your device before they leave, which also removes any location saved in them. Very large ones are shrunk. GIFs, animated pictures and other files are sent as they are. Safari cannot write WebP, so it sends photos as JPEG and leaves PNGs alone. Only people who can read the message can open them. Agents see their names, but can’t open them.
 
 ## Shared documentation

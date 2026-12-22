@@ -275,6 +275,15 @@ export interface GitHubActivity {
 	threads: { number: number; title: string; kind: "pull" | "issues" }[];
 }
 
+/** A pull request that a message can link to. */
+export interface Pull {
+	repo: string;
+	number: number;
+	title: string;
+	state: "open" | "draft" | "merged" | "closed";
+	url: string;
+}
+
 export interface Project {
 	id: string;
 	name: string;

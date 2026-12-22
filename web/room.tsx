@@ -4,7 +4,7 @@ import { RoomBell } from "./notify-settings.tsx";
 import { type KeyboardEvent, type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { LIMITS, channelRecipients } from "./shared.ts";
-import type { Answered, Ask, Member, Message, Room, Source } from "./shared.ts";
+import type { Answered, Ask, Member, Message, Pull, Room, Source } from "./shared.ts";
 import { Aside } from "./aside.tsx";
 import { Changes } from "./changes.tsx";
 import { AddAgent, AskCheck, Profile } from "./dialogs.tsx";
@@ -12,6 +12,7 @@ import { ago, clock, currentLang, dayLabel, fullDate, t } from "./i18n.ts";
 import { Files, Uploads, addFiles } from "./files.tsx";
 import { Markdown, plain } from "./markdown.tsx";
 import { EmojiPicker, QuickReactions, Reactions, react } from "./reactions.tsx";
+import { findPulls, linkPulls, pullLabel } from "./pulls.ts";
 import { readUpTo } from "./reading.ts";
 import {
 	projectPath,
@@ -20,6 +21,7 @@ import {
 	attempt,
 	excerpt,
 	loadMessages,
+	loadPulls,
 	markRead,
 	memberById,
 	nameOf,
@@ -877,6 +879,13 @@ async function jump(roomId: number, messageId: number): Promise<void> {
 
 // ---------- writing ----------
 
+const PULL_STATES = {
+	open: "pullOpen",
+	draft: "pullDraft",
+	merged: "pullMerged",
+	closed: "pullClosed",
+} as const;
+
 function Composer({ room }: { room: Room }) {
 	const { boot, drafts, uploads, replies, threads } = useStore();
 	const picked = replies.get(room.id);
@@ -953,10 +962,22 @@ function Composer({ room }: { room: Room }) {
 		};
 	}, [asking]);
 
-	const typed = /(?<![\w@/.])@([\p{L}0-9-]*)$/u.exec(body.slice(0, caret));
+	// "@" finds people and pull requests, "#" only pull requests.
+	const typed = /(?<![\w@#&/.])[@#]([\p{L}0-9-]*)$/u.exec(body.slice(0, caret));
 	const query = typed?.[1]?.toLowerCase() ?? "";
-	const suggestions =
-		typed && room.kind === "channel" && dismissed !== typed[0]
+	const mention = typed?.[0].startsWith("@") ?? false;
+	const wantsPulls = typed !== null && (!mention || /^\d|^.{2}/u.test(query));
+	const [pulls, setPulls] = useState<Pull[]>([]);
+	useEffect(() => {
+		if (!wantsPulls) return;
+		let left = false;
+		void loadPulls().then((found) => !left && setPulls(found));
+		return () => {
+			left = true;
+		};
+	}, [wantsPulls]);
+	const people =
+		typed && mention && room.kind === "channel" && dismissed !== typed[0]
 			? present
 					.filter(
 						(m) =>
@@ -967,17 +988,23 @@ function Composer({ room }: { room: Room }) {
 					.sort((a, b) => Number(a.id === boot?.me.id) - Number(b.id === boot?.me.id))
 					.slice(0, 6)
 			: [];
+	const suggestions: (Member | Pull)[] = [
+		...people,
+		...(wantsPulls && dismissed !== typed[0] ? findPulls(pulls, query, mention ? 4 : 6) : []),
+	];
 	// Without this, typing @ in a new space would do nothing and look broken.
 	const noAgents =
+		mention &&
 		typed !== null &&
 		room.kind === "channel" &&
 		suggestions.length === 0 &&
 		dismissed !== typed[0] &&
 		!present.some((m) => m.kind === "agent");
-	const pick = (member: Member) => {
-		const start = caret - query.length;
-		const next = `${body.slice(0, start)}${member.handle} ${body.slice(caret)}`;
-		const at = start + member.handle.length + 1;
+	const pick = (chosen: Member | Pull) => {
+		const start = caret - query.length - 1;
+		const name = "handle" in chosen ? `@${chosen.handle}` : pullLabel(chosen);
+		const next = `${body.slice(0, start)}${name} ${body.slice(caret)}`;
+		const at = start + name.length + 1;
 		write(next, at);
 		requestAnimationFrame(() => {
 			input.current?.focus();
@@ -993,7 +1020,7 @@ function Composer({ room }: { room: Room }) {
 		setBusy(true);
 		await attempt(async () => {
 			const message = await api<Message>("POST", `/rooms/${room.id}/messages`, {
-				body,
+				body: /#\d/.test(body) ? linkPulls(body, await loadPulls()) : body,
 				mode,
 				replyTo: replyTo?.id,
 				files: files.map((f) => f.file?.id),
@@ -1028,10 +1055,10 @@ function Composer({ room }: { room: Room }) {
 				setDismissed(typed?.[0] ?? "");
 				return;
 			}
-			const member = suggestions[choice];
-			if (((event.key === "Enter" && !isTouch()) || event.key === "Tab") && member) {
+			const chosen = suggestions[choice];
+			if (((event.key === "Enter" && !isTouch()) || event.key === "Tab") && chosen) {
 				event.preventDefault();
-				pick(member);
+				pick(chosen);
 				return;
 			}
 		}
@@ -1064,20 +1091,30 @@ function Composer({ room }: { room: Room }) {
 		>
 			{suggestions.length > 0 && (
 				<ul className="suggestions" role="listbox" id="mentions">
-					{suggestions.map((member, index) => (
+					{suggestions.map((found, index) => (
 						<li
-							key={member.id}
+							key={"url" in found ? found.url : found.id}
 							id={`mention-${index}`}
 							role="option"
 							aria-selected={index === choice}
 							onMouseDown={(event) => {
 								event.preventDefault();
-								pick(member);
+								pick(found);
 							}}
 						>
-							<Avatar member={member} size="small" />
-							<span>{member.name}</span>
-							<span className="muted">@{member.handle}</span>
+							{"url" in found ? (
+								<>
+									<span className="muted">#{found.number}</span>
+									<span className="clamp one grow">{found.title}</span>
+									<span className="muted">{t(PULL_STATES[found.state])}</span>
+								</>
+							) : (
+								<>
+									<Avatar member={found} size="small" />
+									<span>{found.name}</span>
+									<span className="muted">@{found.handle}</span>
+								</>
+							)}
 						</li>
 					))}
 				</ul>

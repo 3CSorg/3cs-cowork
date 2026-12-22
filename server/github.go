@@ -35,8 +35,9 @@ type GitHub struct {
 
 	mu     sync.Mutex
 	app    *githubApp
-	visits map[string]visit // People who are on GitHub right now, by the state they come back with.
-	repos  map[string]found // What each account can connect.
+	visits map[string]visit   // People who are on GitHub right now, by the state they come back with.
+	repos  map[string]found   // What each account can connect.
+	latest map[int64]pullList // Pull requests, by repo.
 }
 
 type githubApp struct {

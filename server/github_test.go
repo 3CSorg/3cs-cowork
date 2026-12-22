@@ -141,6 +141,9 @@ func newFakeGitHub(t *testing.T) *fakeGitHub {
 	answer("GET /repos/org/private/issues", "app", func() string {
 		return `[{"number":1,"title":"` + f.issue + `"},{"number":2,"title":"PR","pull_request":{}}]`
 	})
+	answer("GET /repos/org/private/pulls", "app", func() string {
+		return `[{"number":2,"title":"PR","state":"open"},{"number":1,"title":"Old","state":"closed","merged_at":"2026-01-01"}]`
+	})
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Close)
 	return f
@@ -303,6 +306,18 @@ func TestConnectWithGitHub(t *testing.T) {
 	fake.shared = "[]"
 	greg.send("POST", "/api/github/connect", `{"repo":42}`, 403, nil)
 	fake.shared = shared
+
+	// Members can link to its pull requests, and other projects see none.
+	var pulls []Pull
+	friend.send("GET", "/api/pulls", "", 200, &pulls)
+	if len(pulls) != 2 || pulls[0] != (Pull{"org/private", 2, "PR", "open", "https://github.com/org/private/pull/2"}) || pulls[1].State != "merged" {
+		t.Errorf("%+v", pulls)
+	}
+	other.send("GET", "/api/pulls", "", 200, &pulls)
+	if len(pulls) != 0 {
+		t.Error("another project sees the pull requests")
+	}
+	other.send("GET", "/api/pulls?project="+me.Space.ID, "", 403, nil)
 
 	// Everyone in the project shares a minute between manual refreshes.
 	refresh := sprintf("/api/sources/%d/refresh", me.Sources[0].ID)

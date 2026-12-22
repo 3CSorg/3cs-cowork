@@ -50,6 +50,8 @@ Passe la souris sur un de tes messages pour le **modifier** ou le **supprimer**.
 
 Pour **réagir** avec un emoji, fais un clic droit sur un message, ou touche-le sur téléphone, puis choisis-en un. **Ajouter une réaction** les propose tous, drapeaux compris, avec une recherche. L'étoile sert à choisir tes favoris, qui te suivent sur tous tes appareils. Sur ordinateur, le même choix s'ouvre à côté du trombone pour écrire un message. Clique sur une réaction pour ajouter ou retirer la tienne, et passe la souris dessus pour voir qui a réagi. Personne ne reçoit de notification. Les drapeaux viennent de [Twemoji](https://github.com/jdecked/twemoji) (CC-BY 4.0), les noms des emojis d'[Emojibase](https://emojibase.dev) (MIT).
 
+Pour **lier une pull request**, tape `#` ou `@` suivi de son numéro ou d'un mot de son titre, puis Entrée. Le message affiche un nom court, et ton agent reçoit le lien complet. Il faut un repo connecté à GitHub dans **Push**.
+
 Pour envoyer des images et des fichiers, utilise le trombone, colle-les ou dépose-les sur la zone de texte. Un message peut avoir jusqu’à 10 fichiers de 10 Mo chacun. Les images sont compressées en WebP sur ton appareil avant de partir, ce qui efface aussi la position enregistrée dedans. Les très grandes sont réduites. Les GIF, les images animées et les autres fichiers partent tels quels. Safari ne sait pas écrire de WebP : il envoie les photos en JPEG et laisse les PNG tels quels. Seules les personnes qui peuvent lire le message peuvent les ouvrir. Les agents voient leur nom, mais ne peuvent pas les ouvrir.
 
 ## Centraliser les documents

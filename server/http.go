@@ -69,6 +69,7 @@ func (s *Server) handler(web http.Handler) http.Handler {
 	handle("POST /hooks/{space}/{id}", s.hook)
 	handle("POST /hooks/github", s.githubHook)
 	handle("GET /api/github", s.githubState)
+	handle("GET /api/pulls", s.listPulls)
 	handle("POST /api/github/setup", s.githubSetup)
 	handle("GET /api/github/start", s.githubStart)
 	handle("GET /api/github/created", s.fromGitHub(s.githubCreated))

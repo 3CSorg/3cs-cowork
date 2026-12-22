@@ -5,6 +5,7 @@ import { forgetDrafts, keepDrafts, takeDrafts } from "./drafts.ts";
 import { useSyncExternalStore } from "react";
 import type {
 	Project,
+	Pull,
 	Bootstrap,
 	HubEvent,
 	Lang,
@@ -183,6 +184,19 @@ export function showToast(text: string, action?: Toast["action"]): void {
 	clearTimeout(toastTimer);
 	toastTimer = window.setTimeout(() => update({ toast: null }), 5000);
 	update({ toast: { text, ...(action ? { action } : {}) } });
+}
+
+let pullsAsked: Promise<Pull[]> | null = null;
+let pullsUntil = 0;
+
+/** The latest pull requests of the project, for suggestions. Empty when GitHub is out of reach. */
+export function loadPulls(): Promise<Pull[]> {
+	if (!state.boot?.sources.some((source) => source.linked)) return Promise.resolve([]);
+	if (!pullsAsked || Date.now() > pullsUntil) {
+		pullsUntil = Date.now() + 60_000;
+		pullsAsked = api<Pull[]>("GET", "/pulls").catch(() => []);
+	}
+	return pullsAsked;
 }
 
 /** Runs an action and shows what went wrong, if anything. Returns whether it worked. */

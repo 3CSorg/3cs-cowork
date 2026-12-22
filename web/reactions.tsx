@@ -159,7 +159,12 @@ export function EmojiPicker(props: { title: string; onPick: (emoji: string) => v
 		[groups, column],
 	);
 	const asked = simple(search).split(/\s+/).filter(Boolean);
-	const found = asked.length > 0 && words?.filter(({ text }) => asked.every((w) => text.includes(` ${w}`)));
+	const found =
+		asked.length > 0 &&
+		words
+			?.filter(({ text }) => asked.every((w) => text.includes(` ${w}`)))
+			// Its own name first, before those it only relates to.
+			.sort((a, b) => Number(b.text.startsWith(` ${asked[0]}`)) - Number(a.text.startsWith(` ${asked[0]}`)));
 
 	const named = (list: string[]) =>
 		list.map((e) => groups?.flat().find(([emoji]) => emoji === e) ?? ([e, e, e] satisfies Entry));
