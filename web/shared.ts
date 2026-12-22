@@ -326,6 +326,7 @@ export type ErrorCode =
 	| "text_not_found"
 	| "bad_signature"
 	| "github_failed"
+	| "refresh_limit"
 	| "server_error";
 
 export const LIMITS = {

@@ -295,6 +295,22 @@ func TestConnectWithGitHub(t *testing.T) {
 		}
 	}
 
+	// Everyone in the project shares a minute between manual refreshes.
+	refresh := sprintf("/api/sources/%d/refresh", me.Sources[0].ID)
+	greg.send("POST", refresh, "{}", 200, nil)
+	friend.send("POST", refresh, "{}", 429, nil)
+	project, err := s.hubs.get(me.Space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := project.do(func(tx *tx) error {
+		tx.exec("UPDATE meta SET value = ? WHERE key = 'github_refresh'", now()-time.Minute.Milliseconds())
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	friend.send("POST", refresh, "{}", 200, nil)
+
 	hook := func(kind, body, secret string, want int) {
 		t.Helper()
 		mac := hmac.New(sha256.New, []byte(secret))

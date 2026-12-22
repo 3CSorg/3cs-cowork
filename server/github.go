@@ -586,6 +586,13 @@ func (s *Server) refreshRepo(w http.ResponseWriter, r *http.Request) error {
 		if !ok {
 			return repo, fail("not_found", 404)
 		}
+		// Reserve the project's turn before contacting GitHub, even if the request later fails.
+		last, _ := value[int64](t, "SELECT value FROM meta WHERE key = 'github_refresh'")
+		at := now()
+		if at-last < time.Minute.Milliseconds() {
+			return repo, fail("refresh_limit", 429)
+		}
+		t.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('github_refresh', ?)", at)
 		return repo, nil
 	})
 	if err != nil {
