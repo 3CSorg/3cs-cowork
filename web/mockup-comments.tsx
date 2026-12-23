@@ -119,7 +119,13 @@ export function Comments(props: {
 	);
 }
 
-function One({ comment, fixed }: { comment: MockupComment; fixed: boolean }) {
+/** One message, on a canvas or a doc. `path` is where it can be deleted. */
+export function One(props: {
+	comment: Pick<MockupComment, "id" | "authorId" | "body">;
+	fixed: boolean;
+	path?: string;
+}) {
+	const { comment, fixed, path = "mockup-comments" } = props;
 	const author = memberById(comment.authorId);
 	const me = state.boot?.me.id;
 	const mine = comment.authorId === me || (author?.ownerId != null && author.ownerId === me);
@@ -136,7 +142,7 @@ function One({ comment, fixed }: { comment: MockupComment; fixed: boolean }) {
 					className="quiet square"
 					aria-label={t("deleteComment")}
 					title={t("deleteComment")}
-					onClick={() => void attempt(() => api("DELETE", `/mockup-comments/${comment.id}`))}
+					onClick={() => void attempt(() => api("DELETE", `/${path}/${comment.id}`))}
 				>
 					<Icon name="trash" />
 				</button>
@@ -145,7 +151,7 @@ function One({ comment, fixed }: { comment: MockupComment; fixed: boolean }) {
 	);
 }
 
-function Write(props: { label: string; send: (body: string) => Promise<boolean> }) {
+export function Write(props: { label: string; send: (body: string) => Promise<boolean> }) {
 	const [body, setBody] = useState("");
 	const sending = useRef(false);
 	const submit = async (event?: FormEvent) => {

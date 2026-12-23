@@ -347,3 +347,20 @@ CREATE TABLE IF NOT EXISTS mockup_comments (
 	created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS mockup_comments_by_mockup ON mockup_comments (mockup_id);
+-- Comments on a passage of a doc, and changes agents suggest to it.
+CREATE TABLE IF NOT EXISTS doc_comments (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	doc_id INTEGER NOT NULL,
+	parent_id INTEGER,
+	-- The passage, and some of the text before it, to tell it from the same words elsewhere.
+	quote TEXT NOT NULL,
+	before TEXT NOT NULL,
+	author_id INTEGER NOT NULL,
+	body TEXT NOT NULL,
+	-- For a suggestion: the Markdown to put in place of the quote.
+	replacement TEXT,
+	-- open, resolved, accepted or refused
+	state TEXT NOT NULL DEFAULT 'open',
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS doc_comments_by_doc ON doc_comments (doc_id);

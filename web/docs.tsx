@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LIMITS } from "./shared.ts";
@@ -10,13 +11,15 @@ import { AddToTop, FirstTop } from "./first-top.tsx";
 import { ago, fullDate, t, errorText } from "./i18n.ts";
 import { Changes } from "./changes.tsx";
 import { AskCheck } from "./dialogs.tsx";
-import { Markdown } from "./markdown.tsx";
+import { DocComments, type Passage } from "./doc-comments.tsx";
+import { type DocSession, useDocSession, useDocTalks, useHere, useOthers } from "./doc-session.ts";
+import { tooHeavy } from "./markdown-safety.ts";
 import {
 	projectPath,
 	ApiError,
-	type DocDraft,
 	api,
 	attempt,
+	memberById,
 	nameOf,
 	showToast,
 	state,
@@ -24,7 +27,9 @@ import {
 	useStore,
 } from "./store.ts";
 import {
+	Avatar,
 	Choices,
+	CloseOnBack,
 	Dialog,
 	Empty,
 	Field,
@@ -36,8 +41,10 @@ import {
 	useKept,
 	useKeptScroll,
 	usePhone,
-	sure,
 } from "./ui.tsx";
+
+/** A doc that was just added opens ready to write, on a phone too. */
+let justMade: number | null = null;
 
 function useFolders() {
 	const { docsVersion } = useStore();
@@ -116,7 +123,7 @@ function AddDocs({
 		try {
 			if (!importing) {
 				const doc = await api<Doc>("POST", "/docs", { title, body: "", folder: group });
-				state.docDrafts.set(doc.id, { title: doc.title, body: "", rev: doc.rev, folder: doc.folder });
+				justMade = doc.id;
 				complete(group, doc.id);
 				return;
 			}
@@ -403,60 +410,65 @@ function download({ title, body }: { title: string; body: string }): void {
 	setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-const draftOf = (doc: Doc): DocDraft => ({
-	title: doc.title,
-	body: doc.body,
-	rev: doc.rev,
-	folder: doc.folder,
-	covers: doc.covers.join("\n"),
-});
-
 const pathsIn = (covers: string) =>
 	covers
 		.split("\n")
 		.map((path) => path.trim())
 		.filter(Boolean);
 
-const mayDiscard = () => sure(t("discardEdit"), t("discard"));
+// Only those who open a doc load the editor.
+const DocEditor = dynamic(() => import("./doc-editor.tsx"), { ssr: false });
+
+interface OldVersion {
+	rev: number;
+	title: string;
+	body: string;
+	folder: string;
+}
+
+type Mode = "visual" | "markdown";
+const MODE = "cowork-doc-mode";
+const keptMode = (): Mode => (localStorage.getItem(MODE) === "markdown" ? "markdown" : "visual");
 
 export function DocView({ id }: { id: number }) {
-	const { docsVersion, docDrafts } = useStore();
+	const session = useDocSession(id);
+	const talks = useDocTalks(id);
+	const others = useOthers(id);
+	const move = useHere(id);
 	const router = useRouter();
 	const phone = usePhone();
 	const go = useGo();
 	const back = useBack();
 	/** On a phone, an old version has its own address, so going back leads to the current one. */
 	const version = Number(useSearchParams().get("v")) || null;
-	const [sheet, setSheet] = useState<"more" | "history" | null>(null);
-	const [doc, setDoc] = useState<Doc | null>(null);
-	const [missing, setMissing] = useState(false);
-	// Kept in the store, so leaving the page does not lose what you wrote.
-	const draft = docDrafts.get(id) ?? null;
-	const setDraft = (next: DocDraft | null) => {
-		if (next) docDrafts.set(id, next);
-		else docDrafts.delete(id);
-		update();
-	};
-	const [history, setHistory] = useState<Array<DocRevision> | null>(null);
-	const [old, setOld] = useState<DocDraft | null>(null);
+	const [sheet, setSheet] = useState<"more" | "history" | "details" | "comments" | null>(null);
+	const [side, setSide] = useState<"history" | "comments" | null>(null);
+	const [history, setHistory] = useState<DocRevision[] | null>(null);
+	const [old, setOld] = useState<OldVersion | null>(null);
 	const [asking, setAsking] = useState(false);
+	const [openTalk, setOpenTalk] = useState<number | null>(null);
+	const [fresh, setFresh] = useState<Passage | null>(null);
+	const [lost, setLost] = useState<number[]>([]);
+	const [chosenMode, setChosenMode] = useState(keptMode);
+	const [heavy, setHeavy] = useState(false);
+	// A phone's screen is too small to read with a keyboard on it, so writing is a step of its own.
+	const [writing, setWriting] = useState(() => justMade === id);
+	useEffect(() => {
+		if (justMade === id) justMade = null;
+	}, [id]);
 
-	const load = async () => {
-		try {
-			const next = await api<Doc>("GET", `/docs/${id}`);
-			setDoc(next);
-			if (history) {
-				setHistory(await api("GET", `/docs/${id}/history`));
-			}
-		} catch (error) {
-			if (error instanceof ApiError && error.code === "not_found") {
-				setMissing(true);
-			} else {
-				throw error;
-			}
-		}
-	};
-	useEffect(() => void attempt(load), [id, docsVersion]);
+	const doc = session.server;
+	const rev = doc?.rev;
+	useEffect(() => {
+		if (!doc) return;
+		if (history) void openHistory();
+	}, [rev]);
+	useEffect(() => {
+		if (doc && tooHeavy(session.body)) setHeavy(true);
+	}, [doc === null]);
+	useEffect(() => {
+		if (heavy) showToast(t("docTooHeavy"));
+	}, [heavy]);
 
 	const openVersion = (rev: number) =>
 		attempt(async () => {
@@ -472,110 +484,217 @@ export function DocView({ id }: { id: number }) {
 	}, [version]);
 	const openHistory = () => attempt(async () => setHistory(await api("GET", `/docs/${id}/history`)));
 
-	const changed =
-		draft !== null &&
-		doc !== null &&
-		(draft.title !== doc.title ||
-			draft.body !== doc.body ||
-			draft.folder !== doc.folder ||
-			(draft.covers !== undefined && draft.covers !== doc.covers.join("\n")));
-	if (missing) {
+	const openComment = (talk: number | null) => {
+		setOpenTalk(talk);
+		if (talk === null) return;
+		if (phone) setSheet("comments");
+		else setSide("comments");
+	};
+	const startComment = (passage: Passage) => {
+		setFresh(passage);
+		if (phone) setSheet("comments");
+		else setSide("comments");
+	};
+	const setMode = (mode: Mode) => {
+		setChosenMode(mode);
+		localStorage.setItem(MODE, mode);
+	};
+	const keepLost = useCallback(
+		(next: number[]) => setLost((now) => (now.join() === next.join() ? now : next)),
+		[],
+	);
+
+	if (session.missing) {
 		return phone ? <Gone /> : <Empty title={t("noResults")} />;
 	}
 	if (!doc) {
 		return <div className="page">{phone && <Top back />}</div>;
 	}
 
-	const save = async (next: DocDraft) => {
-		setDoc(
-			await api<Doc>("PUT", `/docs/${id}`, {
-				baseRev: next.rev,
-				title: next.title,
-				body: next.body,
-				folder: next.folder,
-				...(next.covers === undefined ? {} : { covers: pathsIn(next.covers) }),
-			}),
-		);
-		setDraft(null);
-		setOld(null);
-	};
-	const conflict = draft !== null && draft.rev !== doc.rev;
+	const mode = heavy || tooHeavy(session.body) ? "markdown" : chosenMode;
+	const openCount = talks.filter(({ first }) => first.state === "open").length;
 	const shown = old ?? doc;
 	const archive = async (archived: boolean) => {
 		await api("POST", `/docs/${id}/archive`, { archived });
 	};
+	const stillTrue = () =>
+		void attempt(async () => {
+			await api("POST", `/docs/${id}/check`);
+			session.heard(doc.rev + 1);
+		});
+	const restore = async (from: OldVersion) => {
+		const { title, body, folder } = from;
+		await session.put({ title, body, folder, note: t("restoredVersion", { n: from.rev }) });
+		showToast(t("restoredVersion", { n: from.rev }));
+	};
 	const askCheck = asking && <AskCheck draft={t("docCheckDraft", { id })} onClose={() => setAsking(false)} />;
-	const stillTrue = () => void attempt(async () => setDoc(await api<Doc>("POST", `/docs/${id}/check`)));
+	const comments = (
+		<DocComments
+			id={id}
+			talks={talks}
+			open={openTalk}
+			onOpen={setOpenTalk}
+			fresh={fresh}
+			onDone={(made) => {
+				setFresh(null);
+				if (made) setOpenTalk(made);
+			}}
+			lost={mode === "visual" ? lost : []}
+			settle={() => session.sync()}
+		/>
+	);
+	const text = (editable: boolean) =>
+		old && tooHeavy(old.body) ? (
+			<pre className="raw">{old.body}</pre>
+		) : mode === "visual" || old ? (
+			<DocEditor
+				key={old ? `v${old.rev}` : "now"}
+				session={session}
+				fixed={old?.body}
+				editable={editable && !doc.archived}
+				talks={talks}
+				openTalk={openTalk}
+				onOpenTalk={openComment}
+				onComment={startComment}
+				others={others}
+				onMove={move}
+				onLost={keepLost}
+				onTooHeavy={() => setHeavy(true)}
+			/>
+		) : editable && !doc.archived ? (
+			<MarkdownArea session={session} />
+		) : (
+			<pre className="raw">{session.body}</pre>
+		);
+	const modes = !heavy && !doc.archived && (
+		<div className="segmented doc-modes" role="group" aria-label={t("docMode")}>
+			{(["visual", "markdown"] as const).map((one) => (
+				<button key={one} type="button" aria-pressed={one === mode} onClick={() => setMode(one)}>
+					{t(one === "visual" ? "docVisual" : "docMarkdown")}
+				</button>
+			))}
+		</div>
+	);
+	const status = <SaveStatus session={session} />;
+	const here = others.length > 0 && (
+		<span
+			className="here-now"
+			title={t("othersHere", { names: others.map((one) => nameOf(one.memberId)).join(", ") })}
+		>
+			{others.slice(0, 5).map(({ memberId }) => (
+				<Avatar key={memberId} member={memberById(memberId)} size="small" />
+			))}
+		</span>
+	);
+	const doubt = !old && !version && doc.outdated.length > 0 && (
+		<div className={phone ? "note doubt" : "note row"}>
+			<div className="grow">
+				<Changes changes={doc.outdated} />
+			</div>
+			<button type="button" className="small" title={t("docStillTrueHint")} onClick={stillTrue}>
+				{t("stillTrue")}
+			</button>
+			<button type="button" className="small" title={t("askCheck")} onClick={() => setAsking(true)}>
+				{t("askAgent")}
+			</button>
+		</div>
+	);
+	const details = sheet === "details" && (
+		<Details doc={doc} session={session} onClose={() => setSheet(null)} />
+	);
+	const more = sheet === "more" && (
+		<Choices
+			title={doc.title}
+			onClose={() => setSheet(null)}
+			items={[
+				{ icon: "folder", label: t("docDetails"), action: () => setSheet("details") },
+				{
+					icon: "chat",
+					label: t("askCheck"),
+					action: () => {
+						setSheet(null);
+						setAsking(true);
+					},
+				},
+				...(phone
+					? [
+							{
+								icon: "undo" as const,
+								label: t("history"),
+								action: () => {
+									setSheet("history");
+									void openHistory();
+								},
+							},
+						]
+					: []),
+				{
+					icon: "down",
+					label: t("downloadDoc"),
+					action: () => {
+						setSheet(null);
+						download({ title: shown.title, body: old?.body ?? session.body });
+					},
+				},
+				{
+					icon: "box",
+					label: t(doc.archived ? "unarchive" : "archive"),
+					action: () => {
+						setSheet(null);
+						void attempt(async () => {
+							await session.sync();
+							await archive(!doc.archived);
+							if (doc.archived) return session.heard(doc.rev + 1);
+							showToast(t("docArchived"), {
+								label: t("undo"),
+								act: () => void attempt(() => archive(false)),
+							});
+							if (phone) back();
+							else router.push(projectPath("/docs"));
+						});
+					},
+				},
+			]}
+		/>
+	);
 
-	if (phone && draft) {
-		const covered = pathsIn(draft.covers ?? "").length;
-		const about = [
-			draft.folder || t("unassigned"),
-			covered > 0 && (covered === 1 ? t("oneCovered") : t("coveredCount", { n: covered })),
-		];
+	if (phone && writing && !version) {
 		return (
 			<div className="page">
-				<Top back title={t("editDoc")} />
-				<div className="doc-edit" data-kept>
-					{conflict && (
-						<div className="note">
-							<p>{t("docConflict")}</p>
-							<div className="actions start">
-								<button
-									type="button"
-									onClick={() =>
-										void attempt(async () => {
-											await navigator.clipboard.writeText(draft.body);
-											showToast(t("copied"));
-										})
-									}
-								>
-									{t("copyMine")}
-								</button>
-								<button type="button" onClick={async () => (await mayDiscard()) && setDraft(draftOf(doc))}>
-									{t("loadTheirs")}
-								</button>
-							</div>
-						</div>
-					)}
-					<input
-						className="doc-title"
-						value={draft.title}
-						maxLength={LIMITS.title}
-						placeholder={t("docTitle")}
-						aria-label={t("docTitle")}
-						onChange={(event) => setDraft({ ...draft, title: event.currentTarget.value })}
-					/>
-					<details>
-						<summary>
-							<span className="grow">{about.filter(Boolean).join(" · ")}</span>
-							<Icon name="chevron" />
-						</summary>
-						<FolderField value={draft.folder} onChange={(folder) => setDraft({ ...draft, folder })} />
-						<CoversField value={draft.covers ?? ""} onChange={(covers) => setDraft({ ...draft, covers })} />
-					</details>
-					<textarea
-						className="doc-text"
-						value={draft.body}
-						maxLength={LIMITS.doc}
-						placeholder={t("docBody")}
-						aria-label={t("docBody")}
-						onChange={(event) => setDraft({ ...draft, body: event.currentTarget.value })}
-					/>
+				<CloseOnBack close={() => setWriting(false)} />
+				<Top back={() => setWriting(false)} title={t("editDoc")} sub={status}>
+					{here}
+				</Top>
+				<div className="scroll" data-kept>
+					<div className="doc-read doc-write">
+						<TitleField session={session} />
+						{text(true)}
+					</div>
 				</div>
 				<div className="bottom-bar">
-					<button type="button" onClick={async () => (!changed || (await mayDiscard())) && setDraft(null)}>
-						{t("cancel")}
-					</button>
+					{modes}
 					<button
 						type="button"
 						className="primary"
-						disabled={conflict || !draft.title.trim()}
-						onClick={() => void attempt(() => save(draft))}
+						onClick={() => {
+							void session.sync();
+							setWriting(false);
+						}}
 					>
-						{t("save")}
+						{t("doneEditing")}
 					</button>
 				</div>
+				{sheet === "comments" && (
+					<Dialog
+						title={t("comments")}
+						onClose={() => {
+							setSheet(null);
+							setFresh(null);
+						}}
+					>
+						{comments}
+					</Dialog>
+				)}
 			</div>
 		);
 	}
@@ -584,28 +703,24 @@ export function DocView({ id }: { id: number }) {
 		const loading = version !== null && old === null;
 		return (
 			<div className="page">
-				<Top back title={shown.title} sub={version && t("version", { n: version })} />
+				<Top back title={shown.title} sub={version && t("version", { n: version })}>
+					{here}
+				</Top>
 				<div className="scroll">
 					{!loading && (
 						<article className="doc-read">
 							{!version && (
 								<p className="muted">
-									{doc.folder && `${doc.folder} · `}
+									{doc.folder && `${doc.folder} � `}
 									{t("editedBy", { name: nameOf(doc.updatedBy), time: ago(doc.updatedAt) })}
 								</p>
 							)}
-							{!version && doc.outdated.length > 0 && (
-								<div className="note doubt">
-									<Changes changes={doc.outdated} />
-									<button type="button" className="small" onClick={stillTrue}>
-										{t("stillTrue")}
-									</button>
-									<button type="button" className="small" onClick={() => setAsking(true)}>
-										{t("askAgent")}
-									</button>
-								</div>
+							{doubt}
+							{shown.body.trim() || (!old && session.body.trim()) ? (
+								text(false)
+							) : (
+								<p className="muted">{t("emptyDoc")}</p>
 							)}
-							{shown.body ? <Markdown source={shown.body} /> : <p className="muted">{t("emptyDoc")}</p>}
 							{!version && doc.covers.length > 0 && (
 								<p className="muted covers">
 									{t("docCovers")} {doc.covers.join(", ")}
@@ -625,8 +740,7 @@ export function DocView({ id }: { id: number }) {
 							disabled={!old}
 							onClick={() =>
 								void attempt(async () => {
-									await save({ ...old!, rev: doc.rev });
-									showToast(t("restoredVersion", { n: version }));
+									await restore(old!);
 									back();
 								})
 							}
@@ -636,8 +750,22 @@ export function DocView({ id }: { id: number }) {
 					</div>
 				) : (
 					<div className="bottom-bar">
-						<button type="button" className="primary" onClick={() => setDraft(draftOf(doc))}>
+						<button
+							type="button"
+							className="primary"
+							disabled={doc.archived}
+							onClick={() => setWriting(true)}
+						>
 							{t("edit")}
+						</button>
+						<button
+							type="button"
+							className="square"
+							aria-label={t("seeComments", { n: openCount })}
+							onClick={() => setSheet("comments")}
+						>
+							<Icon name="chat" />
+							{openCount > 0 && <span className="count">{openCount}</span>}
 						</button>
 						<button
 							type="button"
@@ -650,53 +778,18 @@ export function DocView({ id }: { id: number }) {
 					</div>
 				)}
 				{askCheck}
-				{sheet === "more" && (
-					<Choices
-						title={doc.title}
-						onClose={() => setSheet(null)}
-						items={[
-							{
-								icon: "chat",
-								label: t("askCheck"),
-								action: () => {
-									setSheet(null);
-									setAsking(true);
-								},
-							},
-							{
-								icon: "undo",
-								label: t("history"),
-								action: () => {
-									setSheet("history");
-									void openHistory();
-								},
-							},
-							{
-								icon: "down",
-								label: t("downloadDoc"),
-								action: () => {
-									setSheet(null);
-									download(doc);
-								},
-							},
-							{
-								icon: "box",
-								label: t(doc.archived ? "unarchive" : "archive"),
-								action: () => {
-									setSheet(null);
-									void attempt(async () => {
-										await archive(!doc.archived);
-										if (doc.archived) return;
-										showToast(t("docArchived"), {
-											label: t("undo"),
-											act: () => void attempt(() => archive(false)),
-										});
-										back();
-									});
-								},
-							},
-						]}
-					/>
+				{more}
+				{details}
+				{sheet === "comments" && (
+					<Dialog
+						title={t("comments")}
+						onClose={() => {
+							setSheet(null);
+							setFresh(null);
+						}}
+					>
+						{comments}
+					</Dialog>
 				)}
 				{sheet === "history" && (
 					<Dialog title={t("history")} className="choices" onClose={() => setSheet(null)}>
@@ -719,7 +812,7 @@ export function DocView({ id }: { id: number }) {
 											</span>
 											<span className="line-text wrap">
 												{nameOf(revision.authorId)}, {ago(revision.createdAt)}
-												{revision.note && ` · ${revision.note}`}
+												{revision.note && ` � ${revision.note}`}
 											</span>
 										</span>
 										{revision.rev === doc.rev && <Icon name="check" />}
@@ -736,6 +829,8 @@ export function DocView({ id }: { id: number }) {
 	return (
 		<div className="page">
 			{askCheck}
+			{more}
+			{details}
 			<header className="page-head row">
 				<button
 					type="button"
@@ -747,184 +842,247 @@ export function DocView({ id }: { id: number }) {
 					<Icon name="back" />
 				</button>
 				<p className="grow muted" title={fullDate(doc.updatedAt)}>
-					{t("editedBy", { name: nameOf(doc.updatedBy), time: ago(doc.updatedAt) })}
+					{session.status === "saved"
+						? t("editedBy", { name: nameOf(doc.updatedBy), time: ago(doc.updatedAt) })
+						: status}
 				</p>
-				{draft ? (
-					<>
-						<button
-							type="button"
-							className="quiet"
-							onClick={async () => (!changed || (await mayDiscard())) && setDraft(null)}
-						>
-							{t("cancel")}
-						</button>
-						<button
-							type="button"
-							className="primary"
-							disabled={conflict || !draft.title.trim()}
-							onClick={() => void attempt(() => save(draft))}
-						>
-							{t("save")}
-						</button>
-					</>
-				) : (
-					<>
-						{/* When something changed, the button is next to what did. */}
-						{doc.outdated.length === 0 && (
-							<button type="button" className="quiet" title={t("askCheck")} onClick={() => setAsking(true)}>
-								{t("askAgent")}
-							</button>
-						)}
-						<button
-							type="button"
-							className="quiet"
-							onClick={() =>
-								void attempt(async () => {
-									await archive(!doc.archived);
-									if (!doc.archived) {
-										router.push(projectPath("/docs"));
-									}
-								})
-							}
-						>
-							{t(doc.archived ? "unarchive" : "archive")}
-						</button>
-						<button
-							type="button"
-							className="quiet"
-							aria-expanded={history !== null}
-							onClick={() => {
-								setOld(null);
-								if (history) {
-									setHistory(null);
-								} else {
-									void openHistory();
-								}
-							}}
-						>
-							{t("history")}
-						</button>
-						<button
-							type="button"
-							className="primary"
-							onClick={() => {
-								setOld(null);
-								setDraft(draftOf(doc));
-							}}
-						>
-							{t("edit")}
-						</button>
-					</>
-				)}
+				{here}
+				{!old && modes}
+				<button
+					type="button"
+					className="quiet"
+					title={t("comments")}
+					aria-label={t("seeComments", { n: openCount })}
+					aria-expanded={side === "comments"}
+					onClick={() => {
+						setOld(null);
+						setSide(side === "comments" ? null : "comments");
+					}}
+				>
+					<Icon name="chat" />
+					{openCount > 0 && openCount}
+				</button>
+				<button
+					type="button"
+					className="quiet square"
+					title={t("history")}
+					aria-label={t("history")}
+					aria-expanded={side === "history"}
+					onClick={() => {
+						setOld(null);
+						setSide(side === "history" ? null : "history");
+						if (side !== "history") void openHistory();
+					}}
+				>
+					<Icon name="history" />
+				</button>
+				<button
+					type="button"
+					className="quiet square"
+					title={t("moreActions")}
+					aria-label={t("moreActions")}
+					onClick={() => setSheet("more")}
+				>
+					<Icon name="dots" />
+				</button>
 			</header>
 			<div className="doc-layout">
 				<div className="scroll">
 					<div className="column doc" data-kept>
-						{conflict && (
-							<div className="note row">
-								<p className="grow">{t("docConflict")}</p>
-								<button type="button" onClick={() => setDraft(draftOf(doc))}>
-									{t("loadLatest")}
-								</button>
-							</div>
-						)}
-						{!old && doc.outdated.length > 0 && (
-							<div className="note row">
-								<p className="grow">
-									<Changes changes={doc.outdated} />
-								</p>
-								{!draft && (
-									<>
-										<button type="button" title={t("docStillTrueHint")} onClick={stillTrue}>
-											{t("stillTrue")}
-										</button>
-										<button type="button" title={t("askCheck")} onClick={() => setAsking(true)}>
-											{t("askAgent")}
-										</button>
-									</>
-								)}
-							</div>
-						)}
+						{doubt}
 						{old && (
 							<div className="note row">
 								<p className="grow">{t("viewingVersion", { n: old.rev })}</p>
 								<button type="button" className="quiet" onClick={() => setOld(null)}>
 									{t("backToCurrent")}
 								</button>
-								<button type="button" onClick={() => void attempt(() => save({ ...old, rev: doc.rev }))}>
+								<button
+									type="button"
+									onClick={() =>
+										void attempt(async () => {
+											await restore(old);
+											setOld(null);
+										})
+									}
+								>
 									{t("restore")}
 								</button>
 							</div>
 						)}
-						{draft ? (
-							<>
-								<input
-									className="doc-title"
-									value={draft.title}
-									maxLength={LIMITS.title}
-									aria-label={t("docTitle")}
-									onChange={(event) => setDraft({ ...draft, title: event.currentTarget.value })}
-								/>
-								<FolderField value={draft.folder} onChange={(folder) => setDraft({ ...draft, folder })} />
-								<CoversField
-									value={draft.covers ?? ""}
-									onChange={(covers) => setDraft({ ...draft, covers })}
-								/>
-								<textarea
-									className="doc-body"
-									value={draft.body}
-									maxLength={LIMITS.doc}
-									placeholder={t("docBody")}
-									aria-label={t("docBody")}
-									onChange={(event) => setDraft({ ...draft, body: event.currentTarget.value })}
-								/>
-							</>
-						) : (
-							<>
-								<div className="row">
-									<h1 className="doc-title grow">{shown.title}</h1>
-									{shown.folder && <span className="folder-tag">{shown.folder}</span>}
-									<button className="quiet doc-export" type="button" onClick={() => download(shown)}>
-										{t("downloadDoc")}
-									</button>
-								</div>
-								{!old && doc.covers.length > 0 && (
-									<p className="muted covers">
-										{t("docCovers")} {doc.covers.join(", ")}
-									</p>
-								)}
-								{shown.body ? <Markdown source={shown.body} /> : <p className="muted">{t("emptyDoc")}</p>}
-							</>
+						<div className="row doc-head">
+							{old || doc.archived ? (
+								<h1 className="doc-title grow">{shown.title}</h1>
+							) : (
+								<TitleField session={session} />
+							)}
+							{!old && (
+								<button
+									type="button"
+									className="folder-tag"
+									title={t("docDetails")}
+									onClick={() => setSheet("details")}
+								>
+									{doc.folder || t("unassigned")}
+								</button>
+							)}
+						</div>
+						{!old && doc.covers.length > 0 && (
+							<p className="muted covers">
+								{t("docCovers")} {doc.covers.join(", ")}
+							</p>
 						)}
+						{text(true)}
 					</div>
 				</div>
-				{history && !draft && (
+				{side && (
 					<>
 						<BarEdge name="history" canFold={false} />
-						<aside className="history" aria-label={t("history")}>
-							<ul>
-								{history.map((revision) => (
-									<li key={revision.rev}>
-										<button
-											type="button"
-											aria-current={(old?.rev ?? doc.rev) === revision.rev}
-											onClick={() =>
-												revision.rev === doc.rev ? setOld(null) : void openVersion(revision.rev)
-											}
-										>
-											<span className="strong">{t("version", { n: revision.rev })}</span>
-											<span className="muted">
-												{nameOf(revision.authorId)}, {ago(revision.createdAt)}
-											</span>
-											{revision.note && <span>{revision.note}</span>}
-										</button>
-									</li>
-								))}
-							</ul>
+						<aside className="history" aria-label={t(side)}>
+							{side === "comments" ? (
+								comments
+							) : (
+								<ul>
+									{history?.map((revision) => (
+										<li key={revision.rev}>
+											<button
+												type="button"
+												aria-current={(old?.rev ?? doc.rev) === revision.rev}
+												onClick={() =>
+													revision.rev === doc.rev ? setOld(null) : void openVersion(revision.rev)
+												}
+											>
+												<span className="strong">{t("version", { n: revision.rev })}</span>
+												<span className="muted">
+													{nameOf(revision.authorId)}, {ago(revision.createdAt)}
+												</span>
+												{revision.note && <span>{revision.note}</span>}
+											</button>
+										</li>
+									))}
+								</ul>
+							)}
 						</aside>
 					</>
 				)}
 			</div>
 		</div>
+	);
+}
+
+function SaveStatus({ session: { status } }: { session: DocSession }) {
+	const label = status === "saved" ? "saved" : status === "saving" ? "saving" : "notSaved";
+	return (
+		<span role="status" className={status === "failed" ? "danger" : ""}>
+			{t(label)}
+		</span>
+	);
+}
+
+/** Saved once you leave it, since each title has to be unique. */
+function TitleField({ session }: { session: DocSession }) {
+	const now = session.server!.title;
+	const [title, setTitle] = useState(now);
+	const [known, setKnown] = useState(now);
+	if (known !== now) {
+		// Someone else changed it.
+		setKnown(now);
+		setTitle(now);
+	}
+	const save = () => {
+		const next = title.trim();
+		if (!next || next === now) return setTitle(now);
+		void attempt(() => session.put({ title: next })).then((done) => !done && setTitle(session.server!.title));
+	};
+	const latest = useRef(save);
+	latest.current = save;
+	useEffect(() => () => latest.current(), []);
+	return (
+		<input
+			className="doc-title grow"
+			value={title}
+			maxLength={LIMITS.title}
+			placeholder={t("docTitle")}
+			aria-label={t("docTitle")}
+			onChange={(event) => setTitle(event.currentTarget.value)}
+			onBlur={save}
+			onKeyDown={(event) => {
+				if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+					event.currentTarget.blur();
+					document.querySelector<HTMLElement>(".doc-editor .ProseMirror, .doc-body")?.focus();
+				}
+			}}
+		/>
+	);
+}
+
+/** The source itself. When someone else's changes come in, the cursor stays on the same words. */
+function MarkdownArea({ session }: { session: DocSession }) {
+	const area = useRef<HTMLTextAreaElement>(null);
+	const spot = useRef<[number, number] | null>(null);
+	useLayoutEffect(() => {
+		session.editor = {
+			show: (next) => {
+				const { value, selectionStart, selectionEnd } = area.current!;
+				let start = 0;
+				while (start < value.length && value[start] === next[start]) start++;
+				let end = 0;
+				while (end < Math.min(value.length, next.length) - start && value.at(-1 - end) === next.at(-1 - end))
+					end++;
+				const moved = (at: number) =>
+					at <= start
+						? at
+						: Math.max(start, at >= value.length - end ? at + next.length - value.length : start);
+				spot.current = [moved(selectionStart), moved(selectionEnd)];
+			},
+			anchors: () => [],
+		};
+		return () => {
+			session.editor = null;
+		};
+	}, [session]);
+	useLayoutEffect(() => {
+		if (spot.current) area.current!.setSelectionRange(...spot.current);
+		spot.current = null;
+	}, [session.body]);
+	return (
+		<textarea
+			ref={area}
+			className="doc-body"
+			value={session.body}
+			maxLength={LIMITS.doc}
+			placeholder={t("docBody")}
+			aria-label={t("docBody")}
+			onChange={(event) => session.write(event.currentTarget.value)}
+		/>
+	);
+}
+
+function Details(props: { doc: Doc; session: DocSession; onClose: () => void }) {
+	const { doc, session, onClose } = props;
+	const [folder, setFolder] = useState(doc.folder);
+	const [covers, setCovers] = useState(doc.covers.join("\n"));
+	return (
+		<Dialog title={t("docDetails")} onClose={onClose}>
+			<form
+				onSubmit={(event) => {
+					event.preventDefault();
+					void attempt(async () => {
+						await session.put({ folder: folder.trim(), covers: pathsIn(covers) });
+						onClose();
+					});
+				}}
+			>
+				<FolderField value={folder} onChange={setFolder} />
+				<CoversField value={covers} onChange={setCovers} />
+				<div className="actions">
+					<button type="button" className="quiet" onClick={onClose}>
+						{t("cancel")}
+					</button>
+					<button type="submit" className="primary">
+						{t("save")}
+					</button>
+				</div>
+			</form>
+		</Dialog>
 	);
 }

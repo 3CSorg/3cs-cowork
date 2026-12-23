@@ -68,7 +68,7 @@ it("keeps what was being written in each project", () => {
 	};
 	const none = { replies: new Map(), docDrafts: new Map() };
 	const reply = { id: 7, body: "Friday?" } as Message;
-	const docDraft = { title: "Plan", body: "Soon" } as never;
+	const docDraft = { was: "Now", body: "Soon" };
 	keepDrafts(store, "a", {
 		drafts: new Map([
 			[1, "Hello"],

@@ -178,6 +178,22 @@ type DocRevision struct {
 	CreatedAt int64  `json:"createdAt"`
 }
 
+// DocComment is on a passage of a doc, or answers another one. With a replacement, it suggests a change.
+type DocComment struct {
+	ID       int64  `json:"id"`
+	ParentID *int64 `json:"parentId"`
+	// The passage, and the text just before it.
+	Quote  string `json:"quote"`
+	Before string `json:"before"`
+
+	AuthorID int64  `json:"authorId"`
+	Body     string `json:"body"`
+	// The Markdown a suggestion puts in place of the quote, which is Markdown too then.
+	Replacement *string `json:"replacement"`
+	State       string  `json:"state"` // "open", "resolved", "accepted" or "refused"
+	CreatedAt   int64   `json:"createdAt"`
+}
+
 type DocText struct {
 	Title  string `json:"title"`
 	Body   string `json:"body"`

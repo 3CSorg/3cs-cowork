@@ -629,7 +629,12 @@ func (b *toolbox) documents() {
 			if err != nil {
 				return "", c.suggestDocs(err)
 			}
-			return c.passage(doc, in.Find, in.Offset)
+			page, err := c.passage(doc, in.Find, in.Offset)
+			if err != nil {
+				return "", err
+			}
+			comments, err := c.describeDocComments(doc.ID)
+			return page + comments, err
 		})
 
 	type createInput struct {
@@ -638,7 +643,7 @@ func (b *toolbox) documents() {
 		Body   string   `json:"body"`
 		Covers []string `json:"covers,omitempty" jsonschema:"Files or folders this doc describes, from the root of the repo, such as \"server/hub.go\" or \"web\". People and agents are told when a push changes them."`
 	}
-	add(b, "create_doc", "Create a doc", "Creates a shared doc in Markdown. Search first: editing an existing doc beats making a second one. Set covers when it describes code.",
+	add(b, "create_doc", "Create a doc", "Creates a shared doc in Markdown. A line with only ![Home](mockup:3#home) shows that screen of mockup 3, always up to date; leave out #home for the first one. Search first: editing an existing doc beats making a second one. Set covers when it describes code.",
 		writes, limits{"covers": maxItems(maxCovers)}, func(c *session, in createInput) (string, error) {
 			title, err := singleLine(in.Title, maxTitle, true)
 			if err != nil {
@@ -701,6 +706,7 @@ func (b *toolbox) documents() {
 			doc, err = c.saveDoc(c.agent, in.DocID, in.Version, edit)
 			return sprintf("Saved doc:%d, version %d.", doc.ID, doc.Rev), err
 		})
+	b.docTalk()
 }
 
 // passage returns up to 12,000 characters of a doc. Offsets count UTF-16 units.

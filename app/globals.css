@@ -2515,8 +2515,9 @@ dialog.emoji-picker {
 	overflow-wrap: anywhere;
 }
 .doc-body {
-	min-height: 50vh;
+	min-height: 60vh;
 	flex: 1;
+	field-sizing: content;
 	font:
 		0.9rem/1.6 ui-monospace,
 		"SF Mono",
@@ -2525,15 +2526,345 @@ dialog.emoji-picker {
 	resize: none;
 }
 /* Written where it is read: the title and the text have no box of their own. */
-.doc > :is(input.doc-title, .doc-body) {
-	padding-inline: 0;
+.doc-body,
+input.doc-title {
+	min-width: 0;
+	padding: 0;
+	border: 0;
 	border-radius: 0;
 	background: none;
 	outline: none;
 }
+.doc-head {
+	align-items: baseline;
+}
+button.folder-tag {
+	flex: none;
+	min-height: 0;
+	border: 0;
+}
 .doc .md :is(h1, h2) {
 	font-size: 1.4rem;
 	letter-spacing: -0.02em;
+}
+.doc .md h1 {
+	font-size: 1.7rem;
+}
+.doc .md h3 {
+	font-size: 1.15rem;
+}
+.raw {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.doc-modes {
+	flex: none;
+}
+.here-now {
+	display: flex;
+	flex: none;
+}
+.here-now .avatar + .avatar {
+	margin-inline-start: -6px;
+	box-shadow: 0 0 0 2px var(--panel);
+}
+
+/* The visual editor. */
+.doc-editor {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 14px;
+}
+.doc-page {
+	position: relative;
+	display: grid;
+	flex: 1;
+}
+.doc-page > :first-child {
+	display: grid;
+	min-width: 0;
+}
+.ProseMirror {
+	min-width: 0;
+	outline: none;
+	white-space: pre-wrap;
+	white-space: break-spaces;
+	font-variant-ligatures: none;
+}
+.editable .ProseMirror {
+	min-height: 50vh;
+	padding-bottom: 80px;
+	caret-color: var(--accent);
+}
+.ProseMirror pre {
+	white-space: pre-wrap;
+}
+.ProseMirror table {
+	display: table;
+	max-width: 100%;
+}
+.ProseMirror :is(th, td) {
+	position: relative;
+	min-width: 56px;
+	text-align: start;
+	vertical-align: top;
+}
+.ProseMirror :is(th, td)[align="center"] {
+	text-align: center;
+}
+.ProseMirror :is(th, td)[align="right"] {
+	text-align: end;
+}
+.ProseMirror th {
+	background: var(--side);
+}
+.ProseMirror .selectedCell {
+	background: var(--accent-soft);
+}
+.ProseMirror li > * + * {
+	margin-top: 0.35em;
+}
+.ProseMirror li.tick {
+	display: flex;
+	align-items: start;
+	gap: 9px;
+	margin-inline-start: -1.5em;
+	list-style: none;
+}
+.ProseMirror li.tick > input {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin: 4px 0 0;
+}
+.ProseMirror li.tick > div {
+	min-width: 0;
+	flex: 1;
+}
+.ProseMirror li.tick:has(> input:checked) > div {
+	color: var(--muted);
+	text-decoration: line-through;
+}
+.ProseMirror .ProseMirror-selectednode {
+	border-radius: var(--radius);
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+.ProseMirror-gapcursor {
+	position: relative;
+	display: none;
+	pointer-events: none;
+}
+.ProseMirror-gapcursor::after {
+	position: absolute;
+	top: -2px;
+	display: block;
+	width: 20px;
+	border-top: 1px solid var(--text);
+	content: "";
+}
+.ProseMirror-focused .ProseMirror-gapcursor {
+	display: block;
+}
+.editable .hint-line::before {
+	float: inline-start;
+	height: 0;
+	color: var(--muted);
+	content: attr(data-hint);
+	pointer-events: none;
+}
+.commented {
+	background: var(--warn-soft);
+	box-shadow: 0 2px 0 var(--warn-dot);
+	cursor: pointer;
+}
+.commented.suggested {
+	background: var(--accent-soft);
+	box-shadow: 0 2px 0 var(--accent);
+}
+.commented.open {
+	background: color-mix(in srgb, var(--warn-dot) 34%, transparent);
+}
+.commented.suggested.open {
+	background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.cursor-of {
+	position: relative;
+	margin-inline: -1px;
+	border-inline-start: 2px solid var(--accent);
+	pointer-events: none;
+}
+.cursor-of > span {
+	position: absolute;
+	bottom: 100%;
+	left: -2px;
+	z-index: 2;
+	padding: 0 6px;
+	border-radius: 6px 6px 6px 0;
+	background: var(--fill);
+	color: var(--on-fill);
+	font: 600 11px/17px var(--font);
+	white-space: nowrap;
+}
+.embed img {
+	display: block;
+	max-width: 100%;
+	max-height: 70vh;
+	border-radius: var(--radius);
+}
+.live-mockup {
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: 16px 16px 6px 16px;
+	background: var(--side);
+	white-space: normal;
+}
+.live-mockup > .thumbnail {
+	margin: 16px auto;
+}
+.live-mockup > p {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 9px 14px;
+	border-top: 1px solid var(--border);
+	background: var(--panel);
+	font-size: 0.93rem;
+}
+.live-mockup > p > .icon {
+	width: 18px;
+	height: 18px;
+	color: var(--muted);
+}
+.doc-bar {
+	position: sticky;
+	top: 0;
+	z-index: 5;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px;
+	padding: 5px 0;
+	border-block: 1px solid var(--border);
+	background: var(--panel);
+}
+.doc-bar :is(button, select, input) {
+	min-height: 32px;
+	border: 0;
+	font-size: 0.93rem;
+}
+.doc-bar .square {
+	width: 30px;
+	height: 32px;
+}
+.doc-bar select {
+	width: 120px;
+	padding-block: 0;
+	background-color: transparent;
+}
+.doc-bar .lang {
+	width: 110px;
+	padding: 0 8px;
+	background: var(--side);
+}
+.doc-bar > i {
+	width: 1px;
+	height: 18px;
+	flex: none;
+	margin-inline: 3px;
+	background: var(--border);
+}
+.doc-bar .numbers {
+	font-size: 0.85rem;
+	font-weight: 700;
+}
+.table-tools {
+	display: flex;
+	flex-basis: 100%;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px;
+	padding-top: 4px;
+	border-top: 1px solid var(--border);
+}
+:is(.doc-bar, .floating) [aria-pressed="true"] {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+.floating {
+	position: absolute;
+	z-index: 6;
+	display: flex;
+	width: max-content;
+	max-width: min(100%, 420px);
+	align-items: center;
+	gap: 2px;
+	padding: 4px;
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	background: var(--raised);
+	box-shadow: var(--shadow);
+	font-size: 0.93rem;
+}
+.floating > a {
+	overflow: hidden;
+	padding-inline: 8px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.slash {
+	width: 250px;
+	max-height: 320px;
+	overflow: auto;
+}
+.slash li {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 7px 10px;
+	border-radius: 8px;
+	cursor: pointer;
+}
+.slash li:is(:hover, [aria-selected="true"]) {
+	background: var(--accent-soft);
+}
+.slash .icon {
+	width: 18px;
+	height: 18px;
+	color: var(--muted);
+}
+.comment-top > .muted {
+	flex: none;
+	font-size: 0.87rem;
+}
+.passage {
+	display: -webkit-box;
+	overflow: hidden;
+	padding-inline-start: 8px;
+	border-inline-start: 2px solid var(--warn-dot);
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	text-align: start;
+	white-space: pre-line;
+}
+.difference {
+	max-height: 260px;
+	overflow: auto;
+	padding: 8px 10px;
+	border-radius: 8px;
+	background: var(--side);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.difference del {
+	background: var(--danger-soft);
+	color: var(--danger);
+}
+.difference ins {
+	background: var(--ok-soft);
+	color: var(--ok);
+	text-decoration: none;
 }
 .history {
 	width: min(var(--bar-history, 250px), 45vw);
@@ -2543,7 +2874,7 @@ dialog.emoji-picker {
 	border-inline-start: 1px solid var(--border);
 	background: var(--side);
 }
-.history button {
+.history > ul button {
 	display: grid;
 	width: 100%;
 	padding: 8px 10px;
@@ -2552,7 +2883,7 @@ dialog.emoji-picker {
 	text-align: start;
 	white-space: normal;
 }
-.history button:is(:hover, [aria-current="true"]) {
+.history > ul button:is(:hover, [aria-current="true"]) {
 	background: var(--accent-soft);
 }
 
@@ -2913,11 +3244,13 @@ dialog.emoji-picker {
 }
 .comments {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 10px;
 	margin-bottom: 16px;
 }
 .comments article {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 8px;
 	padding: 10px;
 	border: 1px solid var(--border);
@@ -2928,6 +3261,8 @@ dialog.emoji-picker {
 }
 .comment-top {
 	display: flex;
+	align-items: start;
+	gap: 10px;
 	justify-content: space-between;
 	padding: 0;
 }
@@ -5143,63 +5478,52 @@ dialog.task-form {
 	.doc-read .md :is(h1, h2, h3) + :is(ul, ol) {
 		margin-top: 6px;
 	}
-	.doc-edit {
+	.doc-write {
 		display: flex;
-		min-height: 0;
-		flex: 1;
+		min-height: 100%;
 		flex-direction: column;
-		overflow: auto;
-		overscroll-behavior: contain;
+		padding-bottom: 0;
 	}
-	.doc-edit .note {
-		margin: 10px var(--edge) 0;
+	.doc-write > .doc-title {
+		flex: none;
+		font-size: 24px;
 	}
-	.doc-edit .note .actions {
-		margin-top: 10px;
+	/* Next to the keyboard, where the thumbs are. */
+	.doc-write .doc-bar {
+		top: auto;
+		bottom: 0;
+		order: 1;
+		flex-wrap: nowrap;
+		margin-inline: calc(-1 * var(--edge));
+		padding: 4px var(--edge);
+		overflow-x: auto;
+		border-bottom: 0;
+		background: var(--bg);
 	}
-	.doc-edit > :is(input, textarea) {
-		padding: 10px var(--edge);
+	.doc-write .doc-bar :is(.square, button) {
+		min-width: 40px;
+		height: 40px;
+		flex: none;
+	}
+	.doc-write .table-tools {
+		flex: none;
+		flex-wrap: nowrap;
+		padding: 0;
 		border: 0;
-		border-radius: 0;
-		outline: none;
-		background: none;
 	}
-	.doc-edit > .doc-title {
-		flex: none;
-		font-size: 20px;
-	}
-	.doc-edit > details {
-		flex: none;
-		margin-inline: var(--edge);
-		border-block: 1px solid var(--border);
-	}
-	.doc-edit > details[open] {
-		padding-bottom: 16px;
-	}
-	.doc-edit summary {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-height: 44px;
-		color: var(--muted);
-		font-size: 14px;
-		list-style: none;
-	}
-	.doc-edit summary::-webkit-details-marker {
-		display: none;
-	}
-	.doc-edit summary .icon {
-		width: 18px;
-		height: 18px;
-	}
-	.doc-edit [open] > summary .icon {
-		rotate: 180deg;
-	}
-	.doc-edit > .doc-text {
-		min-height: 160px;
+	.doc-write .doc-modes {
 		flex: 1;
+	}
+	.doc-write .doc-body {
 		line-height: 24px;
-		resize: none;
+	}
+	.bottom-bar .square {
+		position: relative;
+	}
+	.bottom-bar .square .count {
+		position: absolute;
+		top: 2px;
+		right: 2px;
 	}
 
 	.mockup-title {

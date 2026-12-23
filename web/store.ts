@@ -39,15 +39,10 @@ interface Thread {
 	more: boolean;
 }
 
-/** An unsaved edit of a doc. */
+/** Text of a doc that is not saved yet, and the text it started from. */
 export interface DocDraft {
-	folder: string;
-	title: string;
+	was: string;
 	body: string;
-	/** One path per line. Old versions have none: restoring one keeps the current list. */
-	covers?: string;
-	/** The version the edit started from. */
-	rev: number;
 }
 
 /** A notice, with at most one thing to do about it. */
@@ -65,6 +60,11 @@ interface State {
 	threads: Map<number, Thread>;
 	/** Bumped when any doc changes, so lists and open docs refresh. */
 	docsVersion: number;
+	/** The latest version heard of for each doc, and a number that grows when its comments change. */
+	docRevs: Map<number, number>;
+	docComments: Map<number, number>;
+	/** Who has each doc open, where their cursor is, and when they last said so. */
+	docHere: Map<number, Map<number, { at: number | null; seen: number }>>;
 	/** Bumped when any mockup changes, and the latest version heard of for each. */
 	mockupsVersion: number;
 	mockupRevs: Map<number, number>;
@@ -98,6 +98,9 @@ export const state: State = {
 	boot: null,
 	threads: new Map(),
 	docsVersion: 0,
+	docRevs: new Map(),
+	docComments: new Map(),
+	docHere: new Map(),
 	mockupsVersion: 0,
 	mockupRevs: new Map(),
 	mockupComments: new Map(),
@@ -378,6 +381,9 @@ export function signedOut(): void {
 		docFolder: null,
 		boot: null,
 		threads: new Map(),
+		docRevs: new Map(),
+		docComments: new Map(),
+		docHere: new Map(),
 		mockupRevs: new Map(),
 		mockupComments: new Map(),
 		clipboard: null,
@@ -519,8 +525,19 @@ function apply(event: HubEvent): void {
 			break;
 		case "doc":
 			state.docsVersion += 1;
+			state.docRevs.set(event.doc.id, event.doc.rev);
 			refreshAnswers();
 			break;
+		case "docComments":
+			state.docComments.set(event.id, (state.docComments.get(event.id) ?? 0) + 1);
+			break;
+		case "docHere": {
+			const here = state.docHere.get(event.id) ?? new Map();
+			if (event.left) here.delete(event.memberId);
+			else here.set(event.memberId, { at: event.at, seen: Date.now() });
+			state.docHere.set(event.id, here);
+			break;
+		}
 		case "mockup":
 			state.mockupsVersion += 1;
 			state.mockupRevs.set(event.id, event.rev);
@@ -552,11 +569,17 @@ function apply(event: HubEvent): void {
 	update();
 }
 
+let answersTimer = 0;
+
 /** A saved doc or a push can make answers out of date. The server knows which. */
 function refreshAnswers(): void {
-	for (const [roomId, thread] of state.threads) {
-		if (thread.list.some((m) => m.sources.length > 0)) void loadMessages(roomId).catch(() => {});
-	}
+	// A doc is saved again and again while someone types.
+	clearTimeout(answersTimer);
+	answersTimer = window.setTimeout(() => {
+		for (const [roomId, thread] of state.threads) {
+			if (thread.list.some((m) => m.sources.length > 0)) void loadMessages(roomId).catch(() => {});
+		}
+	}, 2000);
 }
 
 export function addRoom(room: Room): void {

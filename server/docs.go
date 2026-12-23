@@ -83,6 +83,10 @@ type docEdit struct {
 	// nil keeps what the doc has.
 	folder *string
 	covers *[]string
+	// Someone is typing, and the editor saves as they go.
+	live bool
+	// Where comments are now, as the text they are on can change.
+	anchors []docAnchor
 }
 
 func (t *tx) createDoc(author Member, doc docEdit) (Doc, error) {
@@ -102,7 +106,7 @@ func (t *tx) createDoc(author Member, doc docEdit) (Doc, error) {
 			return Doc{}, err
 		}
 	}
-	return t.saved(id, author, "")
+	return t.saved(id, author, docEdit{})
 }
 
 // saveDoc saves a new version. It refuses if someone else saved since baseRev, so no edit is lost.
@@ -116,6 +120,7 @@ func (t *tx) saveDoc(author Member, id, baseRev int64, next docEdit) (Doc, error
 			return doc, err
 		}
 	}
+	t.moveAnchors(id, next.anchors)
 	folder := doc.Folder
 	if next.folder != nil {
 		folder = *next.folder
@@ -137,13 +142,24 @@ func (t *tx) saveDoc(author Member, id, baseRev int64, next docEdit) (Doc, error
 	t.exec("UPDATE docs SET title = ?, body = ?, folder = ?, rev = rev + 1, updated_by = ?, updated_at = ? WHERE id = ?",
 		next.title, next.body, folder, author.ID, now(), id)
 	t.exec("UPDATE docs_fts SET title = ?, body = ? WHERE rowid = ?", next.title, next.body, id)
-	return t.saved(id, author, next.note)
+	return t.saved(id, author, next)
 }
 
-// saved records the current version in the history and tells everyone.
-func (t *tx) saved(id int64, author Member, note string) (Doc, error) {
+// saved records the current version in the history and tells everyone. What one person types within some time
+// is one version, unless an answer relied on the doc meanwhile: it has to know that the doc changed since.
+func (t *tx) saved(id int64, author Member, edit docEdit) (Doc, error) {
+	if edit.live && edit.note == "" && t.exec(`UPDATE doc_revisions SET (rev, title, body, folder) =
+			(SELECT rev, title, body, folder FROM docs WHERE id = ?1)
+		WHERE doc_id = ?1 AND rev = (SELECT rev - 1 FROM docs WHERE id = ?1) AND author_id = ?2 AND note = ''
+			AND created_at > ?3 AND NOT EXISTS (SELECT 1 FROM messages m, json_each(m.sources) s
+				WHERE m.kind = 'answer' AND (m.created_at >= doc_revisions.created_at OR EXISTS
+					(SELECT 1 FROM answer_checks WHERE message_id = m.id AND created_at >= doc_revisions.created_at))
+				AND json_extract(s.value, '$.type') = 'doc' AND json_extract(s.value, '$.ref') = ?4)`,
+		id, author.ID, now()-sameSitting, sprintf("%d", id)) > 0 {
+		return t.announceDoc(id)
+	}
 	t.exec(`INSERT INTO doc_revisions (doc_id, rev, title, body, folder, author_id, note, created_at)
-		SELECT id, rev, title, body, folder, ?, ?, updated_at FROM docs WHERE id = ?`, author.ID, note, id)
+		SELECT id, rev, title, body, folder, ?, ?, updated_at FROM docs WHERE id = ?`, author.ID, edit.note, id)
 	// SQLite can count bytes from the record header without loading the text. An error rolls back the edit too.
 	full, _ := value[bool](t, "SELECT count(*) > 50000 OR sum(octet_length(body)) > ? FROM doc_revisions", int64(2)<<30)
 	if full {

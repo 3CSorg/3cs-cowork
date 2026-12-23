@@ -36,12 +36,17 @@ function longestParagraph(source: string): number {
 	return longest;
 }
 
-export function renderMarkdown(source: string, render: (source: string) => string): string | null {
+/** Parsing this could freeze the page. */
+export function tooHeavy(source: string): boolean {
 	// Inline tokenizers repeatedly scan the rest of a paragraph. Keep the
 	// full text visible without parsing unusually long runs synchronously.
-	if (longestParagraph(source) > 16_384) return null;
+	if (longestParagraph(source) > 16_384) return true;
 	// Avoid recursing through a long run of blockquotes even on a large stack.
-	if (/^(?:[ \t]{0,4}>){128}/m.test(source)) return null;
+	return /^(?:[ \t]{0,4}>){128}/m.test(source);
+}
+
+export function renderMarkdown(source: string, render: (source: string) => string): string | null {
+	if (tooHeavy(source)) return null;
 	try {
 		return render(source);
 	} catch {

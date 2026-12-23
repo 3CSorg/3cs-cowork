@@ -327,6 +327,12 @@ var api = map[string]func(*call) (any, error){
 	"POST /api/docs/{id}/archive": func(c *call) (any, error) {
 		return c.archiveDoc(c.id(), c.body["archived"] != false)
 	},
+	"POST /api/docs/{id}/here":           func(c *call) (any, error) { return done, c.hereInDoc(c.id()) },
+	"GET /api/docs/{id}/comments":        func(c *call) (any, error) { return c.docComments(c.id()) },
+	"POST /api/docs/{id}/comments":       (*call).addedDocComment,
+	"POST /api/doc-comments/{id}/check":  (*call).checkedDocComment,
+	"POST /api/doc-comments/{id}/accept": func(c *call) (any, error) { return c.acceptSuggestion(c.me, c.id()) },
+	"DELETE /api/doc-comments/{id}":      func(c *call) (any, error) { return done, c.removeDocComment(c.me, c.id()) },
 
 	"GET /api/mockups":                    func(c *call) (any, error) { return c.mockups(c.r.URL.Query().Has("archived")), nil },
 	"POST /api/mockups":                   (*call).createdMockup,
@@ -395,7 +401,9 @@ func (c *call) docEdit() (edit docEdit, err error) {
 			*edit.covers = append(*edit.covers, path)
 		}
 	}
-	return edit, nil
+	edit.live = c.body["live"] == true
+	edit.anchors, err = asAnchors(c.body["anchors"])
+	return edit, err
 }
 
 func (s *Server) inProject(f func(*call) (any, error)) func(http.ResponseWriter, *http.Request) error {

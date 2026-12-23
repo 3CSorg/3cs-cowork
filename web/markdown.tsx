@@ -15,10 +15,17 @@ const loadHighlighter = () =>
 		() => (loading = undefined), // Offline: the next block of code tries again.
 	));
 
+export const highlight = {
+	get ready() {
+		return !!highlighter;
+	},
+	load: loadHighlighter,
+};
+
 const GUESSED = "typescript python go rust java csharp php json bash css xml sql yaml diff".split(" ");
 
 /** The code as HTML with a span per colored word, or nothing to leave it plain. */
-function colored(code: string, name = ""): string | undefined {
+export function colored(code: string, name = ""): string | undefined {
 	if (!highlighter || code.length > 50_000) return;
 	const language = name.toLowerCase();
 	if (highlighter.getLanguage(language)) return highlighter.highlight(code, { language }).value;

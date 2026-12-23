@@ -209,6 +209,21 @@ export interface Doc extends DocSummary {
 	body: string;
 }
 
+/** On a passage of a doc, or an answer to another one. With a replacement, it suggests a change. */
+export interface DocComment {
+	id: number;
+	parentId: number | null;
+	/** The passage, and the text just before it. */
+	quote: string;
+	before: string;
+	authorId: number;
+	body: string;
+	/** The Markdown to put in place of the quote. */
+	replacement: string | null;
+	state: "open" | "resolved" | "accepted" | "refused";
+	createdAt: number;
+}
+
 export interface DocRevision {
 	rev: number;
 	title: string;
@@ -458,6 +473,8 @@ export type HubEvent =
 	| { type: "members"; members: Array<Member> }
 	| { type: "room"; room: Room }
 	| { type: "doc"; doc: DocSummary }
+	| { type: "docComments"; id: number }
+	| { type: "docHere"; id: number; memberId: number; at: number | null; left: boolean }
 	| { type: "mockup"; id: number; rev: number }
 	| { type: "mockupComments"; id: number }
 	| { type: "push"; push: Push }
@@ -496,6 +513,8 @@ export type ErrorCode =
 	| "bad_dates"
 	| "mockup_history_limit"
 	| "comment_limit"
+	| "doc_comment_limit"
+	| "suggestion_stale"
 	| "push_path_limit"
 	| "push_url_limit"
 	| "push_commit_limit"
