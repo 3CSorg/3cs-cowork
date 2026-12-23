@@ -64,11 +64,20 @@ Under **Docs → Import Markdown**, select one or more UTF-8 files (`.md` or `.m
 
 Cowork leaves the originals on disk and skips existing titles in the same folder, including archived docs. Imports run one file at a time. If one fails, fix that file and retry. You can search the content, review history, restore a revision or download Markdown. Agents can filter `list_docs` by `search` and `folder`. Their MCP key determines which project they can access.
 
+### Writing together
+
+A doc is edited as it looks: headings, lists, tables, pictures and code. Type `/` for a new block, or use the bar at the top. Underneath it stays Markdown, and **Markdown** shows that text. Going from one to the other changes nothing you did not touch.
+
+- **Several at once.** Each person sees where the others are writing. Changes are merged and saved by themselves.
+- **Comment on a passage.** Select it and choose **Comment**. Agents see open comments with `read_doc` and answer with `comment_doc`.
+- **Suggested changes.** An agent can propose another text for a passage. The doc changes only once someone accepts it.
+- **Canvases inside.** Insert a screen from **Canvas**: it always shows its current version.
+
 ### Docs that stay true
 
 Agents update the docs by default when they change code, without being asked. Before finishing, they call `docs_to_update` with the files they changed, then fix the wrong passages with `edit_doc`. Tell your agent if you don’t want that for a task.
 
-A doc can list the files or folders it describes. Agents fill this in, and you can too under **Edit**. When a push changes one of them, the doc is marked **Possibly out of date**. Update it, or choose **Still true**. If you update the doc and then push the code within a day, that push raises no mark. As with answers, this needs a connected repo.
+A doc can list the files or folders it describes. Agents fill this in, and you can too. When a push changes one of them, the doc is marked **Possibly out of date**. Update it, or choose **Still true**. If you update the doc and then push the code within a day, that push raises no mark. As with answers, this needs a connected repo.
 
 To have an agent check a doc, choose **Ask an agent**: the message is ready, you only have to send it. The same button is under answers in channels.
 
@@ -81,9 +90,13 @@ Under **Canvas**, draw the screens of an app before building it. Choose a tool, 
 - **Draw from a description.** Tell your agent “Draw a mockup of a sign-in screen in Cowork”. **Draw with AI** and **Change with AI** prepare that message for you. Agents use `create_mockup` and `edit_mockup`, and you can fix the result by hand.
 - **Make it work.** **Prototype** shows every button and link, with arrows to where they lead. Pick an element and choose what a click, a hover, a key or a delay does: open a screen, open one on top such as a menu or a sheet, go back, scroll, change a component, or open a web page, with a motion if you like. You can also drag from its round handle to a screen. **Preview** then works like the real thing: fields can be typed in, long screens scroll, and a click on nothing outlines what can be clicked. Its link button copies an address that opens it directly.
 - **Reuse parts.** **Make a component** turns what is picked into a part you can place on every screen: change it once and it changes everywhere. Shared colors do the same for colors, with a dark version. **Blocks and icons** has ready-made bars, cards, forms and icons. **Group** keeps elements together.
+- **Let it arrange itself.** **Auto layout** (Shift+A) makes a row or a column of what is picked, or of what a box holds. Its elements keep the same gap and make room when one is moved, added or resized. Drag one to change its place, or out to remove it.
+- **Share text styles.** Turn the look of a text into a shared style, use it elsewhere, and change it once for all of them. Changing one text by hand takes it out of the style.
+- **Give a component states.** **Add a state** makes its hover, pressed and disabled versions. Hover and pressed already react in **Preview**. On a screen, pick which one shows.
+- **Draw with the pen.** Click for a corner, drag for a curve, and click the first point to close the line. Double-click a line to move its points.
 - **Add pictures.** Drop, paste or choose a PNG, JPEG, WebP, GIF or SVG. An SVG that holds scripts is refused.
 - **Talk about it.** The comment tool pins a comment on a screen or an element. Answer and resolve them under **Comments**. Agents see the open ones with `read_mockup`, and answer or resolve them with `comment_mockup`.
-- **Build it.** Agents read the exact sizes, colors and texts with `read_mockup`, and look at a screen with `see_mockup`. **Copy CSS** gives you the style of one element. **Download PNG** gives you a picture of the chosen screen, or of all of them.
+- **Build it.** Agents read the exact sizes, colors and texts with `read_mockup`, and look at a screen with `see_mockup`. **Code of the screen** gives a whole screen as HTML or React, with its CSS. **Copy CSS** gives you the style of one element. **Download PNG** gives you a picture of the chosen screen, or of all of them.
 
 ## Tasks
 

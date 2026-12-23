@@ -711,7 +711,7 @@ export function DocView({ id }: { id: number }) {
 						<article className="doc-read">
 							{!version && (
 								<p className="muted">
-									{doc.folder && `${doc.folder} � `}
+									{doc.folder && `${doc.folder} · `}
 									{t("editedBy", { name: nameOf(doc.updatedBy), time: ago(doc.updatedAt) })}
 								</p>
 							)}
@@ -812,7 +812,7 @@ export function DocView({ id }: { id: number }) {
 											</span>
 											<span className="line-text wrap">
 												{nameOf(revision.authorId)}, {ago(revision.createdAt)}
-												{revision.note && ` � ${revision.note}`}
+												{revision.note && ` · ${revision.note}`}
 											</span>
 										</span>
 										{revision.rev === doc.rev && <Icon name="check" />}

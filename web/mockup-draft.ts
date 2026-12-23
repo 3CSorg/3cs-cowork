@@ -2,6 +2,7 @@
 
 import { useEffect, useReducer, useState } from "react";
 import { equal, merge } from "./design.ts";
+import { settle } from "./stacks.ts";
 import type { Design, Mockup } from "./shared.ts";
 import { ApiError, api, showToast, useStore } from "./store.ts";
 import { errorText } from "./i18n.ts";
@@ -62,6 +63,7 @@ export class MockupDraft {
 
 	change(next: Design, label = ""): void {
 		if (next === this.design) return;
+		next = settle(next, this.design);
 		const now = Date.now();
 		const last = this.past.at(-1);
 		if (label && label === this.label && now - this.labelAt < 1500 && last) last.after = next;
@@ -121,7 +123,8 @@ export class MockupDraft {
 		if (this.server) {
 			const merged = merge(this.server.design, this.design, latest.design);
 			if (merged !== this.design) this.label = "";
-			this.design = merged;
+			// Both of us may have moved things in the same row.
+			this.design = merged === latest.design ? merged : settle(merged, latest.design);
 			if (this.newTitle === this.server.title) this.title = latest.title;
 		} else {
 			this.design = latest.design;

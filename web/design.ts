@@ -1,6 +1,6 @@
 /** What a mockup looks like and how changes to it combine. No React and no page here, so tests can use it. */
 
-import type { Action, Design, MockupScreen, Shape, ShapeType, Swatch } from "./shared.ts";
+import type { Action, Design, MockupScreen, Shape, ShapeType, Stack, Swatch, TextStyle } from "./shared.ts";
 
 export interface Box {
 	x: number;
@@ -129,6 +129,70 @@ export function inside(instance: Shape, component: MockupScreen): Shape[] {
 		const text = instance.texts?.[part.id] ?? part.text;
 		return { ...part, x, y, w, h, ...(text === undefined ? {} : { text }) };
 	});
+}
+
+// ---------- variants ----------
+
+/** What comes before the slash: "Button / Hover" and "Button / Disabled" are states of the same thing. */
+export const familyOf = (name: string) => name.split("/")[0]!.trim();
+export const variantOf = (name: string) => name.split("/").slice(1).join("/").trim();
+
+/** The component itself and its other states, when it has some. */
+export function variantsOf(design: Design, component: MockupScreen): MockupScreen[] {
+	const family = familyOf(component.name);
+	if (!family || !component.name.includes("/")) return [component];
+	return design.screens.filter((s) => s.component && s.name.includes("/") && familyOf(s.name) === family);
+}
+
+/** The texts of an instance, once it shows another component: they go to the elements that match. */
+export function carried(texts: Shape["texts"], from: MockupScreen | undefined, to: MockupScreen) {
+	if (!texts || !from || from === to) return texts;
+	const next = Object.entries(texts).flatMap(([id, text]) => {
+		const at = from.elements.findIndex((e) => e.id === id);
+		const old = from.elements[at];
+		if (!old) return [];
+		const named = old.name ? to.elements.find((e) => e.name === old.name) : undefined;
+		const match = named ?? (to.elements[at]?.type === old.type ? to.elements[at] : undefined);
+		return match ? [[match.id, text] as const] : [];
+	});
+	return next.length > 0 ? Object.fromEntries(next) : undefined;
+}
+
+/** Another state of a component, below the others. One that reacts to the pointer already works in the preview. */
+export function withVariant(
+	design: Design,
+	component: MockupScreen,
+	names: { usual: string; hover: string; press: string; disabled: string; other: (n: number) => string },
+): { design: Design; id: string } {
+	const family = familyOf(component.name) || component.name;
+	const all = variantsOf(design, component);
+	const taken = new Set(all.map((s) => variantOf(s.name)));
+	const kind = (["hover", "press", "disabled"] as const).find((k) => !taken.has(names[k]));
+	const [copy] = copied([component]);
+	const below = Math.max(...all.map((s) => (s.y ?? 0) + s.h)) + 72;
+	copy!.name = `${family} / ${kind ? names[kind] : names.other(all.length + 1)}`;
+	copy!.y = below;
+	copy!.x = component.x;
+	delete copy!.actions;
+	if (kind === "disabled")
+		copy!.elements = copy!.elements.map((e) => ({ ...e, opacity: +((e.opacity ?? 1) * 0.5).toFixed(2) }));
+	const reacts = kind === "hover" || kind === "press";
+	return {
+		id: copy!.id,
+		design: {
+			...design,
+			screens: [
+				...design.screens.map((s) => {
+					if (s !== component) return s;
+					const name = s.name.includes("/") ? s.name : `${family} / ${names.usual}`;
+					if (!reacts || (s.actions ?? []).some((a) => a.when === kind)) return { ...s, name };
+					const action: Action = { when: kind, do: "change", to: copy!.id };
+					return { ...s, name, actions: [...(s.actions ?? []), action] };
+				}),
+				copy!,
+			],
+		},
+	};
 }
 
 export function pinned(
@@ -274,6 +338,7 @@ export function without(design: Design, ids: ReadonlySet<string>): Design {
 export function rehome(design: Design, ids: ReadonlySet<string>): Design {
 	const moving = new Map<string, Shape[]>();
 	const gone = new Set<string>();
+	const taken = new Map<Stack, string>();
 	for (const screen of design.screens) {
 		for (const shape of screen.elements) {
 			if (!ids.has(shape.id)) continue;
@@ -281,18 +346,28 @@ export function rehome(design: Design, ids: ReadonlySet<string>): Design {
 			const target = screenAt(design, x + w / 2, y + h / 2);
 			if (!target || target === screen) continue;
 			gone.add(shape.id);
-			const moved = { ...shape, x: x - (target.x ?? 0), y: y - (target.y ?? 0) };
+			const moved: Shape = { ...shape, x: x - (target.x ?? 0), y: y - (target.y ?? 0) };
+			// One out of a row or column leaves it. All of them take it along.
+			const stack = screen.stacks?.find((s) => s.id === shape.group);
+			if (stack) {
+				if (screen.elements.some((e) => e.group === stack.id && !ids.has(e.id))) delete moved.group;
+				else taken.set(stack, target.id);
+			}
 			moving.set(target.id, [...(moving.get(target.id) ?? []), moved]);
 		}
 	}
 	if (gone.size === 0) return design;
 	return {
 		...design,
-		screens: without(design, gone).screens.map((screen) =>
-			moving.has(screen.id)
-				? { ...screen, elements: [...screen.elements, ...moving.get(screen.id)!] }
-				: screen,
-		),
+		screens: without(design, gone).screens.map((screen) => {
+			if (!moving.has(screen.id)) return screen;
+			const stacks = [...taken].flatMap(([stack, to]) => (to === screen.id ? [stack] : []));
+			return {
+				...screen,
+				...(stacks.length > 0 ? { stacks: [...(screen.stacks ?? []), ...stacks] } : {}),
+				elements: [...screen.elements, ...moving.get(screen.id)!],
+			};
+		}),
 	};
 }
 
@@ -335,7 +410,12 @@ export function copied<T extends Shape | MockupScreen>(items: T[]): T[] {
 		const next = { ...item, id: renamed(item.id) };
 		if (item.actions)
 			next.actions = item.actions.map((a) => (a.do === "url" ? a : { ...a, to: known(a.to) }));
-		if ("elements" in item) return { ...next, elements: item.elements.map(copy) };
+		if ("elements" in item) {
+			const elements = item.elements.map(copy);
+			if (!item.stacks) return { ...next, elements };
+			const stacks = item.stacks.map((s) => ({ ...s, id: renamed("group " + s.id), frame: known(s.frame) }));
+			return { ...next, stacks, elements };
+		}
 		if (item.group) (next as Shape).group = renamed("group " + item.group);
 		if (item.link) (next as Shape).link = known(item.link);
 		if (item.of) (next as Shape).of = known(item.of);
@@ -497,15 +577,17 @@ export function merge(base: Design, mine: Design, theirs: Design): Design {
 	if (base === mine) return theirs;
 	if (base === theirs) return mine;
 	const colors = mergeList(base.colors ?? [], mine.colors ?? [], theirs.colors ?? []);
+	const styles = mergeList(base.styles ?? [], mine.styles ?? [], theirs.styles ?? []);
 	const start = base.start === mine.start ? theirs.start : mine.start;
 	return {
 		...(colors.length > 0 ? { colors } : {}),
+		...(styles.length > 0 ? { styles } : {}),
 		...(start ? { start } : {}),
 		screens: mergeList(base.screens, mine.screens, theirs.screens),
 	};
 }
 
-type Item = MockupScreen | Shape | Swatch;
+type Item = MockupScreen | Shape | Swatch | Stack | TextStyle;
 
 function mergeItem<T extends Item>(base: T, mine: T, theirs: T): T {
 	if (equal(base, mine)) return theirs;
@@ -514,11 +596,12 @@ function mergeItem<T extends Item>(base: T, mine: T, theirs: T): T {
 	const [from, own, other] = [base, mine, theirs] as unknown as Record<string, unknown>[];
 	for (const key of new Set([...Object.keys(own), ...Object.keys(other)])) {
 		const value =
-			key === "elements"
-				? mergeList(from[key] as Shape[], own[key] as Shape[], other[key] as Shape[])
+			key === "elements" || key === "stacks"
+				? mergeList((from[key] ?? []) as Shape[], (own[key] ?? []) as Shape[], (other[key] ?? []) as Shape[])
 				: equal(from[key], own[key])
 					? other[key]
 					: own[key];
+		if (key === "stacks" && (value as Stack[]).length === 0) continue;
 		if (value !== undefined) result[key] = value;
 	}
 	return result as unknown as T;

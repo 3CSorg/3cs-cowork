@@ -2639,6 +2639,7 @@ button.folder-tag {
 	margin: 4px 0 0;
 }
 .ProseMirror li.tick > div {
+	margin-top: 0;
 	min-width: 0;
 	flex: 1;
 }
@@ -3265,6 +3266,7 @@ button.folder-tag {
 	gap: 10px;
 	justify-content: space-between;
 	padding: 0;
+	flex-wrap: wrap;
 }
 .comments .comment {
 	display: flex;
@@ -3333,6 +3335,62 @@ button.folder-tag {
 .wires .pencil {
 	stroke: var(--text);
 	stroke-width: 2.5px;
+}
+.pen {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	fill: none;
+	stroke: var(--accent);
+	stroke-width: 1.5px;
+	stroke-linejoin: round;
+}
+.pen .aim {
+	opacity: 0.5;
+}
+.pen circle {
+	fill: var(--panel);
+	pointer-events: all;
+	cursor: move;
+}
+.pen .handle {
+	stroke-width: 1px;
+}
+.pen .handle circle {
+	fill: var(--accent);
+}
+.pen .handle circle:not([data-pen]) {
+	pointer-events: none;
+}
+.pen .first {
+	fill: var(--accent-soft);
+	stroke-width: 2.5px;
+	cursor: pointer;
+}
+@media (pointer: coarse) {
+	.pen circle[data-pen] {
+		r: 9px;
+	}
+}
+.pen-bar {
+	position: absolute;
+	z-index: 1;
+	top: 14px;
+	right: calc(min(var(--bar-panel, 292px), 45vw) + 14px);
+	left: 14px;
+	display: flex;
+	width: fit-content;
+	max-width: 620px;
+	align-items: center;
+	gap: 12px;
+	margin-inline: auto;
+	padding: 6px 6px 6px 14px;
+	border-radius: 16px;
+	background: var(--raised);
+	box-shadow: var(--shadow);
+	font-size: 0.85rem;
 }
 .guide {
 	position: absolute;
@@ -3450,6 +3508,32 @@ button.folder-tag {
 .arrange .prop {
 	flex: 1;
 }
+.stack-fields {
+	display: grid;
+	gap: 8px;
+	padding: 8px 10px 10px;
+	border-radius: 12px;
+	background: var(--side);
+}
+.stack-fields h3 {
+	margin: 0;
+	font-size: 0.88rem;
+}
+.stack-fields .arrange {
+	gap: 8px;
+}
+.stack-fields .segmented {
+	background: var(--panel);
+}
+.variants {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.variants [aria-pressed="true"] {
+	background: var(--text);
+	color: var(--on-text);
+}
 .properties .more {
 	border-top: 1px solid var(--border);
 	padding-top: 8px;
@@ -3503,10 +3587,11 @@ button.folder-tag {
 	place-items: center;
 	border-style: dashed;
 }
-.shared-colors {
+.shared-colors,
+.shared-styles {
 	margin-bottom: 14px;
 }
-.shared-colors h2 {
+:is(.shared-colors, .shared-styles) h2 {
 	color: var(--muted);
 	font-size: 0.85rem;
 }
@@ -3530,6 +3615,38 @@ button.folder-tag {
 .shared-colors li input.grow {
 	min-width: 0;
 	padding: 4px 8px;
+}
+.shared-styles details[open] {
+	margin-bottom: 8px;
+	padding: 0 10px 10px;
+	border-radius: 12px;
+	background: var(--side);
+}
+.shared-styles summary {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding-block: 5px;
+	cursor: pointer;
+	list-style: none;
+}
+.shared-styles summary > :first-child {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.shared-styles details > :not(summary) {
+	margin-top: 8px;
+}
+dialog.code {
+	width: min(860px, calc(100vw - 32px));
+}
+.code .copy-block pre {
+	max-height: min(56vh, 620px);
+	tab-size: 2;
+	white-space: pre;
 }
 .mockup-icon {
 	width: 24px;
@@ -5497,6 +5614,7 @@ dialog.task-form {
 		margin-inline: calc(-1 * var(--edge));
 		padding: 4px var(--edge);
 		overflow-x: auto;
+		scrollbar-width: none;
 		border-bottom: 0;
 		background: var(--bg);
 	}
@@ -5540,6 +5658,10 @@ dialog.task-form {
 	.top > .primary {
 		margin-inline: 8px 4px;
 		font-size: 15px;
+	}
+	.pen-bar {
+		right: 10px;
+		left: 10px;
 	}
 	.mockup-layout {
 		flex-direction: column;

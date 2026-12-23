@@ -17,7 +17,7 @@ it("discards the previous tab session and any messages still on their way", asyn
 	assert.equal(state.status, "signedOut");
 
 	state.status = "ready";
-	state.clipboard = { shapes: [], screens: [], from: "private" };
+	state.clipboard = { shapes: [], stacks: [], screens: [], from: "private" };
 	const loading = loadMessages(1).catch(() => {});
 	signedOut();
 	pending.resolve(Response.json([{ id: 1, body: "private" }]));

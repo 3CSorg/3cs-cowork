@@ -64,11 +64,20 @@ Dans **Docs → Importer du Markdown**, sélectionne un ou plusieurs fichiers UT
 
 Cowork conserve les fichiers d’origine sur ton disque et ignore les titres déjà présents dans le dossier, archives comprises. L’import se fait fichier par fichier. En cas d’erreur, corrige le fichier indiqué et relance l’import. Recherche ensuite le contenu, consulte l’historique, restaure une version ou télécharge le Markdown. Pour les agents, `list_docs` accepte les filtres `search` et `folder`. La clé MCP détermine le projet accessible.
 
+### Écrire à plusieurs
+
+Une doc se modifie telle qu’elle s’affiche : titres, listes, tableaux, images et code. Tape `/` pour ajouter un bloc, ou utilise la barre du haut. En dessous, ça reste du Markdown, et **Markdown** montre ce texte. Passer de l’un à l’autre ne change rien à ce que tu n’as pas touché.
+
+- **À plusieurs en même temps.** Chacun voit où les autres écrivent. Les modifications se fusionnent et s’enregistrent toutes seules.
+- **Commenter un passage.** Sélectionne-le et choisis **Commenter**. Les agents voient les commentaires ouverts avec `read_doc` et répondent avec `comment_doc`.
+- **Modifications proposées.** Un agent peut proposer un autre texte pour un passage. La doc ne change que si quelqu’un accepte.
+- **Des canevas dedans.** Insère un écran de **Canevas** : il montre toujours sa version actuelle.
+
 ### Des docs qui restent vraies
 
 Les agents mettent la doc à jour par défaut quand ils modifient du code, sans qu’on le demande. Avant de finir, ils appellent `docs_to_update` avec les fichiers modifiés, puis corrigent les passages faux avec `edit_doc`. Si tu ne veux pas de ça pour une tâche, dis-le à ton agent.
 
-Une doc peut indiquer les fichiers ou dossiers qu’elle décrit. Les agents le remplissent, et toi aussi si tu veux, dans **Modifier**. Quand un push change l’un d’eux, la doc est marquée **Peut-être dépassé**. Mets-la à jour ou choisis **Toujours vrai**. Si tu mets la doc à jour puis pousses le code dans la journée, ce push ne déclenche rien. Comme pour les réponses, il faut un repo connecté.
+Une doc peut indiquer les fichiers ou dossiers qu’elle décrit. Les agents le remplissent, et toi aussi si tu veux. Quand un push change l’un d’eux, la doc est marquée **Peut-être dépassé**. Mets-la à jour ou choisis **Toujours vrai**. Si tu mets la doc à jour puis pousses le code dans la journée, ce push ne déclenche rien. Comme pour les réponses, il faut un repo connecté.
 
 Pour faire vérifier une doc par un agent, choisis **Demander à un agent** : le message est prêt, il ne reste qu'à l'envoyer. Le même bouton existe sous les réponses des salons.
 
@@ -81,9 +90,13 @@ Dans **Canevas**, dessine les écrans d’une appli avant de la construire. Choi
 - **Dessiner à partir d’une description.** Dis à ton agent « Dessine une maquette d’écran de connexion dans Cowork ». **Demander à une IA** et **Modifier avec l’IA** préparent ce message pour toi. Les agents utilisent `create_mockup` et `edit_mockup`, et tu peux corriger le résultat à la main.
 - **Faire marcher.** **Prototype** montre tous les boutons et liens, avec des flèches vers là où ils mènent. Choisis un élément et ce que fait un clic, un survol, une touche ou une attente : ouvrir un écran, en ouvrir un par-dessus comme un menu, revenir, défiler, changer un composant ou ouvrir une page web, avec une animation si tu veux. Tu peux aussi glisser depuis sa poignée ronde vers un écran. **Aperçu** marche ensuite comme la vraie appli : on écrit dans les champs, les longs écrans défilent, et un clic dans le vide entoure ce qui est cliquable. Son bouton de lien copie une adresse qui l’ouvre directement.
 - **Réutiliser.** **Créer un composant** fait de ta sélection un élément à placer sur chaque écran : change-le une fois, il change partout. Les couleurs partagées font pareil pour les couleurs, avec une version sombre. **Blocs et icônes** contient des barres, cartes, formulaires et icônes tout prêts. **Grouper** garde des éléments ensemble.
+- **Laisser les éléments se ranger.** **Disposition automatique** (Maj+A) fait une ligne ou une colonne de ta sélection, ou de ce que contient un cadre. Les éléments gardent le même espace et se font de la place quand tu en déplaces, ajoutes ou agrandis un. Glisse-en un pour changer sa place, ou dehors pour l’enlever.
+- **Partager les styles de texte.** Fais de l’apparence d’un texte un style partagé, utilise-le ailleurs, et change-le une fois pour tous. Modifier un texte à la main le sort du style.
+- **Donner des états à un composant.** **Ajouter un état** crée ses versions survol, appuyé et désactivé. Survol et appuyé réagissent déjà dans **Aperçu**. Sur un écran, choisis celui qui s’affiche.
+- **Dessiner à la plume.** Clique pour un angle, glisse pour une courbe, et clique sur le premier point pour fermer le tracé. Double-clique sur un tracé pour déplacer ses points.
 - **Ajouter des images.** Dépose, colle ou choisis un PNG, JPEG, WebP, GIF ou SVG. Un SVG qui contient des scripts est refusé.
 - **En parler.** L’outil commentaire épingle un commentaire sur un écran ou un élément. Réponds et marque-les comme résolus dans **Commentaires**. Les agents voient ceux qui sont ouverts avec `read_mockup`, et y répondent ou les résolvent avec `comment_mockup`.
-- **Construire.** Les agents lisent les tailles, couleurs et textes exacts avec `read_mockup`, et regardent un écran avec `see_mockup`. **Copier le CSS** donne le style d’un élément. **Télécharger en PNG** donne une image de l’écran choisi, ou de tous.
+- **Construire.** Les agents lisent les tailles, couleurs et textes exacts avec `read_mockup`, et regardent un écran avec `see_mockup`. **Code de l’écran** donne tout un écran en HTML ou en React, avec son CSS. **Copier le CSS** donne le style d’un élément. **Télécharger en PNG** donne une image de l’écran choisi, ou de tous.
 
 ## Tâches
 

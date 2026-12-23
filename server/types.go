@@ -328,6 +328,8 @@ type MockupText struct {
 type Design struct {
 	// Colors anything in the mockup can use by writing $ and their ID.
 	Colors []Swatch `json:"colors,omitempty"`
+	// Looks that texts share. An element names one as its style.
+	Styles []TextStyle `json:"styles,omitempty"`
 	// The screen the preview opens on. The first one by default.
 	Start   string   `json:"start,omitempty"`
 	Screens []Screen `json:"screens"`
@@ -365,6 +367,7 @@ type Screen struct {
 	// A component is drawn once and used in many places, by elements of type instance.
 	Component bool      `json:"component,omitempty" jsonschema:"True makes it a component, to use with elements of type instance"`
 	Actions   []Action  `json:"actions,omitempty"`
+	Stacks    []Stack   `json:"stacks,omitempty" jsonschema:"Groups laid out as a row or a column: their elements are placed one after the other, so you only need rough positions"`
 	Elements  []Element `json:"elements"`
 }
 
@@ -388,6 +391,7 @@ type Element struct {
 	Actions     []Action `json:"actions,omitempty" jsonschema:"What it does in the preview, when link is not enough"`
 	Name        string   `json:"name,omitempty" jsonschema:"Name in the layers. Smart motion pairs elements by it."`
 	Group       string   `json:"group,omitempty" jsonschema:"Elements of a screen with the same group move together. Give each card and row one, such as card-1."`
+	Style       string   `json:"style,omitempty" jsonschema:"ID of a shared text style. It sets size, bold, italic, underline, font, lineHeight and spacing."`
 	Locked      bool     `json:"locked,omitempty"`
 	Hidden      bool     `json:"hidden,omitempty"`
 	Fixed       bool     `json:"fixed,omitempty" jsonschema:"Stays in place while the screen scrolls, as a tab bar does"`

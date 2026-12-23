@@ -131,6 +131,8 @@ func (e *Element) checkMore() (err error) {
 	switch {
 	case e.Group != "" && !elementIDPattern.MatchString(e.Group):
 		return bad("group must be a short name with letters, digits, - and _")
+	case e.Style != "" && !elementIDPattern.MatchString(e.Style):
+		return bad("style must be the ID of a text style")
 	case e.Opacity != nil && (*e.Opacity < 0 || *e.Opacity > 1):
 		return bad("opacity goes from 0 to 1")
 	case math.Abs(e.Rotate) > 360 || (e.Angle != nil && math.Abs(*e.Angle) > 360):

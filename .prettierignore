@@ -11,3 +11,4 @@ todo.md
 server
 dist
 web/emoji.json
+test/stacks.json

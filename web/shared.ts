@@ -274,6 +274,8 @@ export interface Shape {
 	name?: string;
 	/** Elements of a screen with the same one are picked and moved together. */
 	group?: string;
+	/** The ID of a shared text style. */
+	style?: string;
 	locked?: boolean;
 	hidden?: boolean;
 	/** Stays in place while the screen scrolls. */
@@ -305,6 +307,27 @@ export interface Shape {
 	pinY?: "top" | "bottom" | Pin;
 }
 
+/** The elements of a group in a row or a column, each making room for the others. */
+export interface Stack {
+	/** The group. */
+	id: string;
+	down?: boolean;
+	gap?: number;
+	align?: "start" | "center" | "end" | "stretch";
+	/** The box behind them, as large as they need, and the space inside it. */
+	frame?: string;
+	pad?: number;
+}
+
+/** A shared look for texts. */
+export interface TextStyle extends Pick<
+	Shape,
+	"size" | "bold" | "italic" | "underline" | "font" | "lineHeight" | "spacing"
+> {
+	id: string;
+	name?: string;
+}
+
 export interface MockupScreen {
 	id: string;
 	name: string;
@@ -318,6 +341,7 @@ export interface MockupScreen {
 	/** Drawn once, and shown wherever an instance of it is. */
 	component?: boolean;
 	actions?: Action[];
+	stacks?: Stack[];
 	/** The last one is on top. */
 	elements: Array<Shape>;
 }
@@ -332,6 +356,7 @@ export interface Swatch {
 
 export interface Design {
 	colors?: Swatch[];
+	styles?: TextStyle[];
 	/** The screen the preview opens on. */
 	start?: string;
 	screens: Array<MockupScreen>;

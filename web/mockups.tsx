@@ -13,6 +13,8 @@ import {
 import Link from "next/link";
 import {
 	MAX_DEPTH,
+	carried,
+	componentOf,
 	SHADOWS,
 	SIZES,
 	css as cssColor,
@@ -147,7 +149,7 @@ function Words({ text, path }: { text: string; path?: string }) {
 /** Only has pairs of numbers, x then y, so that its line keeps the same thickness everywhere. */
 function stretched({ path = "", w, h }: Shape): string {
 	let across = false;
-	return path.replace(/[\d.]+/g, (n) => {
+	return path.replace(/-?[\d.]+/g, (n) => {
 		across = !across;
 		return String(+((+n * (across ? w : h)) / 100).toFixed(2));
 	});
@@ -157,6 +159,9 @@ function InstanceParts({ shape, path, within }: { shape: Shape; path?: string; w
 	const { design, swaps } = use(Drawing);
 	const of = (path && swaps?.get(path)) || shape.of;
 	const component = design.screens.find((s) => s.component && s.id === of);
+	// Another state of it keeps the texts written on this one.
+	const texts =
+		component && of !== shape.of ? carried(shape.texts, componentOf(design, shape), component) : shape.texts;
 	if (!component || within.includes(component.id) || within.length >= MAX_DEPTH)
 		return <span className="lost">{t("lostComponent")}</span>;
 	return (
@@ -164,7 +169,7 @@ function InstanceParts({ shape, path, within }: { shape: Shape; path?: string; w
 			className="parts"
 			style={{ background: component.fill && !shape.fill ? cssColor(component.fill) : undefined }}
 		>
-			{inside(shape, component).map((part) => (
+			{inside(texts === shape.texts ? shape : { ...shape, texts }, component).map((part) => (
 				<ShapeView
 					key={part.id}
 					shape={part}

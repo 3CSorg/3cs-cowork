@@ -15,6 +15,7 @@ import type {
 	Push,
 	Room,
 	Shape,
+	Stack,
 	Waiting,
 	Task,
 } from "./shared.ts";
@@ -71,7 +72,7 @@ interface State {
 	/** Bumped when the comments on a mockup change. */
 	mockupComments: Map<number, number>;
 	/** Copied elements and screens, shared between mockups in this session. */
-	clipboard: { shapes: Shape[]; screens: MockupScreen[]; from: string } | null;
+	clipboard: { shapes: Shape[]; stacks: Stack[]; screens: MockupScreen[]; from: string } | null;
 	pushes: Push[] | null;
 	/** What the project has to do, once a page asked for it. */
 	tasks: Task[] | null;

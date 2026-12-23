@@ -45,6 +45,9 @@ func (d *Design) check() error {
 	if err := d.checkColors(); err != nil {
 		return err
 	}
+	if err := d.checkStyles(); err != nil {
+		return err
+	}
 	used := map[string]bool{}
 	// Given IDs come first, so that a made up one never takes theirs.
 	for i := range d.Screens {
@@ -114,6 +117,9 @@ func (s *Screen) check(used map[string]bool) (err error) {
 		return fail("bad_request", 400, sprintf("%s: view is a height in pixels.", s.ID))
 	}
 	if err := checkActions(s.ID, s.Actions); err != nil {
+		return err
+	}
+	if err := s.checkStacks(); err != nil {
 		return err
 	}
 	for i := range s.Elements {
@@ -360,7 +366,8 @@ const howToDraw = `Coordinates are pixels. An element's x and y start at its scr
 	`Colors are #hex, and #0000 is transparent. A mockup's shared colors are used as $id. ` +
 	`Text is centered in the element, except that type text starts at the top left and input at the left. Text wraps inside w, at about 0.55 x size per character and 1.35 x size per line, so leave room for it. ` +
 	`Use real, plausible text, one accent color, consistent margins, and icons rather than emoji. ` +
-	`Give the parts of a card the same group. Draw what repeats, such as a tab bar, once as a component beside the screens and use instances of it.`
+	`Give the parts of a card the same group. Lay out lists, forms and button rows with the screen's stacks. ` +
+	`Draw what repeats, such as a tab bar, once as a component beside the screens and use instances of it. Name its states like "Button / Default" and "Button / Hover", with a change action from one to the other.`
 
 func (b *toolbox) mockups() {
 	type listInput struct {
@@ -411,21 +418,23 @@ func (b *toolbox) mockups() {
 		})
 
 	type createInput struct {
-		Title   string   `json:"title"`
-		Colors  []Swatch `json:"colors,omitempty" jsonschema:"Colors to share, so that changing one changes it everywhere"`
-		Start   string   `json:"start,omitempty" jsonschema:"ID of the screen the preview opens on. The first one by default."`
-		Screens []Screen `json:"screens"`
+		Title   string      `json:"title"`
+		Colors  []Swatch    `json:"colors,omitempty" jsonschema:"Colors to share, so that changing one changes it everywhere"`
+		Styles  []TextStyle `json:"styles,omitempty" jsonschema:"Text styles to share, such as title and body"`
+		Start   string      `json:"start,omitempty" jsonschema:"ID of the screen the preview opens on. The first one by default."`
+		Screens []Screen    `json:"screens"`
 	}
 	add(b, "create_mockup", "Draw a mockup", "Draws an interface mockup that people can then edit on a canvas, from your user's description. Put several screens side by side and use link and actions to connect them, so the preview works like the real thing. "+howToDraw+" Look at the result with see_mockup, and fix what is wrong.",
-		writes, limits{"colors": maxItems(maxSwatches), "screens": maxItems(maxScreens)}, func(c *session, in createInput) (string, error) {
+		writes, limits{"colors": maxItems(maxSwatches), "styles": maxItems(maxStyles), "screens": maxItems(maxScreens)}, func(c *session, in createInput) (string, error) {
 			title, err := singleLine(in.Title, maxTitle, true)
 			if err != nil {
 				return "", err
 			}
-			design := Design{Colors: in.Colors, Start: in.Start, Screens: in.Screens}
+			design := Design{Colors: in.Colors, Styles: in.Styles, Start: in.Start, Screens: in.Screens}
 			if err := design.check(); err != nil {
 				return "", err
 			}
+			design.settle(nil)
 			design.spread()
 			m, err := c.createMockup(c.agent, title, design)
 			return sprintf("Created mockup:%d, version 1. Your user can open it at %s%s", m.ID, b.mockupLink(m.ID), design.advice()), err
@@ -448,11 +457,12 @@ func (b *toolbox) mockups() {
 		Elements []placed     `json:"elements,omitempty" jsonschema:"Whole elements. One with a known ID is replaced where it is, any other is added on top."`
 		Changes  []changeItem `json:"changes,omitempty" jsonschema:"Changes a few fields of screens and elements, and keeps the rest of each. Best for small changes. Done last."`
 		Colors   []Swatch     `json:"colors,omitempty" jsonschema:"All the shared colors. Replaces the list."`
+		Styles   []TextStyle  `json:"styles,omitempty" jsonschema:"All the text styles. Replaces the list."`
 		Start    string       `json:"start,omitempty" jsonschema:"ID of the screen the preview opens on"`
 		Note     string       `json:"note,omitempty" jsonschema:"What you changed, in a few words"`
 	}
 	add(b, "edit_mockup", "Edit a mockup", "Changes parts of a mockup and leaves the rest as it is. Read it first. Every version is kept, so an edit can be undone.",
-		writes, limits{"changes": maxItems(maxElements), "colors": maxItems(maxSwatches), "remove": maxItems(maxElements), "screens": maxItems(maxScreens), "elements": maxItems(maxElements)},
+		writes, limits{"changes": maxItems(maxElements), "colors": maxItems(maxSwatches), "styles": maxItems(maxStyles), "remove": maxItems(maxElements), "screens": maxItems(maxScreens), "elements": maxItems(maxElements)},
 		func(c *session, in editInput) (string, error) {
 			m, err := c.mockupAt(in.MockupID, in.Version)
 			if err != nil {
@@ -469,7 +479,7 @@ func (b *toolbox) mockups() {
 			if err != nil {
 				return "", err
 			}
-			design := m.Design
+			design, before := m.Design, fromJSON[Design](toJSON(m.Design))
 			for _, id := range in.Remove {
 				if !design.remove(id) {
 					return "", fail("not_found", 404, sprintf("Nothing to remove has the ID %q.", id))
@@ -494,12 +504,16 @@ func (b *toolbox) mockups() {
 			if in.Colors != nil {
 				design.Colors = in.Colors
 			}
+			if in.Styles != nil {
+				design.Styles = in.Styles
+			}
 			if in.Start != "" {
 				design.Start = in.Start
 			}
 			if err := design.check(); err != nil {
 				return "", err
 			}
+			design.settle(&before)
 			design.spread()
 			m, err = c.saveMockup(c.agent, in.MockupID, in.Version, title, design, note)
 			return sprintf("Saved mockup:%d, version %d.%s", m.ID, m.Rev, design.advice()), err

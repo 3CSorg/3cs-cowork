@@ -6,12 +6,16 @@ import {
 	TRANSPARENT,
 	actionsOf,
 	asCss,
+	carried,
 	componentOf,
 	css,
+	familyOf,
 	look,
 	loops,
 	newId,
 	plainColor,
+	variantOf,
+	variantsOf,
 	writes,
 } from "./design.ts";
 import { type TextKey, t } from "./i18n.ts";
@@ -19,12 +23,13 @@ import { MOCKUP_ICONS } from "./icons.ts";
 import { BLOCKS, type Block, placed } from "./mockup-blocks.ts";
 import { Thumbnail, pictureUrl } from "./mockups.tsx";
 import { LIMITS } from "./shared.ts";
-import type { Action, Design, MockupScreen, Shape, ShapeType, Swatch } from "./shared.ts";
+import type { Action, Design, MockupScreen, Shape, ShapeType, Stack, Swatch, TextStyle } from "./shared.ts";
+import { stackOf, styleOf } from "./stacks.ts";
 import { showToast } from "./store.ts";
 import { Dialog, Icon } from "./ui.tsx";
 
 type IconName = Parameters<typeof Icon>[0]["name"];
-export type Tool = "select" | "screen" | "comment" | ShapeType;
+export type Tool = "select" | "screen" | "comment" | "pen" | ShapeType;
 
 export const TOOLS: { tool: Tool; icon: IconName; label: TextKey; key: string }[] = [
 	{ tool: "select", icon: "pointer", label: "toolSelect", key: "v" },
@@ -36,6 +41,7 @@ export const TOOLS: { tool: Tool; icon: IconName; label: TextKey; key: string }[
 	{ tool: "input", icon: "input", label: "toolInput", key: "i" },
 	{ tool: "image", icon: "image", label: "toolImage", key: "m" },
 	{ tool: "path", icon: "pencil", label: "toolPath", key: "p" },
+	{ tool: "pen", icon: "pen", label: "toolPen", key: "l" },
 	{ tool: "comment", icon: "chat", label: "toolComment", key: "c" },
 ];
 const LABELS = { icon: "toolIcon", instance: "toolInstance" } as const;
@@ -57,11 +63,16 @@ export interface Doing {
 	setDesign: (change: Partial<Design>, label?: string) => void;
 	align: (side: Side) => void;
 	arrange: (down: boolean, gap?: number) => void;
+	/** Has what is picked make room for each other by itself. */
+	stack: () => void;
+	setStack: (id: string, change: Partial<Stack> | null) => void;
 	restack: (up: boolean) => void;
 	duplicate: () => void;
 	erase: () => void;
 	group: (together: boolean) => void;
 	makeComponent: () => void;
+	addVariant: () => void;
+	showCode: (screen: string) => void;
 	detach: () => void;
 	choosePicture: () => void;
 	chooseIcon: () => void;
@@ -302,6 +313,7 @@ export function Properties({ design, shapes, screens, doing }: Picked) {
 	const shape = shapes[0];
 	const style = shape && look(shape);
 	const allShapes = shape && screens.length === 0;
+	const stack = allShapes ? stackOf(design, shapes) : undefined;
 	const all = (test: (shape: Shape) => boolean) => allShapes && shapes.every(test);
 	const color = (
 		label: TextKey,
@@ -337,7 +349,8 @@ export function Properties({ design, shapes, screens, doing }: Picked) {
 					<ToolButton icon="bottom" label="alignBottom" onClick={() => doing.align("bottom")} />
 				</div>
 			)}
-			{shapes.length > 1 && allShapes && <Arrange arrange={doing.arrange} />}
+			{shapes.length > 1 && allShapes && !stack && <Arrange arrange={doing.arrange} />}
+			{stack && <StackFields stack={stack} set={(change) => doing.setStack(stack.id, change)} />}
 			{only && screens.length === 1 && (
 				<>
 					<label className="prop">
@@ -390,6 +403,7 @@ export function Properties({ design, shapes, screens, doing }: Picked) {
 							onChange={(view) => set({ view: view >= screens[0].h ? undefined : view }, "view")}
 						/>
 					)}
+					{screens[0].component && <Variants design={design} component={screens[0]} doing={doing} />}
 				</>
 			)}
 			{only && shape && writes(shape.type) && (
@@ -428,6 +442,36 @@ export function Properties({ design, shapes, screens, doing }: Picked) {
 					{t("chooseIcon")}
 				</button>
 			)}
+			{all((s) => writes(s.type) && s.type !== "image") && style && (
+				<div className="arrange">
+					<Select
+						label={t("textLook")}
+						value={shape.style ?? ""}
+						options={[
+							["", t("noTextLook")],
+							...(design.styles ?? []).map((s) => [s.id, s.name || s.id] as const),
+						]}
+						onChange={(id) => set({ style: id || undefined })}
+					/>
+					{!shape.style && (
+						<ToolButton
+							icon="plus"
+							label="saveTextLook"
+							onClick={() => {
+								const id = newId();
+								const n = (design.styles?.length ?? 0) + 1;
+								const made = styleOf(
+									{ ...shape, size: style.size, bold: style.bold },
+									t("styleN", { n }),
+									id,
+								);
+								doing.setDesign({ styles: [...(design.styles ?? []), made] });
+								set({ style: id });
+							}}
+						/>
+					)}
+				</div>
+			)}
 			{all((s) => writes(s.type)) && style && (
 				<>
 					<div className="pair">
@@ -441,12 +485,7 @@ export function Properties({ design, shapes, screens, doing }: Picked) {
 						<Select
 							label={t("shapeFont")}
 							value={shape.font ?? "sans"}
-							options={[
-								["sans", t("fontSans")],
-								["serif", t("fontSerif")],
-								["mono", t("fontMono")],
-								["round", t("fontRound")],
-							]}
+							options={fontNames()}
 							onChange={(font) => set({ font: font === "sans" ? undefined : font })}
 						/>
 					</div>
@@ -461,35 +500,7 @@ export function Properties({ design, shapes, screens, doing }: Picked) {
 							]}
 							onPick={(align) => set({ align })}
 						/>
-						<div className="segmented" role="group" aria-label={t("textStyle")}>
-							<button
-								type="button"
-								aria-label={t("shapeBold")}
-								title={t("shapeBold")}
-								aria-pressed={style.bold}
-								onClick={() => set({ bold: !style.bold })}
-							>
-								<b>B</b>
-							</button>
-							<button
-								type="button"
-								aria-label={t("shapeItalic")}
-								title={t("shapeItalic")}
-								aria-pressed={!!shape.italic}
-								onClick={() => set({ italic: shape.italic ? undefined : true })}
-							>
-								<em>I</em>
-							</button>
-							<button
-								type="button"
-								aria-label={t("shapeUnderline")}
-								title={t("shapeUnderline")}
-								aria-pressed={!!shape.underline}
-								onClick={() => set({ underline: shape.underline ? undefined : true })}
-							>
-								<u>U</u>
-							</button>
-						</div>
+						<Marks bold={style.bold} italic={shape.italic} underline={shape.underline} set={set} />
 					</div>
 				</>
 			)}
@@ -625,6 +636,11 @@ export function Properties({ design, shapes, screens, doing }: Picked) {
 			<div className="buttons">
 				{allShapes && (
 					<>
+						{!stack && (shapes.length > 1 || shape.type === "box") && (
+							<button type="button" onClick={doing.stack} title={`${t("autoLayoutHint")} (Shift+A)`}>
+								{t("autoLayout")}
+							</button>
+						)}
 						{shapes.length > 1 && !sameGroup(shapes) && (
 							<button type="button" onClick={() => doing.group(true)} title="Ctrl+G">
 								{t("group")}
@@ -659,6 +675,11 @@ export function Properties({ design, shapes, screens, doing }: Picked) {
 						)}
 					</>
 				)}
+				{only && screens.length === 1 && (
+					<button type="button" onClick={() => doing.showCode(screens[0].id)}>
+						{t("screenCode")}
+					</button>
+				)}
 				<button type="button" onClick={doing.duplicate}>
 					{t("duplicate")}
 				</button>
@@ -686,10 +707,105 @@ function Arrange({ arrange }: { arrange: Doing["arrange"] }) {
 	);
 }
 
+/** How a row or a column places its elements. */
+function StackFields({ stack, set }: { stack: Stack; set: (change: Partial<Stack> | null) => void }) {
+	return (
+		<div className="stack-fields">
+			<div className="row">
+				<h3 className="grow" title={t("autoLayoutHint")}>
+					{t("autoLayout")}
+				</h3>
+				<ToolButton icon="close" label="stopLayout" onClick={() => set(null)} />
+			</div>
+			<div className="arrange">
+				<Segments
+					label={t("autoLayout")}
+					value={stack.down ? "down" : "across"}
+					options={[
+						["across", t("inRow"), <Icon key="r" name="columns" />],
+						["down", t("inColumn"), <Icon key="c" name="rows" />],
+					]}
+					onPick={(way) => set({ down: way === "down" })}
+				/>
+				<Select
+					label={t("stackAlign")}
+					value={stack.align ?? "start"}
+					options={[
+						["start", t("stackStart")],
+						["center", t("stackCenter")],
+						["end", t("stackEnd")],
+						["stretch", t("stackStretch")],
+					]}
+					onChange={(align) => set({ align })}
+				/>
+			</div>
+			<div className="pair">
+				<NumberField
+					label={t("gap")}
+					value={stack.gap ?? 0}
+					min={0}
+					max={2000}
+					onChange={(gap) => set({ gap })}
+				/>
+				{stack.frame && (
+					<NumberField
+						label={t("stackPad")}
+						value={stack.pad ?? 0}
+						min={0}
+						max={2000}
+						onChange={(pad) => set({ pad })}
+					/>
+				)}
+			</div>
+		</div>
+	);
+}
+
+/** The states of a component, one next to the other. */
+function Variants(props: { design: Design; component: MockupScreen; doing: Doing }) {
+	const { design, component, doing } = props;
+	const all = variantsOf(design, component);
+	return (
+		<div className="variants">
+			{all.length > 1 &&
+				all.map((one) => (
+					<button
+						key={one.id}
+						type="button"
+						className="small"
+						aria-pressed={one === component}
+						onClick={() => doing.goTo(one.id)}
+					>
+						{variantOf(one.name) || one.name}
+					</button>
+				))}
+			<button type="button" className="small quiet" onClick={doing.addVariant}>
+				<Icon name="plus" /> {t("addVariant")}
+			</button>
+		</div>
+	);
+}
+
 function InstanceFields({ design, shape, doing }: { design: Design; shape: Shape; doing: Doing }) {
 	const component = componentOf(design, shape);
 	const home = design.screens.find((s) => s.elements.some((e) => e.id === shape.id));
 	const others = design.screens.filter((s) => s.component && home && !loops(design, home.id, s.id));
+	const states = component ? variantsOf(design, component) : [];
+	// A component with several states is there once, as the one in use or its first.
+	const listed = others.filter((s) =>
+		states.includes(s) ? s === component : variantsOf(design, s)[0] === s,
+	);
+	const nameOf = (s: MockupScreen) => (variantsOf(design, s).length > 1 ? familyOf(s.name) : s.name);
+	const show = (id: string) => {
+		const to = design.screens.find((s) => s.id === id);
+		if (!to || to === component) return;
+		const usual = component && shape.w === component.w && shape.h === component.h;
+		doing.set({
+			of: id,
+			texts: carried(shape.texts, component, to),
+			...(usual ? { w: to.w, h: to.h } : {}),
+		});
+	};
 	return (
 		<>
 			<Select
@@ -697,10 +813,20 @@ function InstanceFields({ design, shape, doing }: { design: Design; shape: Shape
 				value={component?.id ?? ""}
 				options={[
 					...(component ? [] : [["", t("lostComponent")] as const]),
-					...others.map((s) => [s.id, s.name || t("toolInstance")] as const),
+					...listed.map((s) => [s.id, nameOf(s) || t("toolInstance")] as const),
 				]}
-				onChange={(of) => of && doing.set({ of })}
+				onChange={show}
 			/>
+			{component && states.length > 1 && (
+				<Select
+					label={t("variant")}
+					value={component.id}
+					options={states
+						.filter((s) => others.includes(s))
+						.map((s) => [s.id, variantOf(s.name) || s.name] as const)}
+					onChange={show}
+				/>
+			)}
 			{component && (
 				<button type="button" onClick={() => doing.goTo(component.id)}>
 					{t("editComponent")}
@@ -726,8 +852,146 @@ function InstanceFields({ design, shape, doing }: { design: Design; shape: Shape
 	);
 }
 
+const fontNames = () =>
+	[
+		["sans", t("fontSans")],
+		["serif", t("fontSerif")],
+		["mono", t("fontMono")],
+		["round", t("fontRound")],
+	] as const;
+
+function Marks(props: {
+	bold: boolean;
+	italic?: boolean;
+	underline?: boolean;
+	set: (change: Pick<Shape, "bold" | "italic" | "underline">) => void;
+}) {
+	const { bold, italic, underline, set } = props;
+	const mark = (label: TextKey, on: boolean, content: ReactNode, change: Parameters<typeof set>[0]) => (
+		<button
+			type="button"
+			aria-label={t(label)}
+			title={t(label)}
+			aria-pressed={on}
+			onClick={() => set(change)}
+		>
+			{content}
+		</button>
+	);
+	return (
+		<div className="segmented" role="group" aria-label={t("textStyle")}>
+			{mark("shapeBold", bold, <b>B</b>, { bold: !bold })}
+			{mark("shapeItalic", !!italic, <em>I</em>, { italic: italic ? undefined : true })}
+			{mark("shapeUnderline", !!underline, <u>U</u>, { underline: underline ? undefined : true })}
+		</div>
+	);
+}
+
+/** What a change here changes everywhere. */
+export function Shared(props: { design: Design; setDesign: Doing["setDesign"] }) {
+	return (
+		<>
+			<SharedColors {...props} />
+			<SharedStyles {...props} />
+		</>
+	);
+}
+
+function SharedStyles({ design, setDesign }: { design: Design; setDesign: Doing["setDesign"] }) {
+	const styles = design.styles ?? [];
+	return (
+		<section className="shared-styles">
+			<div className="row">
+				<h2 className="grow">{t("sharedStyles")}</h2>
+				<ToolButton
+					icon="plus"
+					label="addStyle"
+					onClick={() => {
+						const made = { id: newId(), name: t("styleN", { n: styles.length + 1 }), size: 16 };
+						setDesign({ styles: [...styles, made] });
+					}}
+				/>
+			</div>
+			{styles.map((style) => {
+				const shown = look({ ...style, type: "text", x: 0, y: 0, w: 1, h: 1 });
+				const set = (next: Partial<TextStyle>, field = "") =>
+					setDesign(
+						{ styles: styles.map((s) => (s.id === style.id ? { ...s, ...next } : s)) },
+						field && `style ${style.id} ${field}`,
+					);
+				return (
+					<details key={style.id}>
+						<summary>
+							<span
+								style={{
+									fontFamily: shown.font,
+									fontSize: Math.min(22, Math.max(12, shown.size)),
+									fontWeight: shown.bold ? 650 : 400,
+									fontStyle: style.italic ? "italic" : undefined,
+									textDecoration: style.underline ? "underline" : undefined,
+								}}
+							>
+								{style.name || style.id}
+							</span>
+							<span className="muted">{shown.size}</span>
+						</summary>
+						<label className="prop">
+							<span>{t("mockupTitle")}</span>
+							<input
+								value={style.name ?? ""}
+								maxLength={LIMITS.name}
+								onChange={(event) => set({ name: event.currentTarget.value }, "name")}
+							/>
+						</label>
+						<div className="pair">
+							<NumberField
+								label={t("shapeSize")}
+								value={shown.size}
+								min={1}
+								max={400}
+								onChange={(size) => set({ size }, "size")}
+							/>
+							<Select
+								label={t("shapeFont")}
+								value={style.font ?? "sans"}
+								options={fontNames()}
+								onChange={(font) => set({ font: font === "sans" ? undefined : font })}
+							/>
+							<NumberField
+								label={t("lineHeight")}
+								value={shown.lineHeight}
+								min={0.5}
+								max={5}
+								step={0.05}
+								onChange={(lineHeight) => set({ lineHeight }, "lineHeight")}
+							/>
+							<NumberField
+								label={t("letterSpacing")}
+								value={style.spacing ?? 0}
+								min={-20}
+								max={100}
+								step={0.1}
+								onChange={(spacing) => set({ spacing: spacing || undefined }, "spacing")}
+							/>
+						</div>
+						<div className="row">
+							<Marks bold={shown.bold} italic={style.italic} underline={style.underline} set={set} />
+							<span className="grow" />
+							<ToolButton
+								icon="trash"
+								label="deleteShape"
+								onClick={() => setDesign({ styles: styles.filter((s) => s.id !== style.id) })}
+							/>
+						</div>
+					</details>
+				);
+			})}
+		</section>
+	);
+}
+
 /** Colors that a change here changes everywhere. */
-export function SharedColors({ design, setDesign }: { design: Design; setDesign: Doing["setDesign"] }) {
+function SharedColors({ design, setDesign }: { design: Design; setDesign: Doing["setDesign"] }) {
 	const colors = design.colors ?? [];
 	const change = (id: string, next: Partial<Swatch>) =>
 		setDesign({ colors: colors.map((c) => (c.id === id ? { ...c, ...next } : c)) }, "colors " + id);

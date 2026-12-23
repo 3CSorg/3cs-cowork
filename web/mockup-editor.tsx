@@ -38,8 +38,10 @@ import {
 	touches,
 	withGroups,
 	without,
+	withVariant,
 } from "./design.ts";
 import { BarEdge } from "./bars.tsx";
+import { CodeDialog } from "./code-dialog.tsx";
 import { compressPicture } from "./compress.ts";
 import { ago, t } from "./i18n.ts";
 import { MOCKUP_ICONS } from "./icons.ts";
@@ -52,17 +54,20 @@ import {
 	Layers,
 	Properties,
 	Prototype,
-	SharedColors,
+	Shared,
 	describe,
 	TOOLS,
 	type Tool,
 	ToolButton,
 	labelOf,
 } from "./mockup-panel.tsx";
+import { PenView } from "./mockup-pen.tsx";
 import { Preview } from "./mockup-play.tsx";
 import { DescribeToAI, Drawing, ShapeView, pictureUrl, screenStyle } from "./mockups.tsx";
+import { type Grip, type Pen, penOf, penPath, pulled, rounded, straightFrom } from "./pen.ts";
 import { LIMITS } from "./shared.ts";
-import type { Design, DocRevision, MockupScreen, Shape, ShapeType } from "./shared.ts";
+import type { Design, DocRevision, MockupScreen, Shape, ShapeType, Stack } from "./shared.ts";
+import { copiedInto, dropped, setStack, settle, stackBox, stackOf, stacked, wholeStacks } from "./stacks.ts";
 import { api, attempt, nameOf, projectPath, showToast, state } from "./store.ts";
 import {
 	Choices,
@@ -115,19 +120,28 @@ const STYLE = [
 	"spacing",
 	"align",
 	"valign",
+	"style",
 ] as const;
 let copiedStyle: Partial<Shape> | null = null;
 
 type Gesture = { fromX: number; fromY: number; moved: boolean } & (
 	| { kind: "pan"; view: View }
 	| { kind: "pinch"; view: View; apart: number }
-	| { kind: "move"; before: Design; ids: ReadonlySet<string>; single: string | null; copies: boolean }
+	| {
+			kind: "move";
+			before: Design;
+			ids: ReadonlySet<string>;
+			single: string | null;
+			copies: boolean;
+			raw?: Design;
+	  }
 	| { kind: "resize"; before: Design; ids: ReadonlySet<string>; handle: string }
 	| { kind: "rotate"; before: Design; id: string }
 	| { kind: "connect"; id: string }
 	| { kind: "pencil"; screen: string; points: { x: number; y: number }[] }
+	| { kind: "pen"; base: Pen; grip: Grip }
 	| { kind: "marquee"; keep: ReadonlySet<string>; screen: string | null }
-	| { kind: "draw"; tool: Exclude<Tool, "select" | "comment" | "path">; screen: string | null }
+	| { kind: "draw"; tool: Exclude<Tool, "select" | "comment" | "path" | "pen">; screen: string | null }
 );
 
 export function MockupEditor({ id }: { id: number }) {
@@ -182,7 +196,15 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 	const holdingSpace = useRef(false);
 	const pictures = useRef<HTMLInputElement>(null);
 
-	const design = old?.design ?? live ?? draft.design;
+	/** The line being made with the pen, and where the pointer is meanwhile. */
+	const [pen, setPen] = useState<Pen | null>(null);
+	const [aim, setAim] = useState<{ x: number; y: number } | null>(null);
+	/** The screen whose code shows. */
+	const [coding, setCoding] = useState<string | null>(null);
+
+	const base = draft.design;
+	const bent = useMemo(() => (pen?.shape && !pen.same ? withPen(base, pen) : base), [base, pen]);
+	const design = old?.design ?? live ?? bent;
 	const selected = [...picked].flatMap((one) => find(design, one) ?? []);
 	const shapes = selected.flatMap((found) => found.shape ?? []);
 	const screens = selected.filter((found) => !found.shape).map((found) => found.screen);
@@ -283,11 +305,24 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		draft.change(without(draft.design, picked));
 		setPicked(NOTHING);
 	};
-	const nudge = (dx: number, dy: number) =>
+	const nudge = (dx: number, dy: number) => {
+		const within = shapes.length === 1 && picked.size === 1 ? stackOf(design, shapes) : undefined;
+		if (within && shapes[0].id !== within.frame) {
+			// In a row or a column, the arrows change places.
+			const [at, size, by] = within.down ? (["y", "h", dy] as const) : (["x", "w", dx] as const);
+			const line = current!.elements
+				.filter((e) => e.group === within.id && e.id !== within.frame && !e.hidden)
+				.sort((a, b) => a[at] - b[at]);
+			const other = line[line.indexOf(shapes[0]) + Math.sign(by)];
+			if (!by || !other) return;
+			const to = other[at] + (other[size] - shapes[0][size]) / 2 + Math.sign(by);
+			return draft.change(patch(draft.design, picked, () => ({ [at]: to })));
+		}
 		draft.change(
 			patch(draft.design, picked, ({ x = 0, y = 0 }) => ({ x: x + dx, y: y + dy })),
 			`nudge ${[...picked].join()}`,
 		);
+	};
 
 	const addScreen = (box: Box): void => {
 		const screen = {
@@ -299,16 +334,24 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		draft.change({ ...draft.design, screens: [...draft.design.screens, screen] });
 		pick(screen.id);
 	};
-	const addShapes = (screenId: string, wanted: Shape[]): void => {
+	const addShapes = (screenId: string, wanted: Shape[], stacks: Stack[] = []): void => {
 		// A component inside itself would never end.
 		const added = wanted.filter((e) => e.type !== "instance" || !loops(draft.design, screenId, e.of!));
 		if (added.length === 0) return showToast(t("noLoops"));
-		draft.change({
+		const next = {
 			...draft.design,
 			screens: draft.design.screens.map((screen) =>
-				screen.id === screenId ? { ...screen, elements: [...screen.elements, ...added] } : screen,
+				screen.id === screenId
+					? {
+							...screen,
+							elements: [...screen.elements, ...added],
+							...(stacks.length > 0 ? { stacks: [...(screen.stacks ?? []), ...stacks] } : {}),
+						}
+					: screen,
 			),
-		});
+		};
+		// What lands in a box that arranges its elements becomes one of them.
+		draft.change(dropped(next, new Set(added.map((shape) => shape.id)), draft.design));
 		pick(...added.map((shape) => shape.id));
 	};
 	const copy = () => {
@@ -317,7 +360,9 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		const ordered = design.screens
 			.flatMap((screen) => screen.elements)
 			.filter((shape) => picked.has(shape.id));
-		state.clipboard = { shapes: ordered, screens, from: selected[0].screen.id };
+		const groups = new Set(ordered.map((shape) => shape.group));
+		const stacks = design.screens.flatMap((screen) => screen.stacks ?? []).filter((s) => groups.has(s.id));
+		state.clipboard = { shapes: ordered, stacks, screens, from: selected[0].screen.id };
 	};
 	const paste = () => {
 		const { clipboard } = state;
@@ -334,14 +379,16 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		const target = current ?? draft.design.screens[0];
 		if (!target) return;
 		const by = target.id === clipboard.from ? 16 : 0;
-		const copies = copied(clipboard.shapes).map((shape) => ({ ...shape, x: shape.x + by, y: shape.y + by }));
-		addShapes(target.id, copies);
-		state.clipboard = { ...clipboard, shapes: copies, from: target.id };
+		const made = copiedInto(target, clipboard.shapes, clipboard.stacks);
+		const copies = made.shapes.map((shape) => ({ ...shape, x: shape.x + by, y: shape.y + by }));
+		addShapes(target.id, copies, made.stacks);
+		const stacks = [...clipboard.stacks, ...made.stacks];
+		state.clipboard = { ...clipboard, shapes: copies, stacks, from: target.id };
 	};
 	/** A phone has no tool to draw with: what is added lands in the middle, ready to be moved. */
 	const insert = (kind: Exclude<Tool, "select">) => {
 		setOpen(null);
-		if (kind === "path" || kind === "comment") return setTool(kind);
+		if (kind === "path" || kind === "pen" || kind === "comment") return choose(kind);
 		if (kind === "screen") {
 			const all = around(draft.design.screens.map((screen) => boxOf({ screen })));
 			const [w, h] = SIZES.phone;
@@ -402,6 +449,26 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		const name = together ? newId() : undefined;
 		draft.change(patch(draft.design, new Set(shapes.map((s) => s.id)), () => ({ group: name })));
 	};
+	/** What is picked makes room for each other from now on, or what a lone box holds. */
+	const stack = () => {
+		if (shapes.length === 0 || stackOf(draft.design, shapes)) return;
+		const [box] = shapes;
+		const home = find(draft.design, box.id)?.screen;
+		const held = (e: Shape) =>
+			!e.locked && e.x >= box.x && e.y >= box.y && e.x + e.w <= box.x + box.w && e.y + e.h <= box.y + box.h;
+		const ids = new Set(
+			shapes.length > 1
+				? shapes.map((e) => e.id)
+				: home?.elements
+						.slice(home.elements.indexOf(box))
+						.filter(held)
+						.map((e) => e.id),
+		);
+		const next = stacked(draft.design, ids);
+		if (next === draft.design) return showToast(t("stackNeedsMore"));
+		draft.change(next);
+		pick(...ids);
+	};
 	const arrange: Doing["arrange"] = (down, gap) => {
 		const items = selected.filter((found) => found.shape);
 		const boxes = lineUp(items.map(boxOf), down, gap);
@@ -432,6 +499,8 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			fill: TRANSPARENT,
 			elements: parts.map((e) => ({ ...e, x: e.x - box.x, y: e.y - box.y })),
 		};
+		const stacks = wholeStacks(home, picked).filter((s) => parts.some((e) => e.group === s.id));
+		if (stacks.length > 0) component.stacks = stacks;
 		const { x, y, w, h } = box;
 		const instance: Shape = { id: newId(), type: "instance", of: component.id, x, y, w, h };
 		if (parts.every((e) => e.fixed)) instance.fixed = true;
@@ -454,6 +523,19 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		});
 		pick(instance.id);
 	};
+	const addVariant = () => {
+		const component = screens[0];
+		if (!component) return;
+		const made = withVariant(draft.design, component, {
+			usual: t("variantUsual"),
+			hover: t("variantHover"),
+			press: t("variantPress"),
+			disabled: t("variantDisabled"),
+			other: (n) => t("variantN", { n }),
+		});
+		draft.change(made.design);
+		goTo(made.id);
+	};
 	const detach = () => {
 		const [{ screen, shape }] = selected;
 		const component = shape && componentOf(draft.design, shape);
@@ -467,11 +549,19 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			h: Math.max(1, Math.round(e.h)),
 			group: name,
 		}));
+		// When all of it is one row or column, it still is.
+		const only = component.stacks?.find((one) => component.elements.every((e) => e.group === one.id));
+		const frame = parts[component.elements.findIndex((e) => e.id === only?.frame)]?.id;
+		const stacks = [...(screen.stacks ?? []), ...(only ? [{ ...only, id: name, frame }] : [])];
 		draft.change({
 			...draft.design,
 			screens: draft.design.screens.map((s) =>
 				s.id === screen.id
-					? { ...s, elements: s.elements.flatMap((e) => (e.id === shape.id ? parts : [e])) }
+					? {
+							...s,
+							...(only ? { stacks } : {}),
+							elements: s.elements.flatMap((e) => (e.id === shape.id ? parts : [e])),
+						}
 					: s,
 			),
 		});
@@ -549,6 +639,67 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		fit([boxOf(near ? { screen: found.screen } : found)]);
 	};
 
+	// ---------- the pen ----------
+
+	const choose = (next: Tool) => {
+		if (pen) finishPen(pen);
+		setTool(next);
+	};
+	const finishPen = (done: Pen) => {
+		setPen(null);
+		setAim(null);
+		setTool("select");
+		if (done.shape) {
+			if (!done.same) draft.change(withPen(draft.design, done));
+			return pick(done.shape);
+		}
+		const screen = draft.design.screens.find((s) => s.id === done.screen);
+		const made = penPath(done.points, done.closed);
+		if (!screen || !made) return;
+		const place = { x: made.x - (screen.x ?? 0), y: made.y - (screen.y ?? 0) };
+		addShapes(screen.id, [{ ...made, ...place, id: newId(), type: "path", borderWidth: 2 }]);
+	};
+	const undoPoint = () => {
+		if (!pen || pen.shape || pen.points.length < 2) return setPen(null);
+		setPen({ ...pen, points: pen.points.slice(0, -1) });
+	};
+	const penDown = (event: PointerEvent, start: { fromX: number; fromY: number; moved: boolean }) => {
+		const place = toCanvas(event.clientX, event.clientY);
+		const last = pen?.points.at(-1);
+		const at =
+			event.shiftKey && last
+				? straightFrom(last, place.x, place.y)
+				: { x: Math.round(place.x), y: Math.round(place.y) };
+		const hit = (event.target as Element).closest<SVGElement>("[data-pen]")?.dataset.pen ?? "";
+		const [part, n] = [hit.split(" ")[0] as Grip["part"], Number(hit.split(" ")[1])];
+		const twice = lastTap.current.id === "pen " + hit && event.timeStamp - lastTap.current.at < 400;
+		lastTap.current = { id: "pen " + hit, at: event.timeStamp };
+		const hold = (base: Pen, grip: Grip) => {
+			setPen(base);
+			setAim(null);
+			gesture.current = { ...start, kind: "pen", base, grip };
+		};
+		if (!pen) {
+			const under = screenAt(draft.design, at.x, at.y);
+			if (!under) return showToast(t("drawOnScreen"));
+			return hold({ screen: under.id, points: [at], closed: false }, { part: "new", index: 0 });
+		}
+		const count = pen.points.length;
+		if (pen.shape) {
+			if (!hit) return finishPen(pen);
+			if (part === "point" && event.altKey) {
+				if (count > 2) setPen({ ...pen, same: false, points: pen.points.filter((_, i) => i !== n) });
+				return;
+			}
+			if (part === "point" && twice) return setPen(rounded(pen, n));
+			return hold(pen, { part, index: n });
+		}
+		if (hit === "point 0" && count > 1) return hold({ ...pen, closed: true }, { part: "close", index: 0 });
+		// The last point again, as with a double click, ends the line.
+		if (hit === `point ${count - 1}`) return count > 1 ? finishPen(pen) : undefined;
+		hold({ ...pen, points: [...pen.points, at] }, { part: "new", index: count });
+	};
+
 	// ---------- the pointer ----------
 
 	const pointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -563,6 +714,12 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			setLive(null);
 			setGuides([]);
 			setMarquee(null);
+			// The first finger was not there to add a point.
+			const held = gesture.current;
+			if (held?.kind === "pen" && held.grip.part === "new") {
+				const points = held.base.points.slice(0, -1);
+				setPen(points.length > 0 ? { ...held.base, points } : null);
+			}
 			gesture.current = {
 				kind: "pinch",
 				view,
@@ -579,6 +736,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			gesture.current = { ...start, kind: "pan", view };
 			return;
 		}
+		if (pen || tool === "pen") return penDown(event, start);
 		const at = toCanvas(event.clientX, event.clientY);
 		const under = screenAt(draft.design, at.x, at.y);
 		const pin = (event.target as HTMLElement).closest<HTMLElement>("[data-pin]")?.dataset.pin;
@@ -636,7 +794,11 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			if (double.type === "instance") return goTo(double.of!);
 			if (double.type === "image") return pictures.current!.click();
 			if (double.type === "icon") return setAdding("another icon");
-			if (double.type === "path") return;
+			if (double.type === "path") {
+				const line = penOf(find(draft.design, hit)!.screen, double);
+				if (line) setPicked(NOTHING);
+				return setPen(line);
+			}
 			// On a phone, the keyboard would cover it.
 			if (phone) setOpen("properties");
 			else setWriting(hit);
@@ -665,7 +827,13 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 	};
 
 	const pointerMove = (event: PointerEvent<HTMLDivElement>) => {
-		if (!pointers.current.has(event.pointerId)) return;
+		if (!pointers.current.has(event.pointerId)) {
+			if (pen && !pen.shape && event.pointerType !== "touch") {
+				const at = toCanvas(event.clientX, event.clientY);
+				setAim(event.shiftKey ? straightFrom(pen.points.at(-1)!, at.x, at.y) : at);
+			}
+			return;
+		}
 		pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
 		const now = gesture.current;
 		if (!now) return;
@@ -707,6 +875,15 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			case "draw":
 				setMarquee(area);
 				break;
+			case "pen": {
+				const at = toCanvas(event.clientX, event.clientY);
+				const { points } = now.base;
+				const { part, index } = now.grip;
+				const near = part === "point" ? (points[index - 1] ?? points[index + 1]) : points[index];
+				const to = event.shiftKey && near ? straightFrom(near, at.x, at.y) : at;
+				setPen(pulled(now.base, now.grip, Math.round(to.x), Math.round(to.y), event.altKey));
+				break;
+			}
 			case "pencil":
 				now.points.push(toCanvas(event.clientX, event.clientY));
 				setLine([...now.points]);
@@ -738,7 +915,12 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 						return [found.shape?.id ?? found.screen.id, { ...placed, x: placed.x - x, y: placed.y - y }];
 					}),
 				);
-				setLive(patch(now.before, now.ids, (item) => boxes.get(item.id)!));
+				setLive(
+					settle(
+						patch(now.before, now.ids, (item) => boxes.get(item.id)!),
+						now.before,
+					),
+				);
 				break;
 			}
 			case "move": {
@@ -756,7 +938,8 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 				const [ax, ay] = !event.shiftKey ? [dx, dy] : Math.abs(dx) > Math.abs(dy) ? [dx, 0] : [0, dy];
 				const line = snap({ ...box, x: box.x + ax, y: box.y + ay }, near, 6 / view.zoom);
 				setGuides(line.guides);
-				setLive(moved(now.before, now.ids, ax + line.dx, ay + line.dy));
+				now.raw = moved(now.before, now.ids, ax + line.dx, ay + line.dy);
+				setLive(now.copies ? now.raw : makingRoom(now.raw, now.ids, now.before));
 				break;
 			}
 		}
@@ -772,6 +955,10 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		setLive(null);
 		setLine(null);
 		if (event.type === "pointercancel") return;
+		if (now.kind === "pen") {
+			if (now.grip.part === "close" && pen) finishPen(pen);
+			return;
+		}
 		if (now.kind === "connect") {
 			const at = toCanvas(event.clientX, event.clientY);
 			const to = now.moved && screenAt(draft.design, at.x, at.y);
@@ -801,15 +988,31 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			);
 			if (moving.length === 0) return;
 			const target = screenAt(live, ...middleOf(around(moving.map(boxOf))!)) ?? moving[0].screen;
-			const copies = copied(moving.map((found) => found.shape)).map((shape, i) => ({
-				...shape,
-				x: shape.x + (moving[i].screen.x ?? 0) - (target.x ?? 0),
-				y: shape.y + (moving[i].screen.y ?? 0) - (target.y ?? 0),
-			}));
-			return addShapes(target.id, copies);
+			const all = new Set(moving.map((found) => found.shape.group));
+			const stacks = live.screens.flatMap((s) => s.stacks ?? []).filter((s) => all.has(s.id));
+			const into = draft.design.screens.find((s) => s.id === target.id) ?? target;
+			const made = copiedInto(
+				into,
+				moving.map((found) => found.shape),
+				stacks,
+			);
+			const copies = made.shapes.map((shape, i) => {
+				const copy = {
+					...shape,
+					x: shape.x + (moving[i].screen.x ?? 0) - (target.x ?? 0),
+					y: shape.y + (moving[i].screen.y ?? 0) - (target.y ?? 0),
+				};
+				// A copy taken out of its row or column is not in it.
+				const there = into.stacks?.find((s) => s.id === copy.group);
+				const area = there && stackBox(into, there);
+				if (area && !touches(area, boxOf({ screen: into, shape: copy }))) delete copy.group;
+				return copy;
+			});
+			return addShapes(target.id, copies, made.stacks);
 		}
 		if ((now.kind === "move" || now.kind === "resize" || now.kind === "rotate") && now.moved && live) {
-			const after = now.kind === "move" ? rehome(live, now.ids) : live;
+			const after =
+				now.kind === "move" ? dropped(rehome(now.raw ?? live, now.ids), now.ids, now.before) : live;
 			// Someone else may have saved meanwhile.
 			draft.change(merge(now.before, after, draft.design));
 		} else if (now.kind === "move" && !now.moved && now.single) {
@@ -865,6 +1068,12 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			action();
 		};
 		if (event.key === " " && !target.closest("button, a")) return act(() => (holdingSpace.current = true));
+		if (pen) {
+			if (event.key === "Enter" || event.key === "Escape") return act(() => finishPen(pen));
+			if (event.key === "Backspace" || event.key === "Delete" || (command && key === "z"))
+				return act(undoPoint);
+			if (command) return;
+		}
 		if (command) {
 			if (event.altKey && event.code === "KeyC") return act(copyStyle);
 			if (event.altKey && event.code === "KeyV") return act(pasteStyle);
@@ -908,9 +1117,10 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			if (key === "]") return act(() => draft.change(restack(draft.design, picked, true)));
 			if (key === "[") return act(() => draft.change(restack(draft.design, picked, false)));
 		}
+		if (key === "a" && event.shiftKey && shapes.length > 0) return act(stack);
 		if (key === "a") return act(() => setAdding("all"));
 		const chosen = TOOLS.find((item) => item.key === key);
-		if (chosen) setTool(chosen.tool);
+		if (chosen) choose(chosen.tool);
 	};
 	const pasted = (event: ClipboardEvent) => {
 		const target = event.target as HTMLElement;
@@ -954,6 +1164,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 	const handles = (box: { width: number; height: number }, turns: boolean) =>
 		!writing &&
 		!old &&
+		!pen &&
 		(tab === "prototype" ? (
 			selected.length === 1 && <i className="connect" data-handle="connect" />
 		) : (
@@ -1021,6 +1232,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		);
 		setPicked(NOTHING);
 		setWriting(null);
+		setPen(null);
 		setOld({ rev: revision.rev, ...found });
 	};
 	const restore = ({ design, title, rev }: NonNullable<typeof old>) =>
@@ -1051,11 +1263,15 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 		setDesign,
 		align,
 		arrange,
+		stack,
+		setStack: (id, change) => draft.change(setStack(draft.design, id, change), `stack ${id}`),
 		restack: (up) => draft.change(restack(draft.design, picked, up)),
 		duplicate,
 		erase,
 		group,
 		makeComponent,
+		addVariant,
+		showCode: setCoding,
 		detach,
 		choosePicture: () => pictures.current!.click(),
 		chooseIcon: () => setAdding("another icon"),
@@ -1188,6 +1404,13 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 					}}
 				/>
 			)}
+			{coding && design.screens.length > 0 && (
+				<CodeDialog
+					design={design}
+					screen={design.screens.find((s) => s.id === coding) ?? firstScreen(design)}
+					onClose={() => setCoding(null)}
+				/>
+			)}
 			{asking && (
 				<DescribeToAI
 					title={t("changeWithAI")}
@@ -1202,10 +1425,10 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			)}
 		</>
 	);
-	const drawing = (
+	const board = (
 		<div
 			ref={canvas}
-			className={`canvas ${tool === "select" ? "" : "drawing"} ${live ? "dragging" : ""}`}
+			className={`canvas ${tool === "select" && (!pen || pen.shape) ? "" : "drawing"} ${live ? "dragging" : ""}`}
 			onPointerDown={pointerDown}
 			onPointerMove={pointerMove}
 			onPointerUp={pointerUp}
@@ -1315,6 +1538,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 				/>
 			))}
 			{marquee && <div className="marquee" style={place(marquee)} />}
+			{pen && <PenView pen={pen} aim={aim} at={(x, y) => [view.x + x * view.zoom, view.y + y * view.zoom]} />}
 			{written?.shape && !old && (
 				<WriteOn
 					key={writing}
@@ -1333,6 +1557,25 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			)}
 		</div>
 	);
+
+	const drawing = (
+		<>
+			{board}
+			{(pen || tool === "pen") && !old && (
+				<div className="pen-bar" role="status">
+					<span>{t(pen?.shape ? "penEditHint" : "penHint")}</span>
+					<button
+						type="button"
+						className="primary small"
+						onClick={() => (pen ? finishPen(pen) : choose("select"))}
+					>
+						{t("penDone")}
+					</button>
+				</div>
+			)}
+		</>
+	);
+	const showCode = () => setCoding((picked.size > 0 && current ? current : firstScreen(design)).id);
 
 	if (phone) {
 		const close = () => setOpen(null);
@@ -1387,6 +1630,15 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 					download();
 				},
 			});
+		if (design.screens.length > 0)
+			more.splice(5, 0, {
+				icon: "code",
+				label: t("screenCode"),
+				action: () => {
+					close();
+					showCode();
+				},
+			});
 		const dock = (icon: Parameters<typeof Icon>[0]["name"], text: string, act: () => void, on = true) => (
 			<button type="button" className="tab" disabled={!on} onClick={act}>
 				<Icon name={icon} />
@@ -1436,7 +1688,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 										<h2 className="grow">{t("layers")}</h2>
 										<ToolButton icon="close" label="close" onClick={close} />
 									</div>
-									<SharedColors design={design} setDesign={setDesign} />
+									<Shared design={design} setDesign={setDesign} />
 									{layers((one) => {
 										pick(one);
 										setOpen("properties");
@@ -1461,7 +1713,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 				{!old && !beside && (
 					<div className="dock" role="toolbar" aria-label={t("mockups")}>
 						{dock("plus", t("add"), () => setOpen("add"))}
-						{dock("undo", t("undo"), () => draft.undo(), draft.canUndo)}
+						{dock("undo", t("undo"), pen ? undoPoint : () => draft.undo(), !!pen || draft.canUndo)}
 						{picked.size > 0 ? (
 							<>
 								{dock("edit", t("edit"), () => setOpen("properties"))}
@@ -1529,8 +1781,8 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 					className="quiet square"
 					aria-label={t("undo")}
 					title={t("undo")}
-					disabled={!draft.canUndo || old !== null}
-					onClick={() => draft.undo()}
+					disabled={(!draft.canUndo && !pen) || old !== null}
+					onClick={() => (pen ? undoPoint() : draft.undo())}
 				>
 					<Icon name="undo" />
 				</button>
@@ -1602,7 +1854,10 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 					onClose={() => setMenuAt(null)}
 					items={[
 						...(design.screens.length > 0
-							? [{ icon: "download" as const, label: t("downloadPng"), action: download }]
+							? [
+									{ icon: "download" as const, label: t("downloadPng"), action: download },
+									{ icon: "code" as const, label: t("screenCode"), action: showCode },
+								]
 							: []),
 						{
 							icon: "box",
@@ -1639,7 +1894,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 								aria-label={t(item.label)}
 								title={`${t(item.label)} (${item.key.toUpperCase()})`}
 								aria-pressed={tool === item.tool}
-								onClick={() => setTool(item.tool)}
+								onClick={() => choose(item.tool)}
 							>
 								<Icon name={item.icon} />
 							</button>
@@ -1672,9 +1927,7 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 						aria-label={t("properties")}
 					>
 						{properties}
-						{tab === "design" && selected.length === 0 && (
-							<SharedColors design={design} setDesign={setDesign} />
-						)}
+						{tab === "design" && selected.length === 0 && <Shared design={design} setDesign={setDesign} />}
 						{layers((one, add) => setPicked(add ? new Set([...picked, one]) : new Set([one])))}
 					</aside>
 				)}
@@ -1682,6 +1935,25 @@ function Editor({ id, draft }: { id: number; draft: MockupDraft }) {
 			{dialogs}
 		</div>
 	);
+}
+
+/** With what the pen did to an element. */
+function withPen(design: Design, pen: Pen): Design {
+	const screen = design.screens.find((s) => s.id === pen.screen);
+	const made = penPath(pen.points, pen.closed);
+	if (!screen || !made || !pen.shape) return design;
+	const place = { x: made.x - (screen.x ?? 0), y: made.y - (screen.y ?? 0), rotate: undefined };
+	return patch(design, new Set([pen.shape]), () => ({ ...made, ...place }));
+}
+
+/** While something is dragged, its row or column already shows where it would land. */
+function makingRoom(raw: Design, ids: ReadonlySet<string>, before: Design): Design {
+	if (!raw.screens.some((screen) => screen.stacks)) return raw;
+	const places = new Map(raw.screens.flatMap((s) => [s, ...s.elements]).map((e) => [e.id, e]));
+	return patch(settle(dropped(raw, ids, before), before), ids, ({ id }) => {
+		const { x, y } = places.get(id)!;
+		return { x, y };
+	});
 }
 
 const newShape = (type: ShapeType, box: Box): Shape => ({
